@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-03T01:14:21Z"
 -->
 # Repository knowledge
 
@@ -11,7 +11,7 @@ implementation or establish new public contracts.
 
 | Question | Start here |
 | --- | --- |
-| What is Graphon and how do I run it? | [Project README](../README.md), [Slim example](../examples/slim_llm/README.md) |
+| What is Graphon and how do I run it from DSL or Python? | [Project README](../README.md), [Slim example](../examples/slim_llm/README.md) |
 | Where does execution happen, and who owns state? | [Architecture](../ARCHITECTURE.md) |
 | How should runtime dependencies and mutable state be owned? | [Explicit state ownership](../CONTRIBUTING.md#explicit-state-ownership) |
 | Which files and tests should I change? | [Development guide](development.md) |
@@ -31,12 +31,6 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Pause, abort, variable updates | [Commands](../src/graphon/engine/command/README.md) |
 | Execution and host file rendering | [State ownership](../ARCHITECTURE.md#state-and-execution-invariants) |
 | Model capabilities and providers | [Model runtime](../src/graphon/model_runtime/README.md) |
-| DSL and direct Python construction | [Slim example setup](../examples/slim_llm/README.md) |
-
-## Evidence and review
-
-Follow [maintenance guidance](maintenance.md) for review evidence, validation,
-and the lifecycle of active and archived knowledge.
 
 ## Related work
 

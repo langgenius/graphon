@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-03T01:20:48Z"
 -->
 # Layers
 
@@ -20,9 +20,9 @@ See [raw frame observations](../../../../ARCHITECTURE.md#raw-frame-observations)
 
 Register a layer with [Engine.add_layer](../engine.py) before consuming
 `engine.run()`. Registration binds read-only runtime access and a command channel
-for execution controls.
-Key execution metrics by the event's `id`; a node can execute in
-multiple container frames with the same `node_id`.
+for execution controls. The engine calls [`Layer.on_graph_start`](base.py) on
+initial execution and on resumption. Key metrics by `NodeEvent.id` because a
+node can execute in multiple container frames with the same `node_id`.
 
 ```python
 from graphon.engine.layer import Layer
@@ -36,7 +36,7 @@ class MetricsLayer(Layer):
         self.metrics: dict[str, float] = {}
 
     def on_graph_start(self) -> None:
-        """Reset collected metrics before the engine starts a new graph run."""
+        """Reset collected metrics for this call to engine.run()."""
         self.metrics.clear()
 
     def on_event(self, event: EngineEvent) -> None:

@@ -1,14 +1,11 @@
 <!-- knowledge
-last_checked: "2026-11-27T03:17:49Z"
+last_checked: "2026-12-03T01:16:39Z"
 -->
 # Development navigation
 
-At the start of every development workflow, read and follow
-[Development Style](../CONTRIBUTING.md#development-style).
-
-Read [CONTRIBUTING.md](../CONTRIBUTING.md) for setup, validation commands, CI,
-and contribution rules. This page connects changes to the code and tests that
-define their behavior; it does not replace those rules.
+Follow [CONTRIBUTING.md](../CONTRIBUTING.md) for setup, validation, and
+contribution rules, starting with [Development Style](../CONTRIBUTING.md#development-style).
+Use the source and tests below to find where to make a change.
 
 ## Find the change surface
 
@@ -115,10 +112,9 @@ and the [independent review sequence](../CONTRIBUTING.md#context-free-reviews).
 ### Response gating regressions
 
 - [Complexity tests](../tests/engine/test_response_stream_filter_complexity.py)
-  bound adjacency calls, retained state, and snapshot size on chains of diamonds.
-  The `4VE` call budget allows two `V`-node traversals for each of up to `V`
-  responses on a connected graph with `E` edges. Doubling the stages approaches
-  four times that budget because nodes and edges both grow linearly with stages.
+  bound adjacency calls, retained state, and snapshot size on chains of diamonds
+  to catch exponential path enumeration. The adjacency budget grows with the
+  product of nodes and edges, so doubling stages approaches four times the budget.
   The size checks cover one response without buffered source text and exclude
   borrowed graph and value-pool objects.
 - [Differential tests](../tests/engine/test_response_stream_filter_differential.py)

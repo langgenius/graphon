@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-03T01:07:22Z"
 -->
 # Technical debt
 
@@ -52,9 +52,6 @@ and [the extractor](../src/graphon/nodes/document_extractor/node.py) imports sev
 eagerly. Minimal engine consumers inherit these dependencies. Measure installation
 size and startup cost before claiming a benefit from optional dependencies.
 
-The required [unstructured dependency](https://pypi.org/project/unstructured/0.27.37/#meta)
-limits Graphon's [Python support](../pyproject.toml) to versions below 3.14.
-
 Consider one document-extraction extra within the existing distribution. Isolate
 its imports, provide an actionable missing-extra error, retain a fully equipped
 development environment, and document the installation transition. Evaluate the
@@ -63,7 +60,8 @@ separately if needed.
 
 **Completion:** a clean base-only installation executes a minimal graph; the full
 extra passes [extractor tests](../tests/nodes/document_extractor/) and package/lockfile
-checks. Verify clean dependency resolution for the supported Python versions.
+checks. Verify clean dependency resolution for both installations across the
+[supported Python versions](../pyproject.toml).
 
 ## TD-08 — Offline execution example
 
