@@ -155,8 +155,13 @@ execution ID and streaming text selector. When a repeated reference or literal
 ends the template, its chunk has `is_final=True`.
 See the [response filter tests](tests/engine/test_response_stream_filter.py).
 
-When a branch skips a node and its output is absent, the root Answer omits that reference and keeps the surrounding text in both the saved and streamed reply.
-See the [Answer node](src/graphon/nodes/answer/answer_node.py) and [branch workflow test](tests/workflows/test_full_engine_events.py).
+When a branch skips a node and its output is absent, Answer omits that reference
+and keeps the surrounding text in both the saved and streamed reply. A child
+reply releases an absent outer reference when its Answer completes, allowing the
+suffix and following replies to drain.
+See the [Answer node](src/graphon/nodes/answer/answer_node.py),
+[branch workflow test](tests/workflows/test_full_engine_events.py), and
+[container response tests](tests/engine/test_container_response_streaming.py).
 
 [Template assembly](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
 keeps child source streams distinct by frame, execution, attempt, and selector.
