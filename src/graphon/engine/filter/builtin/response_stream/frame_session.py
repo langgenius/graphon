@@ -185,7 +185,12 @@ class _FrameSession:
     def finish(self, *, succeeded: bool) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         if succeeded:
-            self._template_stream.finish_sources(self.graph.nodes)
+            # Frame completion does not prove that a response itself ran.
+            self._template_stream.finish_sources(
+                node_id
+                for node_id in self.graph.nodes
+                if node_id not in self._response_node_ids
+            )
             events.extend(self._try_flush())
         if self._active_session is not None and self._active_session.emitted:
             self._replies[self._active_session.node_id].events.extend(

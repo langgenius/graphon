@@ -169,7 +169,9 @@ reference, the filtered root reply also keeps the surrounding text. See the
 keeps child source streams distinct by frame, execution, attempt, and selector.
 A child Answer emits under its reserved execution ID and the
 `[answer_node_id, "answer"]` selector, with one final marker for the whole
-template even if the reply is empty. See the
+template even if the reply is empty. When an outer source is absent, the child
+Answer's completion releases the reference so the suffix and following replies
+can drain. See the
 [container response tests](tests/engine/test_container_response_streaming.py)
 for retry behavior, committed replacements, and file rendering.
 
