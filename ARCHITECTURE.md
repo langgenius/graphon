@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-04T20:52:37Z"
 -->
 # Architecture
 
@@ -264,9 +264,9 @@ segment types through snapshots and completion. Converting a variable with
 `to_segment()` removes its source identity so the parent pool binds completed
 outputs to the container's selectors. Storing an existing variable under a new
 selector also assigns a new identity; see [variable pool tests](tests/runtime/test_variable_pool.py).
-Iteration keeps matching array types when flattening outputs and uses
-`array[any]` for mixed array types. See [workflow tests](tests/workflows/test_full_engine_events.py)
-for empty, serial, and parallel container behavior.
+When Iteration flattens arrays, it ignores empty `array[any]` outputs and keeps the type shared by the remaining arrays.
+If their types differ or no arrays remain, the result is `array[any]`.
+See the [workflow tests](tests/workflows/test_full_engine_events.py) for serial and parallel Iteration and for inputs to a downstream List Operator.
 
 Stored outputs remain typed; container node-result inputs and Loop/Iteration
 presentation events expose plain values. The

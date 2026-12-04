@@ -1428,6 +1428,26 @@ def test_loop_secret_can_be_assigned_and_cleared(
             ["first"],
         ),
         (
+            [
+                ArrayStringSegment(value=["first"]),
+                ArrayAnySegment(value=[]),
+                ArrayNumberSegment(value=[1]),
+            ],
+            True,
+            "array[any]",
+            ["first", 1],
+        ),
+        (
+            [
+                ArrayAnySegment(value=[]),
+                ArrayStringSegment(value=["ok"]),
+                ArrayAnySegment(value=[1]),
+            ],
+            True,
+            "array[any]",
+            ["ok", 1],
+        ),
+        (
             [ArrayFileSegment(value=[]), ArrayFileSegment(value=[])],
             False,
             "array[any]",
@@ -1451,6 +1471,8 @@ def test_loop_secret_can_be_assigned_and_cleared(
         "declared-any",
         "missing-output",
         "mixed-types",
+        "mixed-types-with-untyped-empty",
+        "nonempty-any-with-string",
         "unflattened",
         "tuple-array",
         "opaque-elements",
@@ -1489,6 +1511,53 @@ def test_iteration_preserves_array_output_types(
         event for event in events if isinstance(event, NodeRunIterationSucceededEvent)
     )
     assert succeeded.outputs == {"output": expected_value}
+
+
+@pytest.mark.parametrize(
+    ("items", "expected_type", "expected_items"),
+    [
+        ([[], ["ok"]], "array[string]", ["ok"]),
+        ([["ok"], []], "array[string]", ["ok"]),
+        ([[], [2, 1]], "array[number]", [2, 1]),
+        ([[2, 1], []], "array[number]", [2, 1]),
+        ([[], []], "array[any]", []),
+    ],
+)
+def test_list_operator_accepts_flattened_output_from_iteration_with_empty_arrays(
+    items: list[list[object]], expected_type: str, expected_items: list[object]
+) -> None:
+    iteration_nodes = _iteration_nodes("iteration")
+    iteration_nodes[0]["data"]["flatten_output"] = True
+    dsl = _graph_dsl(
+        nodes=[
+            _start_node(),
+            *iteration_nodes,
+            {
+                "id": "list",
+                "data": {
+                    "type": "list-operator",
+                    "variable": ["iteration", "output"],
+                    "filter_by": {},
+                    "order_by": {},
+                    "limit": {},
+                },
+            },
+            _end_node([{"variable": "items", "value_selector": ["list", "result"]}]),
+        ],
+        edges=[
+            _edge("start", "iteration"),
+            _edge("iteration", "list"),
+            _edge("list", "end"),
+        ],
+    )
+    engine = loads(dsl, start_inputs={"items": items})
+
+    events = list(engine.run())
+
+    assert final_outputs(events) == {"items": expected_items}
+    output = engine.runtime_state.variable_pool.get(("iteration", "output"))
+    assert output is not None
+    assert output.value_type == expected_type
 
 
 @pytest.mark.parametrize("flatten_output", [False, True])
