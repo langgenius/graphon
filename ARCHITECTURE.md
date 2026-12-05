@@ -113,8 +113,13 @@ maintaining a view from commit events.
 sets `run_id` to the persisted root entry execution ID, so it survives
 pause/restore and distinguishes separate runs with the same `workflow_id`.
 
-Pause leaves unfinished frames open. Resume publishes new baselines with the
-resumption reason and existing execution IDs before resumed body events.
+Pause leaves unfinished frames open. After active worker tasks settle,
+[`GraphRunPausedEvent`](src/graphon/engine_events/graph.py) lists the accumulated
+`reasons` unless failure or abort takes precedence. The host decides when to
+resume a [node-initiated wait](docs/development.md#integrate-host-services).
+On resume with frame events enabled, the engine publishes `FrameStartedEvent`
+baselines with `reason=WorkflowStartReason.RESUMPTION` and the existing
+execution IDs before running queued work, including nodes that requested a pause.
 [Persisted container state](src/graphon/runtime/container_state.py) preserves pending frame failures across pause and snapshot restore even when frame events are disabled.
 Terminal failure or abort closes each remaining frame once, before the graph's terminal event.
 An `Exception` thrown into `Engine.run()` during execution or at the paused event
@@ -149,25 +154,24 @@ consumer, so activation uses the events already consumed in that frame. See
 [response gating regressions](docs/development.md#response-gating-regressions).
 
 Root replies forward unread node-output chunks with the producer's execution ID,
-selector, and `is_final` value. After the source closes and the filter reads its
-chunks, a repeated reference emits the buffered text with the reply node's
-execution ID and streaming text selector. When a repeated reference or literal
-ends the template, its chunk has `is_final=True`.
+selector, and `is_final` value. Within the same reply, a repeated reference to
+a consumed stream emits the buffered text with the reply node's execution ID
+and streaming text selector. When a repeated reference or literal ends the
+template, its chunk has `is_final=True`.
 See the [response filter tests](tests/engine/test_response_stream_filter.py).
 
-When a branch skips a node and its output is absent, Answer omits that reference
-and keeps the surrounding text in both the saved and streamed reply. A child
-reply releases an absent outer reference when its Answer completes, allowing the
-suffix and following replies to drain.
-See the [Answer node](src/graphon/nodes/answer/answer_node.py),
-[branch workflow test](tests/workflows/test_full_engine_events.py), and
-[container response tests](tests/engine/test_container_response_streaming.py).
+The [Answer node](src/graphon/nodes/answer/answer_node.py) renders absent
+references as empty text in its output. If a branch skips the producer of a
+reference, the filtered root reply also keeps the surrounding text. See the
+[branch workflow test](tests/workflows/test_full_engine_events.py).
 
 [Template assembly](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
 keeps child source streams distinct by frame, execution, attempt, and selector.
 A child Answer emits under its reserved execution ID and the
 `[answer_node_id, "answer"]` selector, with one final marker for the whole
-template even if the reply is empty. See the
+template even if the reply is empty. When an outer source is absent, the child
+Answer's completion releases the reference so the suffix and following replies
+can drain. See the
 [container response tests](tests/engine/test_container_response_streaming.py)
 for retry behavior, committed replacements, and file rendering.
 
@@ -273,8 +277,9 @@ Iteration keeps matching array types when flattening outputs and uses
 `array[any]` for mixed array types. See [workflow tests](tests/workflows/test_full_engine_events.py)
 for empty, serial, and parallel container behavior.
 
-Stored outputs remain typed; container node-result inputs and Loop/Iteration
-presentation events expose plain values. The
+Node outputs stored in the variable pool retain their segment types.
+Container node-result inputs and Loop/Iteration presentation events expose
+plain values. The
 [runtime JSON converter](src/graphon/workflow_type_encoder.py) masks typed
 secrets using their log representation. Hosts must redact plain values separately,
 including exports from [dumps_with_segments](src/graphon/variables/utils.py).

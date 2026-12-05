@@ -1,13 +1,9 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-03T01:07:22Z"
 -->
 # Graphon
 
 Graphon is a Python graph execution engine for agentic AI workflows.
-
-The repository is still evolving, but it already contains a working execution
-engine, built-in workflow nodes, model runtime abstractions, integration
-protocols, and a runnable end-to-end example.
 
 ## Highlights
 
