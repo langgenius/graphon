@@ -28,6 +28,7 @@ from graphon.engine_events.graph import (
     GraphRunAbortedEvent,
     GraphRunFailedEvent,
     GraphRunStartedEvent,
+    GraphRunSucceededEvent,
 )
 from graphon.engine_events.node import (
     NodeRunExceptionEvent,
@@ -117,6 +118,85 @@ def _select_stream_chunks(
 
 def _join_stream_text(events: Iterable[EngineEvent]) -> str:
     return "".join(event.chunk for event in _select_stream_chunks(events))
+
+
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+@pytest.mark.parametrize(
+    ("choice", "expected_answer"), [("skip", "()"), ("take", "(ok)")]
+)
+def test_child_reply_finishes_when_outer_source_is_skipped(
+    container_type: str, choice: str, expected_answer: str
+) -> None:
+    config = json.loads(
+        _make_body_dsl(
+            container_type,
+            answer="({{#source.output#}})",
+            second_answer="|second",
+        )
+    )
+    nodes = config["graph"]["nodes"]
+    source = next(node for node in nodes if node["id"] == "source")
+    del source["data"]["container_id"]
+    source["data"]["template"] = "ok"
+    nodes.append(
+        _node(
+            "branch",
+            "if-else",
+            cases=[
+                {
+                    "case_id": "true",
+                    "logical_operator": "and",
+                    "conditions": [
+                        {
+                            "variable_selector": ["start", "choice"],
+                            "comparison_operator": "is",
+                            "value": "take",
+                        }
+                    ],
+                }
+            ],
+        )
+    )
+    config["graph"]["edges"] = [
+        {"source": "start", "target": "branch"},
+        {"source": "branch", "target": "source", "sourceHandle": "true"},
+        {"source": "branch", "target": "container", "sourceHandle": "false"},
+        {"source": "source", "target": "container"},
+        {"source": "container", "target": "done"},
+        {"source": "body-start", "target": "answer"},
+        {"source": "answer", "target": "second"},
+    ]
+    engine = loads(
+        json.dumps(config), start_inputs={"items": [1, 2], "choice": choice}, workers=1
+    )
+    events = list(
+        filter_engine_events(
+            engine.run(),
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter()],
+        )
+    )
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    answers = [
+        event
+        for event in events
+        if isinstance(event, NodeRunSucceededEvent) and event.node_id == "answer"
+    ]
+    assert len(answers) == 2
+    for answer in answers:
+        assert answer.node_run_result.outputs["answer"] == expected_answer
+        assert answer.node_run_result.outputs["files"].value == []
+        chunks = [
+            event
+            for event in _select_stream_chunks(events)
+            if event.frame_id == answer.frame_id and event.node_id == "answer"
+        ]
+        assert _join_stream_text(chunks) == expected_answer
+        assert {event.id for event in chunks} == {answer.id}
+        assert all(event.selector == ["answer", "answer"] for event in chunks)
+        assert sum(event.is_final for event in chunks) == 1
+        assert chunks[-1].is_final
+    assert _join_stream_text(events) == f"{expected_answer}|second" * 2 + "done"
 
 
 @pytest.mark.parametrize("container_type", ["loop", "iteration"])

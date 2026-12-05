@@ -367,7 +367,9 @@ class _TemplateStream:
             return [
                 self._create_child_response_chunk(event, session, graph=graph)
             ], True
-        return [], bool(
+        # A completed response cannot acquire a missing value later, including
+        # an outer source that was skipped outside this frame's graph.
+        return [], session.node_id in self.finished_node_ids or bool(
             segment.selector and segment.selector[0] in self.finished_node_ids
         )
 
