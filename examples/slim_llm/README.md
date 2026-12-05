@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-11-26T01:12:45Z"
+last_checked: "2026-12-03T01:16:39Z"
 -->
 # Slim LLM Example
 
@@ -25,7 +25,7 @@ cd examples/slim_llm
 cp credentials.example.json credentials.json
 ```
 
-Fill in the model credentials in `credentials.json`. For a remote daemon,
+Fill in the OpenAI model credentials in `credentials.json`. For a remote daemon,
 set `slim.mode` to `remote` and supply `slim.daemon_addr` and
 `slim.daemon_key`. The example defaults to local mode. See the
 [Git ignore rule](../../.gitignore) and
@@ -37,12 +37,16 @@ and remote modes require this executable.
 
 ## DSL Import
 
+This script displays filtered response chunks as they arrive.
+
 ```bash
 uv run python dsl.py
 uv run python dsl.py "Reply with only the word Graphon."
 ```
 
 ## Code Construction
+
+This script prints the completed answer.
 
 ```bash
 uv run python code.py
