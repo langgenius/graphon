@@ -23,11 +23,12 @@ from graphon.engine_events.node import (
 from graphon.engine_events.traversal import GraphEdgeSkippedEvent, GraphEdgeTakenEvent
 from graphon.entities.workflow_start_reason import WorkflowStartReason
 from graphon.enums import BuiltinNodeTypes, NodeExecutionType
-from graphon.nodes.base.template import VariableSegment
+from graphon.nodes.base.template import Template, TextSegment, VariableSegment
 from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.runtime.runtime_state import GraphProtocol
 from graphon.runtime.runtime_state_protocol import ReadOnlyVariablePool
 from graphon.runtime.variable_pool import VariablePool
+from graphon.variables.segments import ArrayFileSegment, StringSegment
 from graphon.variables.variables import Variable
 
 from . import snapshot
@@ -153,11 +154,33 @@ class _FrameSession:
                 )
                 self._template_stream.forget_replaced_streams(variable.selector)
 
+    def _finish_committed_answers(self, event: FrameVariablesUpdatedEvent) -> None:
+        if self.frame_id == ROOT_FRAME_ID:
+            return
+        outputs = {tuple(value.selector): value for value in event.variables}
+        for node_id in dict.fromkeys(selector[0] for selector in outputs if selector):
+            answer = outputs.get((node_id, "answer"))
+            # A later Assigner can overwrite the answer text alone.
+            if (node_id, "error_type") in outputs and (
+                node_id,
+                "error_message",
+            ) in outputs:
+                self._finish_answer(
+                    node_id,
+                    answer.value if isinstance(answer, StringSegment) else "",
+                    error_handled=True,
+                )
+            elif isinstance(answer, StringSegment) and isinstance(
+                outputs.get((node_id, "files")), ArrayFileSegment
+            ):
+                self._finish_answer(node_id, answer.value, error_handled=False)
+
     def on_event(self, event: EngineEvent) -> list[EngineEvent]:  # ruff: ignore[too-many-return-statements]
         self._release_displayed_sessions()
         match event:
             case FrameVariablesUpdatedEvent():
                 self._replace_values(event.variables)
+                self._finish_committed_answers(event)
                 return self._try_flush()
             case NodeRunRetryEvent():
                 self._template_stream.close_previous_attempts(event)
@@ -176,8 +199,74 @@ class _FrameSession:
                 return self._handle_edge_skipped(event)
             case NodeRunSucceededEvent() | NodeRunExceptionEvent():
                 self._template_stream.finish_source(event)
+                self._finish_answer_from_node_result(event)
                 return [*self._try_flush(), event]
         return [event]
+
+    def _finish_answer_from_node_result(
+        self, event: NodeRunSucceededEvent | NodeRunExceptionEvent
+    ) -> None:
+        if self.frame_id == ROOT_FRAME_ID or event.node_type != BuiltinNodeTypes.ANSWER:
+            return
+        answer = event.node_run_result.outputs.get("answer")
+        error_handled = isinstance(event, NodeRunExceptionEvent)
+        if error_handled or isinstance(answer, str):
+            self._finish_answer(
+                event.node_id,
+                answer if isinstance(answer, str) else "",
+                error_handled=error_handled,
+            )
+
+    def _finish_answer(self, node_id: str, answer: str, *, error_handled: bool) -> None:
+        if (
+            self.variable_pool is None
+            or NodeID(node_id) not in self._response_node_ids
+            or self.graph.nodes[node_id].node_type != BuiltinNodeTypes.ANSWER
+        ):
+            return
+        session = next(
+            (
+                session
+                for session in self._reached_sessions()
+                if session.node_id == node_id
+            ),
+            self._response_sessions.get(NodeID(node_id))
+            or self._completed_sessions.get(node_id),
+        )
+
+        if session is None or (
+            not error_handled
+            and (
+                session.is_complete()
+                or not session.has_missing_or_file_value(self.variable_pool)
+            )
+        ):
+            return
+        reply = self._replies.get(session.node_id)
+        if reply is not None:
+            if reply.displayed or not error_handled:
+                remaining_text = session.find_remaining_answer(
+                    answer, self.variable_pool, error_handled=error_handled
+                )
+                if remaining_text is None:
+                    self._template_stream.finished_node_ids.add(node_id)
+                    return
+                answer = remaining_text
+            else:
+                reply.events.clear()
+        session.template = Template([TextSegment(answer)])
+        session.index = 0
+        session.segment_streams.clear()
+        session.segment_positions.clear()
+        if reply is not None and reply.finished:
+            reply.events.extend(
+                self._template_stream.flush(
+                    session, graph=self.graph, variable_pool=self.variable_pool
+                )
+            )
+            reply.events.extend(
+                self._template_stream.finish_response(session, graph=self.graph)
+            )
 
     def flush(self) -> list[EngineEvent]:
         return self._try_flush()
@@ -185,12 +274,7 @@ class _FrameSession:
     def finish(self, *, succeeded: bool) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         if succeeded:
-            # Frame completion does not prove that a response itself ran.
-            self._template_stream.finish_sources(
-                node_id
-                for node_id in self.graph.nodes
-                if node_id not in self._response_node_ids
-            )
+            self._template_stream.finish_frame()
             events.extend(self._try_flush())
         if self._active_session is not None and self._active_session.emitted:
             self._replies[self._active_session.node_id].events.extend(

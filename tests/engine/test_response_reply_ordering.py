@@ -90,6 +90,34 @@ def _copy_event_to_frame(event: EngineEvent, frame: FrameStartedEvent) -> Engine
     return event.model_copy(update=updates)
 
 
+def test_empty_committed_output_keeps_live_and_buffered_tokens() -> None:
+    stream_filter, start = _make_filter_and_start(
+        answer="{{#source.output#}}{{#outer.missing#}}dra"
+    )
+    first, second = (_make_item_frame(start, index) for index in range(2))
+    output = [*stream_filter.on_event(first), *stream_filter.on_event(second)]
+    for frame in (second, first):
+        answer_completion = NodeRunSucceededEvent(
+            id=frame.node_execution_ids["answer"],
+            node_id="answer",
+            node_type=BuiltinNodeTypes.ANSWER,
+            frame_id=frame.frame_id,
+            start_at=datetime.now(UTC),
+            node_run_result=NodeRunResult(
+                status=WorkflowNodeExecutionStatus.SUCCEEDED, outputs={"answer": "dra"}
+            ),
+        )
+        for event in (
+            _make_source_chunk(f"draft{frame.index}", final=True),
+            _make_variable_commit(""),
+            _make_source_completion(),
+            answer_completion,
+            FrameFinishedEvent(frame_id=frame.frame_id, outcome="succeeded"),
+        ):
+            output.extend(stream_filter.on_event(_copy_event_to_frame(event, frame)))
+    assert _join_stream_text(output) == "draft0dradraft1dra"
+
+
 def test_parallel_item_stays_live_while_later_item_finishes(  # ruff: ignore[complex-structure]
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -8,7 +8,7 @@ source execution and attempt without consuming another response's text.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from uuid import uuid4
@@ -16,12 +16,25 @@ from uuid import uuid4
 from graphon.engine_events.base import NodeEvent
 from graphon.engine_events.node import NodeRunRetryEvent, NodeRunStreamChunkEvent
 from graphon.enums import BuiltinNodeTypes, NodeState
-from graphon.nodes.base.template import Template, VariableSegment
+from graphon.file.enums import FileAttribute, FileType
+from graphon.nodes.base.template import Template, TextSegment, VariableSegment
 from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.runtime.runtime_state import GraphProtocol, NodeProtocol
 from graphon.runtime.runtime_state_protocol import ReadOnlyVariablePool
+from graphon.variables.segments import ArrayFileSegment, FileSegment, Segment
 
 from .snapshot import Selector, StreamBufferState, StreamPositionState
+
+
+def _get_value_without_resolving_file_url(
+    variable_pool: ReadOnlyVariablePool, selector: Sequence[str]
+) -> Segment | None:
+    value = variable_pool.get(selector[:2])
+    if selector[2:] and not (
+        isinstance(value, FileSegment) and selector[2] == FileAttribute.URL
+    ):
+        return variable_pool.get(selector)
+    return value
 
 
 @dataclass
@@ -53,6 +66,150 @@ class _ResponseSession:
 
     def is_complete(self) -> bool:
         return self.index >= len(self.template.segments)
+
+    def has_missing_or_file_value(self, variable_pool: ReadOnlyVariablePool) -> bool:
+        for segment in self.template.segments:
+            if isinstance(segment, VariableSegment):
+                value = _get_value_without_resolving_file_url(
+                    variable_pool, segment.selector
+                )
+                if value is None or isinstance(value, (FileSegment, ArrayFileSegment)):
+                    return True
+        return False
+
+    def find_remaining_answer(
+        self, answer: str, variable_pool: ReadOnlyVariablePool, *, error_handled: bool
+    ) -> str | None:
+        streamed_parts: list[str] = []
+        committed_parts: list[str] = []
+        first_part_after_file = 0
+        link_ending = ""
+        first_unread_index = self.index
+        if self.segment_positions.get(first_unread_index):
+            first_unread_index += 1
+        for index, segment in enumerate(self.template.segments[:first_unread_index]):
+            position = self.segment_positions.get(index, 0)
+            if isinstance(segment, TextSegment):
+                streamed_parts.append(segment.text)
+                committed_parts.append(segment.text)
+                continue
+            source = self.segment_streams.get(index)
+            text = (
+                "".join(event.chunk for event in source.events[:position])
+                if source
+                else ""
+            )
+            streamed_parts.append(text)
+            if error_handled:
+                continue
+            value = _get_value_without_resolving_file_url(
+                variable_pool, segment.selector
+            )
+            if isinstance(value, (FileSegment, ArrayFileSegment)):
+                committed_parts.append(text)
+                first_part_after_file = len(committed_parts)
+                link_ending = (
+                    ")" if not segment.selector[2:] and text.endswith(")") else ""
+                )
+            elif value is not None:
+                committed_parts.append(value.markdown)
+        # A producer's live tokens can differ from the value rendered by Answer.
+        committed_prefix = "".join(committed_parts)
+        if not error_handled and answer.startswith(committed_prefix):
+            return answer[len(committed_prefix) :]
+        streamed_prefix = "".join(streamed_parts)
+        if error_handled:
+            return (
+                ""
+                if streamed_prefix.startswith(answer)
+                else answer.removeprefix(streamed_prefix)
+            )
+        # A freshly signed file can change both the text and the length of the prefix.
+        # Locate the cursor using the adjacent template text that the node rendered.
+        text_before_cursor = link_ending + "".join(
+            committed_parts[first_part_after_file:]
+        )
+        return self._find_suffix_from_unread_segments(
+            answer,
+            variable_pool,
+            first_unread_index=first_unread_index,
+            text_before_cursor=text_before_cursor,
+            committed_prefix=committed_prefix,
+        )
+
+    def _find_suffix_from_unread_segments(
+        self,
+        answer: str,
+        variable_pool: ReadOnlyVariablePool,
+        *,
+        first_unread_index: int,
+        text_before_cursor: str,
+        committed_prefix: str,
+    ) -> str | None:
+        following_parts: list[str] = []
+        next_link_prefix = ""
+        for segment in self.template.segments[first_unread_index:]:
+            if isinstance(segment, TextSegment):
+                following_parts.append(segment.text)
+                continue
+            value = _get_value_without_resolving_file_url(
+                variable_pool, segment.selector
+            )
+            if isinstance(value, (FileSegment, ArrayFileSegment)):
+                if isinstance(value, ArrayFileSegment) and not value.value:
+                    continue
+                file = (
+                    value.value[0]
+                    if isinstance(value, ArrayFileSegment)
+                    else value.value
+                )
+                if not segment.selector[2:] and file.filename:
+                    next_link_prefix = f"[{file.filename}]("
+                    if file.type == FileType.IMAGE:
+                        next_link_prefix = "!" + next_link_prefix
+                break
+            if value is not None:
+                following_parts.append(value.markdown)
+        else:
+            suffix = "".join(following_parts)
+            return suffix if answer.endswith(suffix) else None
+        return self._find_suffix_by_adjacent_text(
+            answer,
+            committed_prefix,
+            text_before_cursor,
+            "".join(following_parts),
+            next_link_prefix,
+        )
+
+    @staticmethod
+    def _find_suffix_by_adjacent_text(
+        answer: str,
+        committed_prefix: str,
+        text_before_cursor: str,
+        text_after_cursor: str,
+        next_link_prefix: str,
+    ) -> str | None:
+        search_text = text_before_cursor + text_after_cursor + next_link_prefix
+        if search_text:
+            expected_start = len(committed_prefix) - len(text_before_cursor)
+            if answer.startswith(search_text, expected_start):
+                return answer[len(committed_prefix) :]
+            match_start = answer.find(search_text)
+            if next_link_prefix:
+                # Re-signing preserves the order of repeated file links.
+                for _ in range(
+                    (committed_prefix + text_after_cursor).count(search_text)
+                ):
+                    if match_start < 0:
+                        return None
+                    match_start = answer.find(
+                        search_text, match_start + len(search_text)
+                    )
+            if match_start >= 0 and (
+                next_link_prefix or answer.find(search_text, match_start + 1) < 0
+            ):
+                return answer[match_start + len(text_before_cursor) :]
+        return None
 
     @cached_property
     def repeated_selectors(self) -> set[Selector]:
@@ -179,6 +336,7 @@ class _TemplateStream:
     )
     latest_streams: dict[Selector, _SourceStream] = field(default_factory=dict)
     finished_node_ids: set[str] = field(default_factory=set)
+    frame_finished: bool = False
 
     def append(self, event: NodeRunStreamChunkEvent) -> None:
         if self.frame_id == ROOT_FRAME_ID:
@@ -215,8 +373,8 @@ class _TemplateStream:
             if execution_id == event.id and attempt == event.retry_index:
                 source.closed = True
 
-    def finish_sources(self, node_ids: Iterable[str]) -> None:
-        self.finished_node_ids.update(node_ids)
+    def finish_frame(self) -> None:
+        self.frame_finished = True
         for source in self.source_streams.values():
             source.closed = True
 
@@ -343,9 +501,17 @@ class _TemplateStream:
                 for event in source.events[position:]
             ]
             session.segment_positions[session.index] = len(source.events)
-            return events, source.closed
-        value = variable_pool.get(segment.selector)
+            return events, source.closed or session.node_id in self.finished_node_ids
+        value = _get_value_without_resolving_file_url(variable_pool, segment.selector)
         if value is not None:
+            if isinstance(value, (FileSegment, ArrayFileSegment)):
+                text = self._render_file_reference(
+                    value, segment, session, graph=graph, variable_pool=variable_pool
+                )
+                if text is None:
+                    return [], False
+            else:
+                text = value.markdown
             node_id = (
                 segment.selector[0]
                 if segment.selector[0] in graph.nodes
@@ -355,7 +521,7 @@ class _TemplateStream:
                 node_id,
                 self._get_or_create_execution_id(node_id),
                 segment.selector,
-                value.markdown,
+                text,
                 session.index == len(session.template.segments) - 1,
                 graph=graph,
             )
@@ -369,9 +535,76 @@ class _TemplateStream:
             ], True
         # A completed response cannot acquire a missing value later, including
         # an outer source that was skipped outside this frame's graph.
-        return [], session.node_id in self.finished_node_ids or bool(
-            segment.selector and segment.selector[0] in self.finished_node_ids
+        source_node_id = segment.selector[0] if segment.selector else ""
+        return [], (
+            session.node_id in self.finished_node_ids
+            or source_node_id in self.finished_node_ids
+            or (self.frame_finished and source_node_id in graph.nodes)
         )
+
+    def _render_file_reference(
+        self,
+        value: FileSegment | ArrayFileSegment,
+        segment: VariableSegment,
+        session: _ResponseSession,
+        *,
+        graph: GraphProtocol,
+        variable_pool: ReadOnlyVariablePool,
+    ) -> str | None:
+        if self._should_defer_file_rendering(
+            session, graph=graph, variable_pool=variable_pool
+        ):
+            return None
+        try:
+            file_value = (
+                variable_pool.get(segment.selector) if segment.selector[2:] else value
+            )
+            text = file_value.markdown if file_value is not None else ""
+        except (OSError, ValueError):
+            if graph.nodes[session.node_id].node_type != BuiltinNodeTypes.ANSWER:
+                raise
+            # Wait for the node's rendered answer or handled failure.
+            session.segment_streams[session.index] = _SourceStream()
+            return None
+        return text
+
+    def _should_defer_file_rendering(
+        self,
+        session: _ResponseSession,
+        *,
+        graph: GraphProtocol,
+        variable_pool: ReadOnlyVariablePool,
+    ) -> bool:
+        if (
+            session.node_id in self.finished_node_ids
+            or graph.nodes[session.node_id].node_type != BuiltinNodeTypes.ANSWER
+        ):
+            return False
+        has_missing_value = False
+        for index, segment in enumerate(session.template.segments):
+            if not isinstance(segment, VariableSegment) or not segment.selector:
+                continue
+            source_node_id = segment.selector[0]
+            if (
+                index > session.index
+                and source_node_id in graph.nodes
+                and (
+                    source_node_id not in self.finished_node_ids
+                    or tuple(segment.selector) in self.latest_streams
+                )
+            ):
+                # Rendering the file now lets the following producer stream live.
+                return False
+            if (
+                index not in session.segment_streams
+                and tuple(segment.selector) not in self.latest_streams
+                and _get_value_without_resolving_file_url(
+                    variable_pool, segment.selector
+                )
+                is None
+            ):
+                has_missing_value = True
+        return has_missing_value
 
     def _create_child_response_chunk(
         self,

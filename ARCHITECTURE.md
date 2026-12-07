@@ -169,11 +169,12 @@ reference, the filtered root reply also keeps the surrounding text. See the
 keeps child source streams distinct by frame, execution, attempt, and selector.
 A child Answer emits under its reserved execution ID and the
 `[answer_node_id, "answer"]` selector, with one final marker for the whole
-template even if the reply is empty. When an outer source is absent, the child
-Answer's completion releases the reference so the suffix and following replies
-can drain. See the
-[container response tests](tests/engine/test_container_response_streaming.py)
-for retry behavior, committed replacements, and file rendering.
+template even if the reply is empty.
+
+The filter renders a file link early when a later reference can stream tokens from the same frame.
+If a missing outer reference stalls the reply, the filter keeps the tokens and signed links already shown and uses the Answer's result or configured default for the remaining text.
+The Answer's output commit can release the next reply when the container hides the node's success or exception event, even after a handled file error with no default.
+See the [container response tests](tests/engine/test_container_response_streaming.py).
 
 [Reply order](src/graphon/engine/filter/builtin/response_stream/reply_order.py)
 reserves a container's place when it starts and displays indexed child frames
