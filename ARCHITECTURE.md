@@ -202,9 +202,10 @@ buffering and continuation after item failure.
 The filter's [v4 snapshot](src/graphon/engine/filter/builtin/response_stream/v4.py)
 persists the run identity, detached values and templates, source attempts and
 occurrence positions, traversal, pending replies, and numeric/nested display order.
-For a pending child Answer it also saves the committed text, segment offsets, and any default awaiting confirmation.
-Earlier v4 snapshots can omit these fields.
-Restore checks the offsets against the saved template and text.
+A pending child Answer session stores its text once, along with any segment end offsets.
+A flag records whether a default awaits confirmation, even when its text is empty.
+Earlier v4 sessions may store the default as text or omit the Answer fields.
+When offsets are present, restore requires the committed Answer text and checks the offsets against both the text and the saved template.
 Each frame stores either consumed edge decisions or retained legacy residual paths;
 native decisions and legacy paths cannot be mixed.
 Queued replies survive removal of their execution frames. Repeated frame-start

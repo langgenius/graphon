@@ -52,9 +52,9 @@ class _ResponseSession:
     segment_streams: dict[int, _SourceStream] = field(default_factory=dict)
     segment_positions: dict[int, int] = field(default_factory=dict)
     emitted: bool = False
-    committed_answer: str | None = None
+    answer_text: str | None = None
     segment_ends: tuple[int, ...] | None = None
-    pending_default: str | None = None
+    default_pending: bool = False
 
     @classmethod
     def from_node(cls, node: NodeProtocol) -> _ResponseSession:
@@ -81,10 +81,10 @@ class _ResponseSession:
         return "".join(parts)
 
     def get_committed_segment_text(self) -> str | None:
-        if self.committed_answer is None or self.segment_ends is None:
+        if self.answer_text is None or self.segment_ends is None:
             return None
         start = self.segment_ends[self.index - 1] if self.index else 0
-        return self.committed_answer[start : self.segment_ends[self.index]]
+        return self.answer_text[start : self.segment_ends[self.index]]
 
     def take_file_text_without_offsets(
         self, answer: str, variable_pool: ReadOnlyVariablePool, graph: GraphProtocol
@@ -437,7 +437,7 @@ class _TemplateStream:
                         self.frame_finished or source_node_id in self.finished_node_ids,
                     )
                 return [], session.node_id in self.finished_node_ids or (
-                    self.frame_finished and session.committed_answer is not None
+                    self.frame_finished and session.answer_text is not None
                 )
             if isinstance(value, (FileSegment, ArrayFileSegment)):
                 text = self._render_file_reference(
@@ -472,7 +472,7 @@ class _TemplateStream:
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
     ) -> str | None:
-        if session.committed_answer is not None:
+        if session.answer_text is not None:
             if (
                 session.node_id not in self.finished_node_ids
                 and not self.frame_finished
@@ -481,7 +481,7 @@ class _TemplateStream:
             if session.segment_ends is not None:
                 return session.get_committed_segment_text()
             return session.take_file_text_without_offsets(
-                session.committed_answer, variable_pool, graph
+                session.answer_text, variable_pool, graph
             )
         if self._should_defer_file_rendering(
             session, graph=graph, variable_pool=variable_pool

@@ -66,9 +66,34 @@ class ResponseSessionState(BaseModel):
     segment_streams: dict[Index, Index]
     segment_positions: dict[Index, Index]
     emitted: bool
-    committed_answer: str | None = None
+    answer_text: str | None = None
     segment_ends: tuple[Index, ...] | None = None
-    pending_default: str | None = None
+    default_pending: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _convert_legacy_answer_fields(cls, state: object) -> object:
+        if isinstance(state, dict) and (
+            "committed_answer" in state or "pending_default" in state
+        ):
+            default_text = state.get("pending_default")
+            if default_text is not None and not isinstance(default_text, str):
+                msg = "Legacy pending_default must be a string or null"
+                raise ValueError(msg)
+            answer_text = state.get("committed_answer")
+            # Legacy offsets must be checked against the original Answer text.
+            if (
+                answer_text is None
+                and default_text
+                and state.get("segment_ends") is None
+            ):
+                answer_text = default_text
+            return {
+                "answer_text": answer_text,
+                "default_pending": default_text is not None,
+                **state,
+            }
+        return state
 
 
 class FrameSessionState(BaseModel):
@@ -251,9 +276,9 @@ def _capture_frame_session(
             },
             segment_positions=response.segment_positions,
             emitted=response.emitted,
-            committed_answer=response.committed_answer,
+            answer_text=response.answer_text,
             segment_ends=response.segment_ends,
-            pending_default=response.pending_default,
+            default_pending=response.default_pending,
         )
 
     active = save_response(session._active_session) if session._active_session else None
@@ -552,10 +577,10 @@ def _restore_response(
         raise ValueError(msg)
     segment_ends = state.segment_ends
     if segment_ends is not None and (
-        state.committed_answer is None
+        state.answer_text is None
         or len(segment_ends) != len(state.template.segments)
         or any(left > right for left, right in pairwise(segment_ends))
-        or (segment_ends[-1] if segment_ends else 0) != len(state.committed_answer)
+        or (segment_ends[-1] if segment_ends else 0) != len(state.answer_text)
     ):
         msg = "Invalid committed Answer segment ends"
         raise ValueError(msg)
@@ -577,9 +602,9 @@ def _restore_response(
         },
         dict(state.segment_positions),
         state.emitted,
-        state.committed_answer,
+        state.answer_text,
         state.segment_ends,
-        state.pending_default,
+        state.default_pending,
     )
 
 

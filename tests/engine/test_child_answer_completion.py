@@ -347,7 +347,7 @@ def test_invalid_committed_answer_snapshot_leaves_progress_intact(
     invalid = json.loads(saved)
     active = invalid["frames"][frame_id]["active_session"]
     assert active is not None
-    assert active.get("committed_answer") == "()"
+    assert active.get("answer_text") == "()"
     assert active["segment_ends"] == [1, 1, 2]
     active["segment_ends"] = segment_ends
     response = ResponseStreamFilter()
@@ -523,3 +523,90 @@ def test_legacy_files_write_keeps_pending_answer() -> None:
     )
     assert _join_stream_text(output) == "()|nextdone"
     assert output[-1] is raw[-1]
+
+
+@pytest.mark.parametrize(
+    ("answer", "error_handled", "expected_text"),
+    [("false", True, "false"), ("", True, ""), (None, True, ""), ("", False, "!")],
+    ids=["default-text", "empty-default", "missing-default", "ordinary-empty"],
+)
+def test_resume_preserves_default_without_storing_text_twice(
+    answer: str | None, error_handled: bool, expected_text: str
+) -> None:
+    context = EngineEventFilterContext.from_engine(
+        loads(_make_body_dsl(answer="{{#source.output#}}!"))
+    )
+    response, start = _make_filter_and_start(context=context)
+    assert not _select_stream_chunks(response.on_event(start))
+    variables = (
+        _make_variable_commit(answer, selector=("answer", "answer")).variables
+        if answer is not None
+        else ()
+    )
+    if error_handled:
+        variables += _make_variable_commit(
+            "Error", selector=("answer", "error_type")
+        ).variables
+        variables += _make_variable_commit(
+            "failed", selector=("answer", "error_message")
+        ).variables
+    else:
+        variables += (
+            ArrayFileVariable(name="files", selector=["answer", "files"], value=[]),
+        )
+    event = FrameVariablesUpdatedEvent(frame_id=start.frame_id, variables=variables)
+    assert not _select_stream_chunks(response.on_event(event))
+
+    saved = response.dumps()
+    snapshot = json.loads(saved)
+    active = snapshot["frames"][start.frame_id]["active_session"]
+    if answer is not None:
+        assert list(active.values()).count(answer) == 1
+    assert active.get("default_pending") is error_handled
+
+    # An earlier v4 writer stored the default as an optional string.
+    active.pop("answer_text", None)
+    active.pop("default_pending", None)
+    active["committed_answer"] = answer
+    active["pending_default"] = (answer or "") if error_handled else None
+    checkpoints = [saved, json.dumps(snapshot)]
+    if error_handled and answer:
+        del active["committed_answer"]
+        checkpoints.append(json.dumps(snapshot))
+    elif not error_handled:
+        for key in ("committed_answer", "segment_ends", "pending_default"):
+            active.pop(key)
+        checkpoints.append(json.dumps(snapshot))
+    for checkpoint in checkpoints:
+        restored = ResponseStreamFilter()
+        restored.loads(checkpoint)
+        restored.initialize(context)
+        finished = FrameFinishedEvent(frame_id=start.frame_id, outcome="succeeded")
+        chunks = _select_stream_chunks(restored.on_event(finished))
+        assert _join_stream_text(chunks) == expected_text
+        assert chunks
+        assert [chunk for chunk in chunks if chunk.is_final] == [chunks[-1]]
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ({"committed_answer": "text", "pending_default": 5}, "pending_default"),
+        ({"pending_default": "[x]", "segment_ends": [1, 2, 3]}, "segment ends"),
+    ],
+    ids=["non-text-default", "offsets-without-answer"],
+)
+def test_v4_rejects_invalid_legacy_answer_fields(
+    fields: dict[str, object], error: str
+) -> None:
+    response, start = _make_filter_and_start()
+    list(response.on_event(start))
+    snapshot = json.loads(response.dumps())
+    active = snapshot["frames"][start.frame_id]["active_session"]
+    active.pop("answer_text", None)
+    active.pop("default_pending", None)
+    active.pop("committed_answer", None)
+    active.update(fields)
+
+    with pytest.raises(ValueError, match=error):
+        response.loads(json.dumps(snapshot))

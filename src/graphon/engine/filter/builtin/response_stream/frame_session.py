@@ -276,13 +276,11 @@ class _FrameSession:
 
         if session is None:
             return
-        session.pending_default = (
-            (answer or "") if error_handled and awaiting_confirmation else None
-        )
+        session.answer_text = answer
         if error_handled and not awaiting_confirmation:
-            self._apply_default_answer(session, answer or "")
+            self._apply_default_answer(session)
             return
-        session.committed_answer = answer
+        session.default_pending = error_handled
         session.segment_ends = segment_ends
         if answer is not None:
             # A failed early file lookup has no producer attempt to wait for.
@@ -295,7 +293,8 @@ class _FrameSession:
                 ):
                     del session.segment_streams[index]
 
-    def _apply_default_answer(self, session: _ResponseSession, answer: str) -> None:
+    def _apply_default_answer(self, session: _ResponseSession) -> None:
+        answer = session.answer_text or ""
         reply = self._replies.get(session.node_id)
         if reply is not None:
             if reply.displayed:
@@ -307,9 +306,9 @@ class _FrameSession:
                 )
             else:
                 reply.events.clear()
-        session.committed_answer = None
+        session.answer_text = None
         session.segment_ends = None
-        session.pending_default = None
+        session.default_pending = False
         session.template = Template([TextSegment(answer)])
         session.index = 0
         session.segment_streams.clear()
@@ -334,8 +333,8 @@ class _FrameSession:
                 *self._reached_sessions(),
                 *self._completed_sessions.values(),
             ):
-                if session.pending_default is not None:
-                    self._apply_default_answer(session, session.pending_default)
+                if session.default_pending:
+                    self._apply_default_answer(session)
             self._template_stream.finish_frame()
             events.extend(self._try_flush())
         if self._active_session is not None and self._active_session.emitted:
