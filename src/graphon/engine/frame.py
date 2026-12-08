@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal, final
 
 from graphon.engine_events.frame import (
+    CompletedNode,
     FrameFinishedEvent,
     FrameStartedEvent,
     FrameVariablesUpdatedEvent,
@@ -173,6 +174,8 @@ class FrameRegistry:
         self,
         frame_id: str,
         updates: Iterable[tuple[Sequence[str], object]],
+        *,
+        completed_node: CompletedNode | None = None,
     ) -> None:
         """Commit once and publish actual writes to every frame sharing the pool."""
         pool = self[frame_id].state.variable_pool
@@ -180,6 +183,7 @@ class FrameRegistry:
         for frame in frames:
             self.start_frame(frame.frame_id)
         committed_variables: list[Variable] = []
+        completion_to_publish = None
         try:
             for selector, value in updates:
                 pool.add(selector, value)
@@ -191,6 +195,7 @@ class FrameRegistry:
                             update={"selector": list(selector)},
                         )
                     )
+            completion_to_publish = completed_node
         finally:
             # A later rejected write must not hide preceding successful writes.
             if committed_variables and self._event_stream is not None:
@@ -200,6 +205,9 @@ class FrameRegistry:
                             frame_id=frame.frame_id,
                             container_id=frame.container_id,
                             variables=tuple(committed_variables),
+                            completed_node=completion_to_publish
+                            if frame.frame_id == frame_id
+                            else None,
                         )
                     )
 

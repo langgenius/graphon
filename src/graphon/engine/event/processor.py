@@ -7,6 +7,7 @@ from typing import final
 
 from graphon.engine_events.agent import NodeRunAgentLogEvent
 from graphon.engine_events.base import NodeEvent
+from graphon.engine_events.frame import CompletedNode
 from graphon.engine_events.iteration import (
     NodeRunIterationFailedEvent,
     NodeRunIterationNextEvent,
@@ -350,10 +351,19 @@ class NodeEventProcessor:
         follow_branch: bool,
     ) -> None:
         frame.state.add_llm_usage(event.node_run_result.llm_usage)
-        self._store_node_outputs(
-            frame=frame,
-            node_id=event.node_id,
-            outputs=event.node_run_result.outputs,
+        self._frame_registry.update_variables(
+            frame.frame_id,
+            (
+                ((event.node_id, name), value)
+                for name, value in event.node_run_result.outputs.items()
+            ),
+            completed_node=CompletedNode(
+                node_id=event.node_id,
+                status=WorkflowNodeExecutionStatus.EXCEPTION
+                if isinstance(event, NodeRunExceptionEvent)
+                else WorkflowNodeExecutionStatus.SUCCEEDED,
+                output_segment_ends=event.node_run_result.output_segment_ends,
+            ),
         )
 
         if follow_branch:
@@ -410,25 +420,6 @@ class NodeEventProcessor:
             if value is not None:
                 current_outputs[key] = value
         return current_outputs
-
-    def _store_node_outputs(
-        self,
-        *,
-        frame: ExecutionFrame,
-        node_id: str,
-        outputs: Mapping[str, object],
-    ) -> None:
-        """Store node outputs in the variable pool.
-
-        Args:
-            node_id: Identifier of the node whose outputs are being stored.
-            outputs: Mapping of output names to values produced by the node.
-
-        """
-        self._frame_registry.update_variables(
-            frame.frame_id,
-            (((node_id, name), value) for name, value in outputs.items()),
-        )
 
     def _container_handler_for_frame(self, frame_id: str) -> ContainerHandler | None:
         return next(

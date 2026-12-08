@@ -8,20 +8,32 @@ source execution and attempt without consuming another response's text.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from uuid import uuid4
 
-from graphon.engine_events.base import NodeEvent
 from graphon.engine_events.node import NodeRunRetryEvent, NodeRunStreamChunkEvent
 from graphon.enums import BuiltinNodeTypes, NodeState
-from graphon.nodes.base.template import Template, VariableSegment
+from graphon.file.enums import FileAttribute
+from graphon.nodes.base.template import Template, TextSegment, VariableSegment
 from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.runtime.runtime_state import GraphProtocol, NodeProtocol
 from graphon.runtime.runtime_state_protocol import ReadOnlyVariablePool
+from graphon.variables.segments import ArrayFileSegment, FileSegment, Segment
 
 from .snapshot import Selector, StreamBufferState, StreamPositionState
+
+
+def _get_value_without_resolving_file_url(
+    variable_pool: ReadOnlyVariablePool, selector: Sequence[str]
+) -> Segment | None:
+    value = variable_pool.get(selector[:2])
+    if selector[2:] and not (
+        isinstance(value, FileSegment) and selector[2] == FileAttribute.URL
+    ):
+        return variable_pool.get(selector)
+    return value
 
 
 @dataclass
@@ -40,6 +52,9 @@ class _ResponseSession:
     segment_streams: dict[int, _SourceStream] = field(default_factory=dict)
     segment_positions: dict[int, int] = field(default_factory=dict)
     emitted: bool = False
+    answer_text: str | None = None
+    segment_ends: tuple[int, ...] | None = None
+    default_pending: bool = False
 
     @classmethod
     def from_node(cls, node: NodeProtocol) -> _ResponseSession:
@@ -53,6 +68,65 @@ class _ResponseSession:
 
     def is_complete(self) -> bool:
         return self.index >= len(self.template.segments)
+
+    def get_emitted_text(self) -> str:
+        parts: list[str] = []
+        for index, segment in enumerate(self.template.segments[: self.index + 1]):
+            if isinstance(segment, TextSegment):
+                if index < self.index:
+                    parts.append(segment.text)
+            elif source := self.segment_streams.get(index):
+                position = self.segment_positions.get(index, 0)
+                parts.extend(event.chunk for event in source.events[:position])
+        return "".join(parts)
+
+    def get_committed_segment_text(self) -> str | None:
+        if self.answer_text is None or self.segment_ends is None:
+            return None
+        start = self.segment_ends[self.index - 1] if self.index else 0
+        return self.answer_text[start : self.segment_ends[self.index]]
+
+    def take_file_text_without_offsets(
+        self, answer: str, variable_pool: ReadOnlyVariablePool, graph: GraphProtocol
+    ) -> str:
+        # Old recordings have no boundaries inside a run of signed references.
+        segments = self.template.segments
+        prefix_parts: list[str] = []
+        suffix_parts: list[str] = []
+        last_file_index = self.index
+        for index, segment in enumerate(segments):
+            if isinstance(segment, TextSegment):
+                text = segment.text
+            else:
+                value = _get_value_without_resolving_file_url(
+                    variable_pool, segment.selector
+                )
+                if isinstance(value, FileSegment) or (
+                    isinstance(value, ArrayFileSegment) and value.value
+                ):
+                    if index < self.index:
+                        return ""
+                    suffix_parts.clear()
+                    last_file_index = index
+                    continue
+                text = value.markdown if value is not None else ""
+            (prefix_parts if index < self.index else suffix_parts).append(text)
+        prefix, suffix = "".join(prefix_parts), "".join(suffix_parts)
+        if not (
+            len(prefix) + len(suffix) <= len(answer)
+            and answer.startswith(prefix)
+            and answer.endswith(suffix)
+        ):
+            return ""
+        # Keep local producer occurrences available for live chunks and retries.
+        following = slice(self.index + 1, last_file_index + 1)
+        if any(
+            isinstance(part, VariableSegment) and part.selector[0] in graph.nodes
+            for part in segments[following]
+        ):
+            return ""
+        segments[following] = [TextSegment("") for _ in segments[following]]
+        return answer[len(prefix) : len(answer) - len(suffix)]
 
     @cached_property
     def repeated_selectors(self) -> set[Selector]:
@@ -179,6 +253,7 @@ class _TemplateStream:
     )
     latest_streams: dict[Selector, _SourceStream] = field(default_factory=dict)
     finished_node_ids: set[str] = field(default_factory=set)
+    frame_finished: bool = False
 
     def append(self, event: NodeRunStreamChunkEvent) -> None:
         if self.frame_id == ROOT_FRAME_ID:
@@ -209,14 +284,18 @@ class _TemplateStream:
                 if self.latest_streams.get(selector) is source:
                     del self.latest_streams[selector]
 
-    def finish_source(self, event: NodeEvent) -> None:
-        self.finished_node_ids.add(event.node_id)
-        for (execution_id, attempt, _), source in self.source_streams.items():
-            if execution_id == event.id and attempt == event.retry_index:
+    def finish_source(
+        self, node_id: str, execution_id: str | None, retry_index: int | None = None
+    ) -> None:
+        self.finished_node_ids.add(node_id)
+        for (stream_execution_id, attempt, _), source in self.source_streams.items():
+            if stream_execution_id == execution_id and (
+                retry_index is None or attempt == retry_index
+            ):
                 source.closed = True
 
-    def finish_sources(self, node_ids: Iterable[str]) -> None:
-        self.finished_node_ids.update(node_ids)
+    def finish_frame(self) -> None:
+        self.frame_finished = True
         for source in self.source_streams.values():
             source.closed = True
 
@@ -336,7 +415,7 @@ class _TemplateStream:
             source = self.latest_streams.get(tuple(segment.selector))
             if source is not None:
                 session.segment_streams[session.index] = source
-        if source is not None:
+        if source is not None and (source.events or not source.closed):
             position = session.segment_positions.get(session.index, 0)
             events = [
                 self._create_child_response_chunk(event, session, graph=graph)
@@ -344,32 +423,120 @@ class _TemplateStream:
             ]
             session.segment_positions[session.index] = len(source.events)
             return events, source.closed
-        value = variable_pool.get(segment.selector)
-        if value is not None:
-            node_id = (
-                segment.selector[0]
-                if segment.selector[0] in graph.nodes
-                else session.node_id
+
+        source_node_id = segment.selector[0]
+        text = session.get_committed_segment_text()
+        if text is None or (not text and source_node_id in graph.nodes):
+            value = _get_value_without_resolving_file_url(
+                variable_pool, segment.selector
             )
-            event = self._create_stream_chunk_event(
-                node_id,
-                self._get_or_create_execution_id(node_id),
-                segment.selector,
-                value.markdown,
-                session.index == len(session.template.segments) - 1,
-                graph=graph,
-            )
-            # Rebuilding a hidden retry must preserve other already-read values.
-            session.segment_streams[session.index] = _SourceStream(
-                events=[event], closed=True
-            )
-            session.segment_positions[session.index] = 1
-            return [
-                self._create_child_response_chunk(event, session, graph=graph)
-            ], True
-        return [], bool(
-            segment.selector and segment.selector[0] in self.finished_node_ids
+            if value is None:
+                if source_node_id in graph.nodes:
+                    return (
+                        [],
+                        self.frame_finished or source_node_id in self.finished_node_ids,
+                    )
+                return [], session.node_id in self.finished_node_ids or (
+                    self.frame_finished and session.answer_text is not None
+                )
+            if isinstance(value, (FileSegment, ArrayFileSegment)):
+                text = self._render_file_reference(
+                    value, segment, session, graph=graph, variable_pool=variable_pool
+                )
+                if text is None:
+                    return [], False
+            else:
+                text = value.markdown
+        node_id = source_node_id if source_node_id in graph.nodes else session.node_id
+        event = self._create_stream_chunk_event(
+            node_id,
+            self._get_or_create_execution_id(node_id),
+            segment.selector,
+            text,
+            session.index == len(session.template.segments) - 1,
+            graph=graph,
         )
+        # Rebuilding a hidden retry must preserve other already-read values.
+        session.segment_streams[session.index] = _SourceStream(
+            events=[event], closed=True
+        )
+        session.segment_positions[session.index] = 1
+        return [self._create_child_response_chunk(event, session, graph=graph)], True
+
+    def _render_file_reference(
+        self,
+        value: FileSegment | ArrayFileSegment,
+        segment: VariableSegment,
+        session: _ResponseSession,
+        *,
+        graph: GraphProtocol,
+        variable_pool: ReadOnlyVariablePool,
+    ) -> str | None:
+        if session.answer_text is not None:
+            if (
+                session.node_id not in self.finished_node_ids
+                and not self.frame_finished
+            ):
+                return None
+            if session.segment_ends is not None:
+                return session.get_committed_segment_text()
+            return session.take_file_text_without_offsets(
+                session.answer_text, variable_pool, graph
+            )
+        if self._should_defer_file_rendering(
+            session, graph=graph, variable_pool=variable_pool
+        ):
+            return None
+        try:
+            file_value = (
+                variable_pool.get(segment.selector) if segment.selector[2:] else value
+            )
+            text = file_value.markdown if file_value is not None else ""
+        except (OSError, ValueError):
+            if graph.nodes[session.node_id].node_type != BuiltinNodeTypes.ANSWER:
+                raise
+            # Wait for the node's rendered answer or handled failure.
+            session.segment_streams[session.index] = _SourceStream()
+            return None
+        return text
+
+    def _should_defer_file_rendering(
+        self,
+        session: _ResponseSession,
+        *,
+        graph: GraphProtocol,
+        variable_pool: ReadOnlyVariablePool,
+    ) -> bool:
+        if (
+            session.node_id in self.finished_node_ids
+            or graph.nodes[session.node_id].node_type != BuiltinNodeTypes.ANSWER
+        ):
+            return False
+        has_missing_value = False
+        for index, segment in enumerate(session.template.segments):
+            if not isinstance(segment, VariableSegment) or not segment.selector:
+                continue
+            source_node_id = segment.selector[0]
+            if (
+                index > session.index
+                and source_node_id in graph.nodes
+                and (
+                    source_node_id not in self.finished_node_ids
+                    or tuple(segment.selector) in self.latest_streams
+                )
+            ):
+                # Rendering the file now lets the following producer stream live.
+                return False
+            if (
+                index not in session.segment_streams
+                and tuple(segment.selector) not in self.latest_streams
+                and _get_value_without_resolving_file_url(
+                    variable_pool, segment.selector
+                )
+                is None
+            ):
+                has_missing_value = True
+        return has_missing_value
 
     def _create_child_response_chunk(
         self,

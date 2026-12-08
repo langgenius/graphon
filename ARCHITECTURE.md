@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:21:46Z"
+last_checked: "2026-12-08T13:53:15Z"
 -->
 # Architecture
 
@@ -105,6 +105,7 @@ updated pool receives the observation; private Iteration writes do not produce
 ancestor commits. Output commits precede dependent traversal; existing node
 request/result events remain available and must not be applied again when
 maintaining a view from commit events.
+Only the frame where a node ran receives `completed_node` on a complete output write, with the node ID and its success or handled exception status.
 
 [NodeEvent](src/graphon/engine_events/base.py) carries `frame_id` and
 `retry_index`; `id` remains the reserved execution ID across retries.
@@ -169,9 +170,23 @@ reference, the filtered root reply also keeps the surrounding text. See the
 keeps child source streams distinct by frame, execution, attempt, and selector.
 A child Answer emits under its reserved execution ID and the
 `[answer_node_id, "answer"]` selector, with one final marker for the whole
-template even if the reply is empty. See the
-[container response tests](tests/engine/test_container_response_streaming.py)
-for retry behavior, committed replacements, and file rendering.
+template even if the reply is empty.
+
+A successful Answer reports `output_segment_ends["answer"]` in its result and in `completed_node`.
+These offsets give the end of each literal and variable occurrence in the rendered text, measured in Unicode code points.
+A missing outer value contributes empty text.
+The filter uses the offsets to emit the remaining occurrences in order, keeping any tokens and signed links already displayed.
+It can render a file link early when a later reference can stream tokens from the same frame.
+For recordings without offsets, the filter can recover an unread group of signed links from the surrounding text and omits links whose boundaries are ambiguous.
+The Answer's own output commit confirms completion even when a container hides the node result.
+A handled exception uses the configured default or finishes the reply after any text already shown.
+See the [container response tests](tests/engine/test_container_response_streaming.py).
+
+A child Answer can commit while a source in the same frame is still running or waiting to start.
+An unresolved reference keeps its place until the source's stream closes or its committed value arrives.
+If the source retries before the reply is displayed, the reply uses the replacement attempt's chunks or committed value.
+An occurrence already on display keeps the text it has shown.
+See the [child Answer completion tests](tests/engine/test_child_answer_completion.py).
 
 [Reply order](src/graphon/engine/filter/builtin/response_stream/reply_order.py)
 reserves a container's place when it starts and displays indexed child frames
@@ -187,6 +202,10 @@ buffering and continuation after item failure.
 The filter's [v4 snapshot](src/graphon/engine/filter/builtin/response_stream/v4.py)
 persists the run identity, detached values and templates, source attempts and
 occurrence positions, traversal, pending replies, and numeric/nested display order.
+A pending child Answer session stores its text once, along with any segment end offsets.
+A flag records whether a default awaits confirmation, even when its text is empty.
+Earlier v4 sessions may store the default as text or omit the Answer fields.
+When offsets are present, restore requires the committed Answer text and checks the offsets against both the text and the saved template.
 Each frame stores either consumed edge decisions or retained legacy residual paths;
 native decisions and legacy paths cannot be mixed.
 Queued replies survive removal of their execution frames. Repeated frame-start

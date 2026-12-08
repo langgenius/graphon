@@ -27,7 +27,9 @@ from graphon.engine_events.frame import (
 from graphon.engine_events.graph import (
     GraphRunAbortedEvent,
     GraphRunFailedEvent,
+    GraphRunPartialSucceededEvent,
     GraphRunStartedEvent,
+    GraphRunSucceededEvent,
 )
 from graphon.engine_events.node import (
     NodeRunExceptionEvent,
@@ -46,6 +48,8 @@ from graphon.enums import (
     NodeState,
     WorkflowNodeExecutionStatus,
 )
+from graphon.file.enums import FileTransferMethod, FileType
+from graphon.file.models import File
 from graphon.file.runtime import use_workflow_file_runtime
 from graphon.node_events.base import NodeEventPayload, NodeRunResult
 from graphon.node_events.node import StreamChunkEvent, StreamCompletedEvent
@@ -117,6 +121,248 @@ def _select_stream_chunks(
 
 def _join_stream_text(events: Iterable[EngineEvent]) -> str:
     return "".join(event.chunk for event in _select_stream_chunks(events))
+
+
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+@pytest.mark.parametrize(
+    ("choice", "expected_answer"), [("skip", "()"), ("take", "(ok)")]
+)
+def test_child_reply_finishes_when_outer_source_is_skipped(
+    container_type: str, choice: str, expected_answer: str
+) -> None:
+    config = json.loads(
+        _make_body_dsl(
+            container_type,
+            answer="({{#source.output#}})",
+            second_answer="|second",
+        )
+    )
+    nodes = config["graph"]["nodes"]
+    source = next(node for node in nodes if node["id"] == "source")
+    del source["data"]["container_id"]
+    source["data"]["template"] = "ok"
+    nodes.append(
+        _node(
+            "branch",
+            "if-else",
+            cases=[
+                {
+                    "case_id": "true",
+                    "logical_operator": "and",
+                    "conditions": [
+                        {
+                            "variable_selector": ["start", "choice"],
+                            "comparison_operator": "is",
+                            "value": "take",
+                        }
+                    ],
+                }
+            ],
+        )
+    )
+    config["graph"]["edges"] = [
+        {"source": "start", "target": "branch"},
+        {"source": "branch", "target": "source", "sourceHandle": "true"},
+        {"source": "branch", "target": "container", "sourceHandle": "false"},
+        {"source": "source", "target": "container"},
+        {"source": "container", "target": "done"},
+        {"source": "body-start", "target": "answer"},
+        {"source": "answer", "target": "second"},
+    ]
+    engine = loads(
+        json.dumps(config), start_inputs={"items": [1, 2], "choice": choice}, workers=1
+    )
+    events = list(
+        filter_engine_events(
+            engine.run(),
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter()],
+        )
+    )
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    answers = [
+        event
+        for event in events
+        if isinstance(event, NodeRunSucceededEvent) and event.node_id == "answer"
+    ]
+    assert len(answers) == 2
+    for answer in answers:
+        assert answer.node_run_result.outputs["answer"] == expected_answer
+        assert answer.node_run_result.outputs["files"].value == []
+        chunks = [
+            event
+            for event in _select_stream_chunks(events)
+            if event.frame_id == answer.frame_id and event.node_id == "answer"
+        ]
+        assert _join_stream_text(chunks) == expected_answer
+        assert {event.id for event in chunks} == {answer.id}
+        assert all(event.selector == ["answer", "answer"] for event in chunks)
+        assert sum(event.is_final for event in chunks) == 1
+        assert chunks[-1].is_final
+    assert _join_stream_text(events) == f"{expected_answer}|second" * 2 + "done"
+
+
+@pytest.mark.parametrize(
+    ("default_answer", "file_before_missing_value"),
+    [(None, False), (None, True), ("draft(fallback)", False), ("draft", False)],
+    ids=["file-after-gap", "file-before-gap", "handled", "short-default"],
+)
+def test_child_answer_completes_without_resolving_its_file_again(
+    default_answer: str | None,
+    file_before_missing_value: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stream_source(_node: TemplateTransformNode) -> Generator[NodeEventPayload]:
+        yield StreamChunkEvent(
+            selector=["source", "output"], chunk="draft", is_final=True
+        )
+        yield StreamCompletedEvent(
+            node_run_result=NodeRunResult(
+                status=WorkflowNodeExecutionStatus.SUCCEEDED,
+                outputs={"output": "edited text"},
+            )
+        )
+
+    monkeypatch.setattr(TemplateTransformNode, "_run", stream_source)
+    references = ["{{#start.payload.missing#}}", "{{#sys.files#}}"]
+    if file_before_missing_value:
+        references.reverse()
+    config = json.loads(
+        _make_body_dsl(
+            answer="{{#source.output#}}(" + "".join(references) + ")",
+            second_answer="|next",
+        )
+    )
+    adapter = _make_file_adapter("child")
+    if default_answer is not None:
+        answer_node = next(
+            node for node in config["graph"]["nodes"] if node["id"] == "answer"
+        )
+        answer_node["data"].update(
+            error_strategy="default-value",
+            default_value=[
+                {"key": "answer", "type": "string", "value": default_answer}
+            ],
+        )
+        adapter.resolve_file_url.side_effect = OSError("file unavailable")
+    with use_workflow_file_runtime(adapter):
+        engine = loads(
+            json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
+        )
+        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        raw_events = list(engine.run())
+
+    expected_answer = (
+        default_answer or "edited text([report.txt](https://child.example/report.txt))"
+    )
+    terminal_event_type = (
+        GraphRunPartialSucceededEvent
+        if default_answer is not None
+        else GraphRunSucceededEvent
+    )
+    assert isinstance(raw_events[-1], terminal_event_type)
+    answer_completion = next(
+        event
+        for event in raw_events
+        if isinstance(event, (NodeRunSucceededEvent, NodeRunExceptionEvent))
+        and event.node_id == "answer"
+    )
+    adapter.resolve_file_url.reset_mock()
+    adapter.resolve_file_url.side_effect = OSError("file unavailable")
+    events = list(
+        filter_engine_events(
+            raw_events,
+            filters=[ResponseStreamFilter()],
+            context=EngineEventFilterContext.from_engine(engine),
+        )
+    )
+    adapter.resolve_file_url.assert_not_called()
+    assert answer_completion.node_run_result.outputs["answer"] == expected_answer
+    if default_answer is None:
+        assert answer_completion.node_run_result.process_data == {}
+    assert events[-1] is raw_events[-1]
+    expected_stream_text = {
+        None: "draft([report.txt](https://child.example/report.txt))",
+        "draft(fallback)": "draft(fallback)",
+        "draft": "draft(",
+    }[default_answer]
+    assert _join_stream_text(events) == expected_stream_text + "|nextdone"
+    chunks = [
+        chunk
+        for chunk in _select_stream_chunks(events[: events.index(answer_completion)])
+        if chunk.node_id == "answer"
+    ]
+    assert _join_stream_text(chunks) == expected_stream_text
+    assert [chunk for chunk in chunks if chunk.is_final] == [chunks[-1]]
+
+
+def test_child_answer_drains_when_a_handler_hides_child_success_events() -> None:
+    config = json.loads(
+        _make_body_dsl(
+            answer="({{#start.payload.missing#}}{{#source.payload.optional#}})",
+            second_answer="|next",
+        )
+    )
+    source_node = next(
+        node for node in config["graph"]["nodes"] if node["id"] == "source"
+    )
+    source_node["data"] = {
+        "type": "end",
+        "container_id": "container",
+        "outputs": [{"variable": "payload", "value_selector": ["container", "item"]}],
+    }
+    config["graph"]["nodes"].append(
+        _node(
+            "assign",
+            "assigner",
+            version="2",
+            container_id="container",
+            items=[
+                {
+                    "variable_selector": ["start", "payload"],
+                    "input_type": "constant",
+                    "operation": "over-write",
+                    "value": {"missing": "later"},
+                }
+            ],
+        )
+    )
+    edges = config["graph"]["edges"]
+    next(edge for edge in edges if edge["source"] == "answer")["target"] = "assign"
+    edges.append({"source": "assign", "target": "second"})
+    engine = loads(
+        json.dumps(config),
+        start_inputs={"items": [{"present": 1}], "payload": {}},
+        workers=1,
+    )
+    visible_events = (
+        event
+        for event in engine.run()
+        if not (
+            isinstance(event, NodeRunSucceededEvent)
+            and event.container_id == "container"
+        )
+    )
+    events = list(
+        filter_engine_events(
+            visible_events,
+            filters=[ResponseStreamFilter()],
+            context=EngineEventFilterContext.from_engine(engine),
+        )
+    )
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    frame_end = next(
+        event
+        for event in events
+        if isinstance(event, FrameFinishedEvent) and event.container_id == "container"
+    )
+    chunks = [
+        chunk
+        for chunk in _select_stream_chunks(events[: events.index(frame_end)])
+        if chunk.node_id in {"answer", "second"}
+    ]
+    assert _join_stream_text(chunks) == "()|next"
+    assert [chunk.node_id for chunk in chunks if chunk.is_final] == ["answer", "second"]
 
 
 @pytest.mark.parametrize("container_type", ["loop", "iteration"])
@@ -328,6 +574,167 @@ def _make_source_completion(*, failure: bool = False) -> EngineEvent:
     return NodeRunSucceededEvent(**fields)
 
 
+@pytest.mark.parametrize(
+    "references",
+    [
+        "{{#start.payload.missing#}}{{#sys.files#}}",
+        "{{#sys.files#}}{{#source.output#}}{{#start.payload.missing#}}",
+    ],
+)
+def test_hidden_file_error_without_default_releases_next_reply(
+    references: str,
+) -> None:
+    config = json.loads(
+        _make_body_dsl(answer="(" + references + ")", second_answer="|next")
+    )
+    answer = next(node for node in config["graph"]["nodes"] if node["id"] == "answer")
+    answer["data"].update(error_strategy="default-value", default_value=[])
+    adapter = _make_file_adapter("child")
+    adapter.resolve_file_url.side_effect = ValueError("Missing file extension")
+    tool_file = File(
+        file_type=FileType.DOCUMENT,
+        transfer_method=FileTransferMethod.TOOL_FILE,
+        reference="tool-file",
+        filename="report",
+        extension=None,
+    )
+    with use_workflow_file_runtime(adapter):
+        engine = loads(
+            json.dumps(config), start_inputs={"payload": {}, "items": [1]}, workers=1
+        )
+        engine.runtime_state.variable_pool.add(["sys", "files"], [tool_file])
+        stream_filter = ResponseStreamFilter()
+        stream_filter.initialize(EngineEventFilterContext.from_engine(engine))
+        events: list[EngineEvent] = []
+        for event in engine.run():
+            if event.container_id == "container":
+                if isinstance(event, (NodeRunSucceededEvent, NodeRunExceptionEvent)):
+                    continue
+                if isinstance(event, FrameFinishedEvent):
+                    assert _join_stream_text(events) == "(|next"
+            events.extend(stream_filter.on_event(event))
+    assert isinstance(events[-1], GraphRunPartialSucceededEvent)
+    assert _join_stream_text(events) == "(|nextdone"
+    chunks = [
+        chunk
+        for chunk in _select_stream_chunks(events)
+        if chunk.container_id == "container"
+    ]
+    assert [chunk.node_id for chunk in chunks if chunk.is_final] == ["answer", "second"]
+
+
+@pytest.mark.parametrize(
+    "last_reference", ["{{#start.payload.missing#}}", "{{#later.output#}}"]
+)
+def test_file_before_producer_preserves_live_tokens(
+    monkeypatch: pytest.MonkeyPatch, last_reference: str
+) -> None:
+    def stream_source(node: TemplateTransformNode) -> Generator[NodeEventPayload]:
+        if node.id == "source":
+            yield StreamChunkEvent(
+                selector=["source", "output"], chunk="draft", is_final=True
+            )
+        yield StreamCompletedEvent(
+            node_run_result=NodeRunResult(
+                status=WorkflowNodeExecutionStatus.SUCCEEDED,
+                outputs={"output": "edited" if node.id == "source" else "late"},
+            )
+        )
+
+    monkeypatch.setattr(TemplateTransformNode, "_run", stream_source)
+    config = json.loads(
+        _make_body_dsl(answer="{{#sys.files#}}/{{#source.output#}}/" + last_reference)
+    )
+    config["graph"]["nodes"].append(
+        _node(
+            "later",
+            "template-transform",
+            template="late",
+            variables=[],
+            container_id="container",
+        )
+    )
+    edges = config["graph"]["edges"]
+    next(edge for edge in edges if edge["source"] == "source")["target"] = "later"
+    edges.append({"source": "later", "target": "answer"})
+    prefix = "[report.txt](https://child.example/report.txt)/draft/"
+    with use_workflow_file_runtime(_make_file_adapter("child")):
+        engine = loads(
+            json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
+        )
+        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        stream_filter = ResponseStreamFilter()
+        stream_filter.initialize(EngineEventFilterContext.from_engine(engine))
+        events: list[EngineEvent] = []
+        for event in engine.run():
+            events.extend(stream_filter.on_event(event))
+            if isinstance(event, NodeRunStreamChunkEvent) and event.node_id == "source":
+                assert _join_stream_text(events) == prefix
+    assert (
+        _join_stream_text(events)
+        == prefix + ("late" if last_reference == "{{#later.output#}}" else "") + "done"
+    )
+
+
+@pytest.mark.parametrize(
+    ("source_text", "separator", "trailing_file_count"),
+    [
+        ("value", "/", 0),
+        ("value", "/", 1),
+        ("", "", 2),
+    ],
+)
+def test_changed_file_url_keeps_displayed_link_and_committed_suffix(
+    source_text: str, separator: str, trailing_file_count: int
+) -> None:
+    template = separator.join((
+        "{{#sys.files#}}",
+        "{{#source.output#}}",
+        "{{#start.payload.missing#}}",
+    ))
+    config = json.loads(
+        _make_body_dsl(
+            answer=template + "{{#sys.files#}}" * trailing_file_count,
+            second_answer="|next",
+        )
+    )
+    source = next(node for node in config["graph"]["nodes"] if node["id"] == "source")
+    source["data"]["template"] = source_text
+    adapter = _make_file_adapter("child")
+    trailing_urls = [
+        f"https://files.example/signed-tail-{index}"
+        for index in range(trailing_file_count)
+    ]
+    adapter.resolve_file_url.side_effect = [
+        "https://files.example/short",
+        *trailing_urls,
+    ]
+    with use_workflow_file_runtime(adapter):
+        engine = loads(
+            json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
+        )
+        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        raw_events = list(engine.run())
+    adapter.resolve_file_url.side_effect = [
+        "https://files.example/longer-display-signature"
+    ]
+    events = list(
+        filter_engine_events(
+            raw_events,
+            filters=[ResponseStreamFilter()],
+            context=EngineEventFilterContext.from_engine(engine),
+        )
+    )
+    assert events[-1] is raw_events[-1]
+    expected = separator.join((
+        "[report.txt](https://files.example/longer-display-signature)",
+        source_text,
+        "",
+    ))
+    expected += "".join(f"[report.txt]({url})" for url in trailing_urls)
+    assert _join_stream_text(events) == expected + "|nextdone"
+
+
 def test_each_template_occurrence_and_response_reads_its_own_source() -> None:
     stream_filter, start = _make_filter_and_start(
         answer="{{#source.output#}}/{{#source.output#}}!",
@@ -484,7 +891,7 @@ def test_skipped_reply_never_activates_from_registered_ids_or_other_frame_edges(
         )
     )
     output.extend(stream_filter.flush())
-    assert _join_stream_text(output) == ""
+    assert _select_stream_chunks(output) == []
 
 
 @pytest.mark.parametrize(
