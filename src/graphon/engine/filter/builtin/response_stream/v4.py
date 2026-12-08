@@ -5,6 +5,7 @@ from __future__ import annotations
 # Version codecs own the wire format and intentionally serialize package internals.
 # ruff: file-ignore[private-member-access]
 from collections import deque
+from itertools import pairwise
 from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -65,6 +66,9 @@ class ResponseSessionState(BaseModel):
     segment_streams: dict[Index, Index]
     segment_positions: dict[Index, Index]
     emitted: bool
+    committed_answer: str | None = None
+    segment_ends: tuple[Index, ...] | None = None
+    pending_default: str | None = None
 
 
 class FrameSessionState(BaseModel):
@@ -247,6 +251,9 @@ def _capture_frame_session(
             },
             segment_positions=response.segment_positions,
             emitted=response.emitted,
+            committed_answer=response.committed_answer,
+            segment_ends=response.segment_ends,
+            pending_default=response.pending_default,
         )
 
     active = save_response(session._active_session) if session._active_session else None
@@ -543,6 +550,15 @@ def _restore_response(
     if state.index > len(state.template.segments):
         msg = "Invalid response template position"
         raise ValueError(msg)
+    segment_ends = state.segment_ends
+    if segment_ends is not None and (
+        state.committed_answer is None
+        or len(segment_ends) != len(state.template.segments)
+        or any(left > right for left, right in pairwise(segment_ends))
+        or (segment_ends[-1] if segment_ends else 0) != len(state.committed_answer)
+    ):
+        msg = "Invalid committed Answer segment ends"
+        raise ValueError(msg)
     for index, position in state.segment_positions.items():
         if (
             index >= len(state.template.segments)
@@ -561,6 +577,9 @@ def _restore_response(
         },
         dict(state.segment_positions),
         state.emitted,
+        state.committed_answer,
+        state.segment_ends,
+        state.pending_default,
     )
 
 

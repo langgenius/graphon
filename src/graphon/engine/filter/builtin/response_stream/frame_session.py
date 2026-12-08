@@ -22,7 +22,11 @@ from graphon.engine_events.node import (
 )
 from graphon.engine_events.traversal import GraphEdgeSkippedEvent, GraphEdgeTakenEvent
 from graphon.entities.workflow_start_reason import WorkflowStartReason
-from graphon.enums import BuiltinNodeTypes, NodeExecutionType
+from graphon.enums import (
+    BuiltinNodeTypes,
+    NodeExecutionType,
+    WorkflowNodeExecutionStatus,
+)
 from graphon.nodes.base.template import Template, TextSegment, VariableSegment
 from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.runtime.runtime_state import GraphProtocol
@@ -36,7 +40,12 @@ from .ids import EdgeID, NodeID
 from .reachability import _EdgeDecision, _ResponseReachability
 from .reply_order import _Reply, _ReplyOrder
 from .snapshot import ResponseSessionState, ResponseStreamFilterSnapshot, Selector
-from .template_stream import _ResponseSession, _StreamBuffers, _TemplateStream
+from .template_stream import (
+    _ResponseSession,
+    _SourceStream,
+    _StreamBuffers,
+    _TemplateStream,
+)
 
 type _Selector = Selector
 
@@ -154,33 +163,56 @@ class _FrameSession:
                 )
                 self._template_stream.forget_replaced_streams(variable.selector)
 
-    def _finish_committed_answers(self, event: FrameVariablesUpdatedEvent) -> None:
+    def _observe_output_commit(self, event: FrameVariablesUpdatedEvent) -> None:
         if self.frame_id == ROOT_FRAME_ID:
             return
         outputs = {tuple(value.selector): value for value in event.variables}
-        for node_id in dict.fromkeys(selector[0] for selector in outputs if selector):
-            answer = outputs.get((node_id, "answer"))
-            # A later Assigner can overwrite the answer text alone.
-            if (node_id, "error_type") in outputs and (
+        if completed_node := event.completed_node:
+            node_id = completed_node.node_id
+            if node_id in self._template_stream.finished_node_ids:
+                return
+            self._template_stream.finish_source(
+                node_id, self._template_stream.node_execution_ids.get(node_id)
+            )
+            answer_value = outputs.get((node_id, "answer"))
+            self._record_answer(
+                node_id,
+                answer_value.value if isinstance(answer_value, StringSegment) else None,
+                (completed_node.output_segment_ends or {}).get("answer"),
+                error_handled=completed_node.status
+                == WorkflowNodeExecutionStatus.EXCEPTION,
+            )
+            return
+
+        # Old recordings can supply the text before the node or frame confirms it.
+        for node_id in {selector[0] for selector in outputs if selector}:
+            if node_id in self._template_stream.finished_node_ids:
+                continue
+            answer_value = outputs.get((node_id, "answer"))
+            error_handled = (node_id, "error_type") in outputs and (
                 node_id,
                 "error_message",
-            ) in outputs:
-                self._finish_answer(
-                    node_id,
-                    answer.value if isinstance(answer, StringSegment) else "",
-                    error_handled=True,
-                )
-            elif isinstance(answer, StringSegment) and isinstance(
-                outputs.get((node_id, "files")), ArrayFileSegment
+            ) in outputs
+            if error_handled or (
+                isinstance(answer_value, StringSegment)
+                and isinstance(outputs.get((node_id, "files")), ArrayFileSegment)
             ):
-                self._finish_answer(node_id, answer.value, error_handled=False)
+                self._record_answer(
+                    node_id,
+                    answer_value.value
+                    if isinstance(answer_value, StringSegment)
+                    else None,
+                    None,
+                    error_handled=error_handled,
+                    awaiting_confirmation=True,
+                )
 
     def on_event(self, event: EngineEvent) -> list[EngineEvent]:  # ruff: ignore[too-many-return-statements]
         self._release_displayed_sessions()
         match event:
             case FrameVariablesUpdatedEvent():
                 self._replace_values(event.variables)
-                self._finish_committed_answers(event)
+                self._observe_output_commit(event)
                 return self._try_flush()
             case NodeRunRetryEvent():
                 self._template_stream.close_previous_attempts(event)
@@ -198,29 +230,37 @@ class _FrameSession:
             case GraphEdgeSkippedEvent():
                 return self._handle_edge_skipped(event)
             case NodeRunSucceededEvent() | NodeRunExceptionEvent():
-                self._template_stream.finish_source(event)
-                self._finish_answer_from_node_result(event)
+                was_finished = event.node_id in self._template_stream.finished_node_ids
+                self._template_stream.finish_source(
+                    event.node_id, event.id, event.retry_index
+                )
+                if (
+                    not was_finished
+                    and self.frame_id != ROOT_FRAME_ID
+                    and event.node_type == BuiltinNodeTypes.ANSWER
+                ):
+                    result = event.node_run_result
+                    answer = result.outputs.get("answer")
+                    self._record_answer(
+                        event.node_id,
+                        answer if isinstance(answer, str) else None,
+                        (result.output_segment_ends or {}).get("answer"),
+                        error_handled=isinstance(event, NodeRunExceptionEvent),
+                    )
                 return [*self._try_flush(), event]
         return [event]
 
-    def _finish_answer_from_node_result(
-        self, event: NodeRunSucceededEvent | NodeRunExceptionEvent
+    def _record_answer(
+        self,
+        node_id: str,
+        answer: str | None,
+        segment_ends: tuple[int, ...] | None,
+        *,
+        error_handled: bool,
+        awaiting_confirmation: bool = False,
     ) -> None:
-        if self.frame_id == ROOT_FRAME_ID or event.node_type != BuiltinNodeTypes.ANSWER:
-            return
-        answer = event.node_run_result.outputs.get("answer")
-        error_handled = isinstance(event, NodeRunExceptionEvent)
-        if error_handled or isinstance(answer, str):
-            self._finish_answer(
-                event.node_id,
-                answer if isinstance(answer, str) else "",
-                error_handled=error_handled,
-            )
-
-    def _finish_answer(self, node_id: str, answer: str, *, error_handled: bool) -> None:
         if (
-            self.variable_pool is None
-            or NodeID(node_id) not in self._response_node_ids
+            NodeID(node_id) not in self._response_node_ids
             or self.graph.nodes[node_id].node_type != BuiltinNodeTypes.ANSWER
         ):
             return
@@ -234,31 +274,47 @@ class _FrameSession:
             or self._completed_sessions.get(node_id),
         )
 
-        if session is None or (
-            not error_handled
-            and (
-                session.is_complete()
-                or not session.has_missing_or_file_value(self.variable_pool)
-            )
-        ):
+        if session is None:
             return
+        session.pending_default = (
+            (answer or "") if error_handled and awaiting_confirmation else None
+        )
+        if error_handled and not awaiting_confirmation:
+            self._apply_default_answer(session, answer or "")
+            return
+        session.committed_answer = answer
+        session.segment_ends = segment_ends
+        if answer is not None:
+            # A failed early file lookup has no producer attempt to wait for.
+            source_streams = self._template_stream.source_streams.values()
+            for index, source in tuple(session.segment_streams.items()):
+                if (
+                    not source.events
+                    and not source.closed
+                    and all(source is not stream for stream in source_streams)
+                ):
+                    del session.segment_streams[index]
+
+    def _apply_default_answer(self, session: _ResponseSession, answer: str) -> None:
         reply = self._replies.get(session.node_id)
         if reply is not None:
-            if reply.displayed or not error_handled:
-                remaining_text = session.find_remaining_answer(
-                    answer, self.variable_pool, error_handled=error_handled
+            if reply.displayed:
+                displayed_text = session.get_emitted_text()
+                answer = (
+                    ""
+                    if displayed_text.startswith(answer)
+                    else answer.removeprefix(displayed_text)
                 )
-                if remaining_text is None:
-                    self._template_stream.finished_node_ids.add(node_id)
-                    return
-                answer = remaining_text
             else:
                 reply.events.clear()
+        session.committed_answer = None
+        session.segment_ends = None
+        session.pending_default = None
         session.template = Template([TextSegment(answer)])
         session.index = 0
         session.segment_streams.clear()
         session.segment_positions.clear()
-        if reply is not None and reply.finished:
+        if reply is not None and reply.finished and self.variable_pool is not None:
             reply.events.extend(
                 self._template_stream.flush(
                     session, graph=self.graph, variable_pool=self.variable_pool
@@ -274,6 +330,12 @@ class _FrameSession:
     def finish(self, *, succeeded: bool) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         if succeeded:
+            for session in (
+                *self._reached_sessions(),
+                *self._completed_sessions.values(),
+            ):
+                if session.pending_default is not None:
+                    self._apply_default_answer(session, session.pending_default)
             self._template_stream.finish_frame()
             events.extend(self._try_flush())
         if self._active_session is not None and self._active_session.emitted:
@@ -682,7 +744,15 @@ class _FrameSession:
             if reply.displayed or not replaced_segment_indices:
                 continue
             for index in replaced_segment_indices:
-                del session.segment_streams[index]
+                segment = session.template.segments[index]
+                if isinstance(segment, VariableSegment):
+                    selector = tuple(segment.selector)
+                    key = (event.id, event.retry_index, selector)
+                    replacement = self._template_stream.source_streams.setdefault(
+                        key, _SourceStream()
+                    )
+                    self._template_stream.latest_streams[selector] = replacement
+                    session.segment_streams[index] = replacement
             session.index = 0
             session.segment_positions.clear()
             session.emitted = False

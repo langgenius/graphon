@@ -24,6 +24,7 @@ class NodeRunResult(BaseModel):
     inputs: Mapping[str, Any] = Field(default_factory=dict)
     process_data: Mapping[str, Any] = Field(default_factory=dict)
     outputs: Mapping[str, Any] = Field(default_factory=dict)
+    output_segment_ends: Mapping[str, tuple[int, ...]] | None = None
     metadata: Mapping[WorkflowNodeExecutionMetadataKey, Any] = Field(
         default_factory=_default_metadata,
     )

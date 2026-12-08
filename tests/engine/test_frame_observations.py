@@ -845,6 +845,9 @@ def test_loop_assignment_commits_each_changed_ancestor() -> None:
             for event in commits
             if _values(event).get(("host", "counter")) == index
         ]
+        assert all(
+            event.model_dump().get("completed_node") is None for event in matching
+        )
         assert {event.frame_id for event in matching} == {
             "root",
             outer.frame_id,
@@ -967,6 +970,11 @@ def test_partial_output_writes_report_the_committed_selector(
         ("source", "null") in _values(event)
         and _values(event)["source", "null"] is None
         for event in commits
+    )
+    assert all(
+        event.model_dump().get("completed_node") is None
+        for event in commits
+        if ("source", "null") in _values(event)
     )
     assert all(("source", "invalid") not in _values(event) for event in commits)
     assert all(("old", "value") not in _values(event) for event in commits)

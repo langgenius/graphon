@@ -3,9 +3,10 @@
 from collections.abc import Mapping
 from typing import Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from graphon.entities.workflow_start_reason import WorkflowStartReason
+from graphon.enums import WorkflowNodeExecutionStatus
 from graphon.variables.variables import Variable
 
 from .base import EngineEvent
@@ -33,8 +34,19 @@ class FrameFinishedEvent(EngineEvent):
     error: str | None = None
 
 
+class CompletedNode(BaseModel, frozen=True):
+    """Origin of a complete node output write in its executing frame."""
+
+    node_id: str
+    status: Literal[
+        WorkflowNodeExecutionStatus.SUCCEEDED, WorkflowNodeExecutionStatus.EXCEPTION
+    ]
+    output_segment_ends: Mapping[str, tuple[int, ...]] | None = None
+
+
 class FrameVariablesUpdatedEvent(EngineEvent):
     """Detached committed replacements, including empty and None values."""
 
     frame_id: str
     variables: tuple[Variable, ...]
+    completed_node: CompletedNode | None = None

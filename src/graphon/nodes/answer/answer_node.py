@@ -27,23 +27,26 @@ class AnswerNode(Node[AnswerNodeData]):
     @override
     def _run(self) -> NodeRunResult:
         text_parts: list[str] = []
+        segment_ends: list[int] = []
+        answer_length = 0
         files: list[File] = []
         for segment in Template.from_answer_template(self.node_data.answer).segments:
             if isinstance(segment, TextSegment):
-                text_parts.append(segment.text)
-                continue
-
-            resolved_segment = self.runtime_state.variable_pool.get(segment.selector)
-            if resolved_segment is None:
-                continue
-            text_parts.append(resolved_segment.markdown)
-            if isinstance(resolved_segment, FileSegment):
-                files.append(resolved_segment.value)
-            elif isinstance(resolved_segment, ArrayFileSegment):
-                files.extend(resolved_segment.value)
+                text = segment.text
+            else:
+                value = self.runtime_state.variable_pool.get(segment.selector)
+                text = value.markdown if value is not None else ""
+                if isinstance(value, FileSegment):
+                    files.append(value.value)
+                elif isinstance(value, ArrayFileSegment):
+                    files.extend(value.value)
+            text_parts.append(text)
+            answer_length += len(text)
+            segment_ends.append(answer_length)
 
         return NodeRunResult(
             status=WorkflowNodeExecutionStatus.SUCCEEDED,
+            output_segment_ends={"answer": tuple(segment_ends)},
             outputs={
                 "answer": "".join(text_parts),
                 "files": ArrayFileSegment(value=files),
