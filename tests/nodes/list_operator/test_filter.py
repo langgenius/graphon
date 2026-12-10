@@ -111,3 +111,24 @@ def test_string_filter_rejects_a_list_for_non_membership_operators(
     assert "Invalid filter value" in str(
         _run(filter_by, ArrayStringSegment(value=list(ITEMS))),
     )
+
+
+def test_string_filter_membership_with_no_options_keeps_nothing() -> None:
+    filter_by = FilterBy(
+        enabled=True,
+        conditions=[FilterCondition(comparison_operator="in", value=[])],
+    )
+
+    assert _run(filter_by, ArrayStringSegment(value=list(ITEMS))) == []
+
+
+def test_string_filter_membership_feeds_the_next_condition() -> None:
+    filter_by = FilterBy(
+        enabled=True,
+        conditions=[
+            FilterCondition(comparison_operator="in", value=["alpha", "beta", "delta"]),
+            FilterCondition(comparison_operator="start with", value="b"),
+        ],
+    )
+
+    assert _run(filter_by, ArrayStringSegment(value=list(ITEMS))) == ["beta"]
