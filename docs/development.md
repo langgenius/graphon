@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:16:39Z"
+last_checked: "2026-12-10T01:14:51Z"
 -->
 # Development navigation
 
@@ -24,9 +24,10 @@ when changing runtime types, state transfers, or presentation values.
 | Import Dify DSL or wire node dependencies | [importer](../src/graphon/dsl/importer.py), [node factory](../src/graphon/dsl/node_factory.py) | [DSL tests](../tests/dsl/), especially importer, node factory, and app bootstrap |
 | Change a built-in node | [nodes](../src/graphon/nodes/), [base node](../src/graphon/nodes/base/node.py) | Matching [node tests](../tests/nodes/); [workflow events](../tests/workflows/test_full_engine_events.py) for graph-visible changes |
 | Change dispatch, scheduling, or containers | [engine](../src/graphon/engine/), [container effects](../src/graphon/nodes/container_effects.py) | [engine tests](../tests/engine/), [container values](../tests/nodes/test_container_effects.py), [container dispatch](../tests/nodes/test_container_dispatch.py), [workflow events](../tests/workflows/test_full_engine_events.py) |
-| Change event payloads or response streaming | [raw frame observations](../ARCHITECTURE.md#raw-frame-observations), [response sessions](../ARCHITECTURE.md#response-sessions), [node events](../src/graphon/node_events/), [engine events](../src/graphon/engine_events/), [filters](../src/graphon/engine/filter/) | [frame observation tests](../tests/engine/test_frame_observations.py), [frame failure tests](../tests/engine/test_frame_failures.py), [node event tests](../tests/node_events/), [engine event tests](../tests/engine_events/), [response filter tests](../tests/engine/test_response_stream_filter.py), [response traversal regressions](../tests/engine/test_response_stream_filter_performance.py), [gating regressions](#response-gating-regressions), [container response tests](../tests/engine/test_container_response_streaming.py), [reply ordering tests](../tests/engine/test_response_reply_ordering.py) |
+| Change event payloads | [raw frame observations](../ARCHITECTURE.md#raw-frame-observations), [node events](../src/graphon/node_events/), [engine events](../src/graphon/engine_events/) | [frame observation tests](../tests/engine/test_frame_observations.py), [node event tests](../tests/node_events/), [engine event tests](../tests/engine_events/) |
+| Change response streaming | [response sessions](../ARCHITECTURE.md#response-sessions), [filters](../src/graphon/engine/filter/) | [response gating regressions](#response-gating-regressions), [response activation tests](../tests/engine/test_response_stream_filter_performance.py), [container response tests](../tests/engine/test_container_response_streaming.py) |
 | Change variables or secrets | [variable pool](../src/graphon/runtime/variable_pool.py), [segment models](../src/graphon/variables/segments.py), [variable models](../src/graphon/variables/variables.py), [conversion](../src/graphon/variables/factory.py), [variable assignment](../src/graphon/nodes/variable_assigner/) | [variable pool tests](../tests/runtime/test_variable_pool.py), [Iteration variable ownership](../tests/engine/test_iteration_variable_scopes.py), [variable tests](../tests/variables/), [assignment tests](../tests/nodes/variable_assigner/), [HTTP secret masking](../tests/http/test_executor_secret_masking.py) |
-| Change persistence or resume | [response sessions](../ARCHITECTURE.md#response-sessions), [filter codecs](../src/graphon/engine/filter/builtin/response_stream/), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
+| Change persistence or resume | [runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
 | Change model invocation | [graph-facing LLM protocol](../src/graphon/nodes/llm/runtime_protocols.py), [Slim adapter](../src/graphon/dsl/slim/llm.py), [model runtime](../src/graphon/model_runtime/) | [LLM node tests](../tests/nodes/llm/), [Slim tests](../tests/dsl/test_slim_llm.py), [model dispatch](../tests/model_runtime/test_model_dispatch.py) |
 | Change file or HTTP integration | [file](../src/graphon/file/), [engine adapter binding](../src/graphon/engine/engine.py), [HTTP](../src/graphon/http/), [node ports](../src/graphon/nodes/protocols.py) | [file tests](../tests/file/), [execution file isolation](../tests/engine/test_file_runtime.py), [HTTP tests](../tests/http/), [HTTP node tests](../tests/nodes/http_request/), [extractor tests](../tests/nodes/document_extractor/) |
 
@@ -83,14 +84,13 @@ public surface.
   The host returns a pause, completed, or expired decision. The built-in node
   still emits the deprecated `HitlRequired` reason. See
   [human-input tests](../tests/nodes/human_input/) for the event contract.
-- For new integrations, yield `PauseRequestedEvent` with
-  [`ExternalWait`](../src/graphon/entities/pause_reason.py), the general-purpose
-  pause reason for waits such as human input or an external service result. It requires
-  a `wait_type` of one or more dot-separated ASCII identifiers and an opaque
-  `wait_id` string whose meaning the host defines. Reserve `dify.*` for upstream
-  Dify producers. Include `node_id` and `node_title` to identify the node in the
-  graph, and `node_execution_id` and `frame_id` to identify the execution that
-  requested the pause. See the [round-trip tests](../tests/runtime/test_external_wait.py).
+- **External waits.** For new node integrations, yield
+  [`PauseRequestedEvent`](../src/graphon/node_events/node.py) with
+  [`ExternalWait`](../src/graphon/entities/pause_reason.py). The host interprets
+  `wait_id` according to `wait_type` and decides when to resume. The
+  `frame_id` and `node_execution_id` distinguish requests from parallel items.
+  Reserve `dify.*` wait types for upstream Dify producers. See the
+  [validation and round-trip tests](../tests/runtime/test_external_wait.py).
 
 ## Validate the behavior you changed
 
@@ -112,11 +112,8 @@ and the [independent review sequence](../CONTRIBUTING.md#context-free-reviews).
 ### Response gating regressions
 
 - [Complexity tests](../tests/engine/test_response_stream_filter_complexity.py)
-  bound adjacency calls, retained state, and snapshot size on chains of diamonds
-  to catch exponential path enumeration. The adjacency budget grows with the
-  product of nodes and edges, so doubling stages approaches four times the budget.
-  The size checks cover one response without buffered source text and exclude
-  the caller-supplied context and the objects it references.
+  bound traversal work, retained state, and snapshot size on chains of diamonds
+  to catch exponential path enumeration.
 - [Differential tests](../tests/engine/test_response_stream_filter_differential.py)
   compare response activation after each event against the previous path-based
   behavior, including repeated and conflicting traversal observations.

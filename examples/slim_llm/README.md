@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:16:39Z"
+last_checked: "2026-12-10T01:14:51Z"
 -->
 # Slim LLM Example
 
@@ -37,7 +37,8 @@ and remote modes require this executable.
 
 ## DSL Import
 
-This script displays filtered response chunks as they arrive.
+This script displays filtered response chunks as they arrive and prints the
+completed answer if no chunks arrive.
 
 ```bash
 uv run python dsl.py

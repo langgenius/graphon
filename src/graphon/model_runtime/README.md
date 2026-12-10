@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:20:48Z"
+last_checked: "2026-12-10T01:14:51Z"
 -->
 # Model Runtime
 
@@ -31,10 +31,11 @@ The adapter owns its meaning; `None` means no state, and any other value keeps
 an assistant message nonempty. See the
 [message tests](../../../tests/model_runtime/test_message_entities.py).
 
+When assembling chunks into a complete result,
 [LargeLanguageModel](model_providers/base/large_language_model.py) keeps the last
-non-`None` assistant state per invocation for blocking results and `on_after_invoke`.
-Emit complete snapshots: each replaces the previous state. Mixed text and content
-blocks retain their order and block state; see the
+non-`None` assistant state for blocking calls and `on_after_invoke`. Emit complete
+snapshots because each replaces the previous state. Mixed text and content blocks
+retain their order and block state. See the
 [dispatch tests](../../../tests/model_runtime/test_model_dispatch.py).
 [SlimLLM](../dsl/slim/llm.py) shares this aggregation for blocking ordinary and
 structured output calls, covered by the [Slim tests](../../../tests/dsl/test_slim_llm.py).
