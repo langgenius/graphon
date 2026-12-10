@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T01:14:51Z"
+last_checked: "2026-12-10T05:44:32Z"
 -->
 # Development navigation
 
@@ -62,11 +62,8 @@ public surface.
   and capability wrappers have separate protocols; see the
   [model runtime guide](../src/graphon/model_runtime/README.md).
   For polling, subclass [`graphon.protocols.LLMPollingCapableProtocol`](../src/graphon/nodes/llm/runtime_protocols.py).
-  A successful polling run emits the completed text in its final text chunk.
-  For complete results in `separated` mode, the node strips `<think>` blocks
-  from visible text and prefers nonempty `LLMResult.reasoning_content`, with
-  the extracted reasoning as a fallback.
-  See the [LLM node tests](../tests/nodes/llm/test_node.py).
+  See the [LLM node tests](../tests/nodes/llm/test_node.py) for polling
+  completion and reasoning separation.
 - **Files and HTTP:** use the [file binding guidance](../ARCHITECTURE.md#state-and-execution-invariants)
   when wiring engines, filters, or host rendering. Node-specific ports live in
   [nodes/protocols.py](../src/graphon/nodes/protocols.py); generated LLM files use
@@ -81,16 +78,15 @@ public surface.
   [code runtime tests](../tests/dsl/test_code_runtime.py).
 - **Human input:** inject the [HITLCallback](../src/graphon/nodes/human_input/entities.py)
   into [HumanInputNode](../src/graphon/nodes/human_input/human_input_node.py).
-  The host returns a pause, completed, or expired decision. The built-in node
-  still emits the deprecated `HitlRequired` reason. See
-  [human-input tests](../tests/nodes/human_input/) for the event contract.
+  The host returns a pause, completed, or expired decision. See the
+  [human-input tests](../tests/nodes/human_input/) for pause events and outcomes.
 - **External waits.** For new node integrations, yield
   [`PauseRequestedEvent`](../src/graphon/node_events/node.py) with
-  [`ExternalWait`](../src/graphon/entities/pause_reason.py). The host interprets
-  `wait_id` according to `wait_type` and decides when to resume. The
-  `frame_id` and `node_execution_id` distinguish requests from parallel items.
-  Reserve `dify.*` wait types for upstream Dify producers. See the
-  [validation and round-trip tests](../tests/runtime/test_external_wait.py).
+  the [external wait pause reason](../src/graphon/entities/pause_reason.py).
+  The wait type tells the host how to interpret the wait identifier. The host
+  uses execution identity to correlate parallel waits and decides when to
+  resume. Reserve `dify.*` wait types for upstream Dify producers. See the
+  [external wait tests](../tests/runtime/test_external_wait.py).
 
 ## Validate the behavior you changed
 
@@ -111,15 +107,12 @@ and the [independent review sequence](../CONTRIBUTING.md#context-free-reviews).
 
 ### Response gating regressions
 
-- [Complexity tests](../tests/engine/test_response_stream_filter_complexity.py)
-  bound traversal work, retained state, and snapshot size on chains of diamonds
-  to catch exponential path enumeration.
-- [Differential tests](../tests/engine/test_response_stream_filter_differential.py)
-  compare response activation after each event against the previous path-based
-  behavior, including repeated and conflicting traversal observations.
-- [Ordered gating tests](../tests/engine/test_response_stream_filter_gating.py)
-  check emitted sequences, early output before later gates open, and independent
-  progress across interleaved frames.
+- Check bounded work and state on branching graphs with the
+  [complexity tests](../tests/engine/test_response_stream_filter_complexity.py).
+- Compare response activation with the reference implementation in the
+  [differential tests](../tests/engine/test_response_stream_filter_differential.py).
+- Check early reply delivery and independent frame progress with the
+  [response gating tests](../tests/engine/test_response_stream_filter_gating.py).
 
 ## Runtime pitfalls
 
