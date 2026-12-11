@@ -56,10 +56,18 @@ class ResponseStreamFilter:
         self._context: EngineEventFilterContext | None = None
         self._run_id: str | None = None
         self._run_started = False
-        self._suppress_child_responses = False
+        self._resume_without_progress = False
+        self._require_container_start = False
         self._finished_frame_ids: set[str] = set()
         self._reply_order = _ReplyOrder()
         self._response_container_ids: set[str] = set()
+
+    @classmethod
+    def for_legacy_resume(cls) -> ResponseStreamFilter:
+        """Resume without saved reply progress. Earlier root text may replay."""
+        response_filter = cls()
+        response_filter._resume_without_progress = True
+        return response_filter
 
     def initialize(self, context: EngineEventFilterContext) -> None:
         if (
@@ -87,7 +95,7 @@ class ResponseStreamFilter:
                     state, context, pass_unmatched_chunks=self._pass_unmatched_chunks
                 )
                 awaiting_baseline = state.awaiting_root_baseline
-                suppress_child_responses = state.suppress_children
+                require_container_start = state.suppress_children
                 run_started = state.started
                 finished_frame_ids = set(state.finished_frames)
             else:
@@ -104,9 +112,9 @@ class ResponseStreamFilter:
                 else:
                     root.register_responses()
                 sessions = {ROOT_FRAME_ID: root}
-                # Legacy snapshots cannot establish child display history or order.
-                suppress_child_responses = state is not None
-                run_started = state is not None
+                run_started = state is not None or self._resume_without_progress
+                # Older checkpoints cannot tell which children have already replied.
+                require_container_start = run_started
                 finished_frame_ids = set()
             self._context = context
             self._run_id = context.run_id
@@ -117,7 +125,8 @@ class ResponseStreamFilter:
             self._root_session = sessions[ROOT_FRAME_ID]
             self._reply_order = reply_order
             self._awaiting_root_baseline = awaiting_baseline
-            self._suppress_child_responses = suppress_child_responses
+            self._require_container_start = require_container_start
+            self._resume_without_progress = False
             self._run_started = run_started
             self._finished_frame_ids = finished_frame_ids
             self._pending_state = None
@@ -221,7 +230,7 @@ class ResponseStreamFilter:
         return [event]
 
     def _update_container_replies(self, event: EngineEvent) -> None:
-        if self._suppress_child_responses or not isinstance(event, NodeEvent):
+        if not isinstance(event, NodeEvent):
             return
         if event.node_id not in self._response_container_ids:
             return
@@ -249,8 +258,11 @@ class ResponseStreamFilter:
             return session.start(event)
         if (
             event.frame_id in self._finished_frame_ids
-            or self._suppress_child_responses
             or event.container_id not in self._response_container_ids
+            or (
+                self._require_container_start
+                and not self._reply_order.has_active_container(event)
+            )
         ):
             return []
         if event.reason == WorkflowStartReason.RESUMPTION:

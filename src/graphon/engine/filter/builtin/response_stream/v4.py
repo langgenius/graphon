@@ -244,7 +244,7 @@ def capture(response_filter: ResponseStreamFilter) -> Snapshot:
         replies=replies,
         order=order,
         awaiting_root_baseline=response_filter._awaiting_root_baseline,
-        suppress_children=response_filter._suppress_child_responses,
+        suppress_children=response_filter._require_container_start,
         started=response_filter._run_started,
         finished_frames=sorted(response_filter._finished_frame_ids),
     )

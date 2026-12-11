@@ -218,10 +218,14 @@ Fully consume `filter_engine_events(engine.run(), ...)` through a pause and iter
 exhaustion before saving both `engine.runtime_state.dumps()` and
 `response_filter.dumps()`. Restore the engine from that runtime snapshot and call
 `response_filter.loads()` with its paired filter snapshot before filtering the
-resumed run. Use `EngineEventFilterContext.from_engine()` with the rebuilt engine;
-rebind host file adapters there. Runtime snapshots alone cannot recover display
-history. The once-only guarantee covers this drained, quiescent pause boundary,
-not network acknowledgements or crash recovery.
+resumed run. Use `EngineEventFilterContext.from_engine()` with the rebuilt engine
+and rebind host file adapters there. The paired snapshots prevent replay across a
+drained pause. The host handles delivery acknowledgements and crash recovery.
+
+A fresh `ResponseStreamFilter()` raises `ValueError` when asked to resume without saved progress.
+For a legacy runtime checkpoint saved without a filter snapshot, use `ResponseStreamFilter.for_legacy_resume()`.
+Earlier root text may replay because the runtime snapshot has no record of what was displayed.
+Save both snapshots at the next drained pause to preserve reply progress from that point.
 
 The [v1](src/graphon/engine/filter/builtin/response_stream/v1.py),
 [v2](src/graphon/engine/filter/builtin/response_stream/v2.py), and
@@ -230,19 +234,15 @@ response progress. Versions 1 and 2 retain their residual blocking paths; v1 als
 maps full-graph IDs to root-scoped IDs. Version 3 preserves residual paths or
 consumed edge decisions, with rejection winning when historical taken/rejected
 lists overlap. Old snapshots without observed skipped edges retain the paired
-graph's skip lookup. These historical snapshots cannot establish child display
-history or ordering, so their restored run suppresses child presentation, including
-newly scheduled rounds; completed legacy frames are treated as drained. Root replies
-and ordinary Answer `answer`/`files` results remain available alongside graph, node, and frame-finish
-lifecycle events. A later snapshot preserves this suppression policy; a new run
-starts with child streaming enabled.
-The [pause/resume tests](tests/engine/test_response_stream_resume.py) cover paired
-restoration, removed frames, between-round pauses, repeated observations, legacy
-child suppression, invalid state, and host file adapter rebinding.
-The [response filter tests](tests/engine/test_response_stream_filter.py) cover
-native and historical gating state; [paired pause checkpoints](tests/engine/test_response_stream_pause.py)
-exercise historical runtime/filter snapshots. The [version isolation test](tests/test_snapshot_version_isolation.py)
-keeps current snapshots independent of historical readers.
+graph's skip lookup.
+
+When restoring v1–v3 filter progress or resuming without it, the filter streams child replies for container executions it sees start after the pause.
+For a container already running at the pause, it omits child replies even from later rounds because the checkpoint lacks the container's display history and order.
+The filter forwards ordinary Answer results and lifecycle events, including frame completion.
+A subsequent v4 snapshot preserves this behavior and the progress of newly started containers.
+See the [pause/resume tests](tests/engine/test_response_stream_resume.py) and the [historical checkpoint tests](tests/engine/test_response_stream_pause.py).
+The [response filter tests](tests/engine/test_response_stream_filter.py) cover native and historical gating state.
+The [version isolation test](tests/test_snapshot_version_isolation.py) keeps current snapshots independent of historical readers.
 
 ## State and execution invariants
 
