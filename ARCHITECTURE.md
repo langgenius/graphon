@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-08T13:53:15Z"
+last_checked: "2026-12-10T05:44:32Z"
 -->
 # Architecture
 
@@ -98,40 +98,28 @@ By default, [Engine](src/graphon/engine/engine.py) emits [frame events](src/grap
 Set `Engine(..., emit_frame_events=False)` to skip these events and their detached value copies for both event consumers and layers while execution and variable commits continue.
 This engine option is not persisted; supply it again when rebuilding from a snapshot.
 
-[FrameRegistry](src/graphon/engine/frame.py) publishes commits for node outputs
-and handled-failure defaults, variable requests, Loop initialization, Loop and
-Iteration ancestor write-back, and external commands. Every frame sharing an
-updated pool receives the observation; private Iteration writes do not produce
-ancestor commits. Output commits precede dependent traversal; existing node
-request/result events remain available and must not be applied again when
-maintaining a view from commit events.
-Only the frame where a node ran receives `completed_node` on a complete output write, with the node ID and its success or handled exception status.
+Build a detached variable view from the baseline and committed updates, even
+when a container hides child node results. Each frame sharing the affected
+pool receives its own update. Node output commits precede dependent traversal.
+See [frame variable commits](src/graphon/engine/frame.py).
 
 [NodeEvent](src/graphon/engine_events/base.py) carries `frame_id` and
 `retry_index`; `id` remains the reserved execution ID across retries.
 `NodeRunRetryEvent.retry_index` identifies the next attempt.
-[EngineEventFilterContext.from_engine](src/graphon/engine/filter/protocol.py)
-sets `run_id` to the persisted root entry execution ID, so it survives
-pause/restore and distinguishes separate runs with the same `workflow_id`.
+For a `run_id` that survives pause and restore and distinguishes separate runs
+of the same workflow, use
+[`EngineEventFilterContext.from_engine()`](src/graphon/engine/filter/protocol.py).
 
 Pause leaves unfinished frames open. After active worker tasks settle,
 [`GraphRunPausedEvent`](src/graphon/engine_events/graph.py) lists the accumulated
 `reasons` unless failure or abort takes precedence. The host decides when to
 resume a [node-initiated wait](docs/development.md#integrate-host-services).
-On resume with frame events enabled, the engine publishes `FrameStartedEvent`
-baselines with `reason=WorkflowStartReason.RESUMPTION` and the existing
-execution IDs before running queued work, including nodes that requested a pause.
-[Persisted container state](src/graphon/runtime/container_state.py) preserves pending frame failures across pause and snapshot restore even when frame events are disabled.
-Terminal failure or abort closes each remaining frame once, before the graph's terminal event.
-An `Exception` thrown into `Engine.run()` during execution or at the paused event
-follows the same failure ordering; continued consumption re-raises the exception.
-
-Root has no owning invocation. Custom containers may omit optional item index
-and root metadata. See the
-[frame observation tests](tests/engine/test_frame_observations.py) for baselines,
-commits, detached values, and raw chunk delivery, and the
-[frame failure tests](tests/engine/test_frame_failures.py) for pause/restore and
-consumer exceptions.
+On resume with frame events enabled, the engine re-emits baselines with the
+existing execution IDs before running queued work. Terminal failure or abort
+closes open frames before the graph's terminal event. See the
+[frame observation tests](tests/engine/test_frame_observations.py) and
+[frame failure tests](tests/engine/test_frame_failures.py) for the lifecycle
+and restore cases.
 
 Baselines and commits contain full variable values. Apply host redaction when
 exporting these raw events.
@@ -145,104 +133,63 @@ Keep frame events enabled so the filter receives its initial root baseline. The
 filter consumes baselines and committed replacements without forwarding them.
 Its detached view stays usable after the engine removes the frame.
 
-Root templates come from the graph's response nodes. Child Answer and End
-templates come from [retained graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
-without reconstructing nodes. Frames without sufficient definitions have no
-response session. Response eligibility follows [reachability](src/graphon/engine/filter/builtin/response_stream/reachability.py)
-through nonblocking edges and consumed traversal events. A blocking edge opens
-only if its first consumed decision is a take. The engine may be ahead of the
-consumer, so activation uses the events already consumed in that frame. See
-[response gating regressions](docs/development.md#response-gating-regressions).
+Child response sessions require retained graph definitions. The engine can be
+ahead of the consumer, so the filter uses traversal events already consumed in
+each frame to decide which replies are reachable. See the
+[child graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
+and [response gating regressions](docs/development.md#response-gating-regressions).
 
-Root replies forward unread node-output chunks with the producer's execution ID,
-selector, and `is_final` value. Within the same reply, a repeated reference to
-a consumed stream emits the buffered text with the reply node's execution ID
-and streaming text selector. When a repeated reference or literal ends the
-template, its chunk has `is_final=True`.
-See the [response filter tests](tests/engine/test_response_stream_filter.py).
+Root replies can include original producer chunks and chunks the filter emits
+under the response node's execution ID. Forwarded producer chunks retain their
+execution ID, selector, and `is_final` value. See the
+[response filter tests](tests/engine/test_response_stream_filter.py) for stream
+references and template completion.
 
-The [Answer node](src/graphon/nodes/answer/answer_node.py) renders absent
-references as empty text in its output. If a branch skips the producer of a
-reference, the filtered root reply also keeps the surrounding text. See the
-[branch workflow test](tests/workflows/test_full_engine_events.py).
+Answer renders missing references as empty text and preserves surrounding text.
+See the [skipped branch workflow test](tests/workflows/test_full_engine_events.py).
 
-[Template assembly](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
-keeps child source streams distinct by frame, execution, attempt, and selector.
-A child Answer emits under its reserved execution ID and the
-`[answer_node_id, "answer"]` selector, with one final marker for the whole
-template even if the reply is empty.
+The filter emits child Answer chunks under the node's reserved execution ID
+and the `[answer_node_id, "answer"]` selector, with one final marker even for an
+empty reply. It can use committed Answer output to finish a child reply while
+preserving text and file links already shown.
+See the [container response tests](tests/engine/test_container_response_streaming.py)
+and [child Answer completion tests](tests/engine/test_child_answer_completion.py)
+for missing values, live sources, retries, and file rendering.
 
-A successful Answer reports `output_segment_ends["answer"]` in its result and in `completed_node`.
-These offsets give the end of each literal and variable occurrence in the rendered text, measured in Unicode code points.
-A missing outer value contributes empty text.
-The filter uses the offsets to emit the remaining occurrences in order, keeping any tokens and signed links already displayed.
-It can render a file link early when a later reference can stream tokens from the same frame.
-For recordings without offsets, the filter can recover an unread group of signed links from the surrounding text and omits links whose boundaries are ambiguous.
-The Answer's own output commit confirms completion even when a container hides the node result.
-A handled exception uses the configured default or finishes the reply after any text already shown.
-See the [container response tests](tests/engine/test_container_response_streaming.py).
+The filter follows the container hierarchy and presents replies from indexed
+child frames in item order while execution continues. Active replies stay
+contiguous. On success the filter drains eligible replies before forwarding the
+terminal event. On failure or abort it closes displayed child replies and
+discards undisplayed text. See the
+[reply ordering implementation](src/graphon/engine/filter/builtin/response_stream/reply_order.py)
+and [reply ordering tests](tests/engine/test_response_reply_ordering.py).
 
-A child Answer can commit while a source in the same frame is still running or waiting to start.
-An unresolved reference keeps its place until the source's stream closes or its committed value arrives.
-If the source retries before the reply is displayed, the reply uses the replacement attempt's chunks or committed value.
-An occurrence already on display keeps the text it has shown.
-See the [child Answer completion tests](tests/engine/test_child_answer_completion.py).
+### Resume a paused run with streamed replies
 
-[Reply order](src/graphon/engine/filter/builtin/response_stream/reply_order.py)
-reserves a container's place when it starts and displays indexed child frames
-in item order, including nested replies within each item. Once a reply starts,
-it keeps its place until it finishes while the filter continues to process raw
-events. Containers with no descendant responses leave independent root
-replies free to proceed. On success, eligible replies drain before the filter
-forwards the terminal event. On failure or abort, the filter closes displayed
-child replies and discards undisplayed text. See the
-[reply ordering tests](tests/engine/test_response_reply_ordering.py) for
-buffering and continuation after item failure.
+1. After `GraphRunPausedEvent`, drain the filtered event iterator to exhaustion.
+   Save `engine.runtime_state.dumps()` and `response_filter.dumps()` together.
+2. Restore the runtime with
+   [`RuntimeState.from_snapshot()`](src/graphon/runtime/runtime_state/state.py).
+   Rebuild the original graph with all its nodes bound to the restored state,
+   then construct the engine with that graph, state, and host adapters.
+3. Call `ResponseStreamFilter.loads()` on a fresh filter with the saved filter
+   snapshot.
+   Pass the filter to `filter_engine_events()` with
+   `EngineEventFilterContext.from_engine()` for the rebuilt engine so file
+   rendering uses its adapter.
 
-The filter's [v4 snapshot](src/graphon/engine/filter/builtin/response_stream/v4.py)
-persists the run identity, detached values and templates, source attempts and
-occurrence positions, traversal, pending replies, and numeric/nested display order.
-A pending child Answer session stores its text once, along with any segment end offsets.
-A flag records whether a default awaits confirmation, even when its text is empty.
-Earlier v4 sessions may store the default as text or omit the Answer fields.
-When offsets are present, restore requires the committed Answer text and checks the offsets against both the text and the saved template.
-Each frame stores either consumed edge decisions or retained legacy residual paths;
-native decisions and legacy paths cannot be mixed.
-Queued replies survive removal of their execution frames. Repeated frame-start
-observations and `initialize()` calls preserve progress for the same persisted
-root execution identity; a new run of the same workflow starts fresh. Snapshot
-validation completes before replacing live progress, and missing or mismatched
-resumed frame progress raises an explicit error.
+A fresh filter using an engine-derived context rejects a resumed run without
+saved reply progress. A live filter can continue the same run. The paired
+snapshots from the drained pause boundary let the filter resume pending
+replies without replaying emitted text. The host owns network acknowledgements
+and crash recovery.
 
-Fully consume `filter_engine_events(engine.run(), ...)` through a pause and iterator
-exhaustion before saving both `engine.runtime_state.dumps()` and
-`response_filter.dumps()`. Restore the engine from that runtime snapshot and call
-`response_filter.loads()` with its paired filter snapshot before filtering the
-resumed run. Use `EngineEventFilterContext.from_engine()` with the rebuilt engine;
-rebind host file adapters there. Runtime snapshots alone cannot recover display
-history. The once-only guarantee covers this drained, quiescent pause boundary,
-not network acknowledgements or crash recovery.
-
-The [v1](src/graphon/engine/filter/builtin/response_stream/v1.py),
-[v2](src/graphon/engine/filter/builtin/response_stream/v2.py), and
-[v3](src/graphon/engine/filter/builtin/response_stream/v3.py) readers retain root
-response progress. Versions 1 and 2 retain their residual blocking paths; v1 also
-maps full-graph IDs to root-scoped IDs. Version 3 preserves residual paths or
-consumed edge decisions, with rejection winning when historical taken/rejected
-lists overlap. Old snapshots without observed skipped edges retain the paired
-graph's skip lookup. These historical snapshots cannot establish child display
-history or ordering, so their restored run suppresses child presentation, including
-newly scheduled rounds; completed legacy frames are treated as drained. Root replies
-and ordinary Answer `answer`/`files` results remain available alongside graph, node, and frame-finish
-lifecycle events. A later snapshot preserves this suppression policy; a new run
-starts with child streaming enabled.
-The [pause/resume tests](tests/engine/test_response_stream_resume.py) cover paired
-restoration, removed frames, between-round pauses, repeated observations, legacy
-child suppression, invalid state, and host file adapter rebinding.
-The [response filter tests](tests/engine/test_response_stream_filter.py) cover
-native and historical gating state; [paired pause checkpoints](tests/engine/test_response_stream_pause.py)
-exercise historical runtime/filter snapshots. The [version isolation test](tests/test_snapshot_version_isolation.py)
-keeps current snapshots independent of historical readers.
+When restoring a supported older snapshot that stores only root reply progress,
+the filter resumes root replies and suppresses child reply streaming for the rest
+of the run. Hosts can still use Answer outputs and lifecycle events. See the
+[filter snapshot loader](src/graphon/engine/filter/builtin/response_stream/snapshot.py),
+[response resume tests](tests/engine/test_response_stream_resume.py), and
+[pause snapshot tests](tests/engine/test_response_stream_pause.py).
 
 ## State and execution invariants
 
@@ -276,23 +223,17 @@ when transferring values, especially empty arrays and secrets. Assignment uses
 while retaining variable identity and metadata. See [factory tests](tests/variables/test_factory.py)
 and [assignment tests](tests/nodes/variable_assigner/).
 
-Complete `array[any]` snapshots use
-[file paths](src/graphon/variables/file_snapshot.py) to distinguish actual
-[File](src/graphon/file/models.py) objects from ordinary JSON dictionaries.
-Nested models become plain data, while recorded files restore as `File` objects.
-Dictionaries containing files require string keys. Exports using `include` or
-`exclude` omit this restoration metadata; historical snapshots without it retain
-dictionaries as data. See [file snapshot tests](tests/variables/test_file_snapshots.py)
-and [container restoration tests](tests/nodes/test_container_effects.py).
+Use complete snapshots to restore `File` objects embedded in `array[any]`
+values. See the [file snapshot implementation](src/graphon/variables/file_snapshot.py)
+and [file snapshot tests](tests/variables/test_file_snapshots.py) for
+supported mapping keys and filtered exports.
 
-[Container values](src/graphon/nodes/container_effects.py) preserve declared
-segment types through snapshots and completion. Converting a variable with
-`to_segment()` removes its source identity so the parent pool binds completed
-outputs to the container's selectors. Storing an existing variable under a new
-selector also assigns a new identity; see [variable pool tests](tests/runtime/test_variable_pool.py).
-Iteration keeps matching array types when flattening outputs and uses
-`array[any]` for mixed array types. See [workflow tests](tests/workflows/test_full_engine_events.py)
-for empty, serial, and parallel container behavior.
+Preserve declared segment types when transferring container outputs to the
+parent pool. Binding an existing variable to a different selector gives the
+copy a new identity. See the [container value handling](src/graphon/nodes/container_effects.py),
+[variable pool tests](tests/runtime/test_variable_pool.py), and
+[workflow tests](tests/workflows/test_full_engine_events.py) for container outputs
+and flattening.
 
 Node outputs stored in the variable pool retain their segment types.
 Container node-result inputs and Loop/Iteration presentation events expose

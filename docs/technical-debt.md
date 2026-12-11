@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:07:22Z"
+last_checked: "2026-12-10T01:14:51Z"
 -->
 # Technical debt
 
@@ -31,8 +31,8 @@ minimal-install validation. TD-09 and TD-10 already have open work to continue.
 [QuestionClassifierNode](../src/graphon/nodes/question_classifier/question_classifier_node.py),
 and [ParameterExtractorNode](../src/graphon/nodes/parameter_extractor/parameter_extractor_node.py)
 accept and discard `credentials_provider` and `model_factory`; the first two also
-ignore `http_client`. [ModelFactory and CredentialsProvider](../src/graphon/nodes/llm/protocols.py)
-remain publicly exported. Supplied configuration can therefore have no effect.
+ignore `http_client`. [Public protocol exports](../src/graphon/protocols/__init__.py)
+still include `ModelFactory` and `CredentialsProvider`.
 
 Document the effective replacements and choose a compatibility window before
 rejecting or removing arguments. Prepared `model_instance` injection is the
@@ -65,11 +65,12 @@ checks. Verify clean dependency resolution for both installations across the
 
 ## TD-08 — Offline execution example
 
-The [Slim example setup](../examples/slim_llm/README.md) couples engine evaluation
-to external services, making small engine reproductions harder to share.
+The [Slim LLM example](../examples/slim_llm/README.md) uses Slim and a
+model provider. The [engine benchmark](../benchmarks/test_engine_performance.py)
+already exercises a local workflow without credentials.
 
-Publish one small credential-free Start → Template → End example using public
-APIs and the workload pattern in [the benchmark](../benchmarks/test_engine_performance.py).
+Publish one small credential-free Start → Template → End example using that
+workload pattern and public APIs.
 Show final output and raw node events; link existing
 [layer guidance](../src/graphon/engine/layer/README.md) for deeper diagnosis.
 
@@ -79,12 +80,13 @@ successful node order. Keep the example small enough to serve as a reproduction.
 
 ## TD-09 — Performance feedback
 
-The [benchmark](../benchmarks/test_engine_performance.py) does not isolate the
-response-filter initialization cost, leaving a gap in performance feedback.
+The [engine benchmark](../benchmarks/test_engine_performance.py) measures raw
+execution after construction. The
+[response gating regressions](development.md#response-gating-regressions) cover
+filter initialization with deterministic checks.
 
-Use the [response gating regressions](development.md#response-gating-regressions)
-for deterministic coverage. Continue
-[PR #266](https://github.com/langgenius/graphon/pull/266) for benchmark instructions.
+Continue [PR #266](https://github.com/langgenius/graphon/pull/266) for benchmark
+instructions.
 Identify which phase a measurement covers and add timing workloads only for a
 specific performance question.
 
