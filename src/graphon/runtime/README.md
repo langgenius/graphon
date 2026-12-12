@@ -25,7 +25,7 @@ classDiagram
         returnOutputs()
     }
     class VariablePool["Variable Pool"] {
-        <<Entity>>
+        <<Value Object>>
     }
     class GraphExecution["Graph Execution"] {
         <<Aggregate Root>>
@@ -34,10 +34,12 @@ classDiagram
         <<Entity>>
     }
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns frames
-    ExecutionFrame "1" *-- "1" VariablePool : owns private pool
+    ExecutionFrame --> "1" VariablePool : holds current value
     ExecutionFrame "0..*" --> "0..1" NodeExecution : opened by caller
-    note for ExecutionFrame "The root frame serves the graph entry. Each child frame has one<br/>calling Node Execution, a pinned body and its own input bindings.<br/>On child completion, the result and the caller’s progress commit<br/>together, including any loop advance or item completion."
+    note for ExecutionFrame "The root frame serves the graph entry. Each child frame has one<br/>calling Node Execution, a pinned body and private bindings.<br/>Graph Execution commits the next pool value along with progress.<br/>Child results and caller progress commit together."
 ```
+
+[Variable Pool](../variables/README.md#variable-pool) · [Input variables](../variables/README.md#input-variables)
 
 ### Saving a Graph Execution
 

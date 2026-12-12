@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1270" height="946" viewBox="0 0 1270 946"
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">The DSL Importer selects one entry per body and keeps every reachable path. A Graph Body owns its local Nodes and Edges. Ordinary Nodes perform steps and can select exits. Container Nodes call nested or referenced bodies through the Container port. Output Nodes publish results or replies and may have successors. The Engine checks each retained node type before starting or continuing a Graph Execution. The execution owns its frames, Node Executions, variables, input requests, decisions and pending work. Submitting input releases the requesting path. Other paths can proceed independently. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer produces a Graph Definition in Graph Language. Execution checks registered types and runs the pinned definition. Graph Execution owns its frames, Node Executions, input requests and history. A frame holds a private Variable Pool by value. Variables defines selectors, bindings and typed values. Model Runtime supplies model capabilities and results. These two supporting contexts are independent. Ordinary Nodes can call a model or choose an exit. Container Nodes invoke graph bodies. Output Nodes publish results or replies. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -17,6 +17,9 @@
     text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
     .package-body { fill: #f7fafb; stroke: #acbdc6; }
     .package-tab { fill: #eaf1f4; stroke: #acbdc6; }
+    .supporting .package-body { fill: #f5f9f8; stroke: #9dbbb5; }
+    .supporting .package-tab { fill: #e4f1ee; stroke: #9dbbb5; }
+    .supporting .package-name { fill: #215e5b; }
     .package-name { font-size: 19px; font-weight: bold; }
     .package-role { font-size: 13px; fill: #506877; }
     .classifier rect { fill: white; stroke: #708896; stroke-width: 1.5; }
@@ -39,358 +42,488 @@
     .note-paper { fill: #fffdf5; stroke: #bcae86; }
     .fold { stroke: #bcae86; fill: none; }
   </style>
-  <rect width="1270" height="946" fill="white"/>
-  <g class="package">
-    <path class="package-body" d="M16 56 h624 v872 H16 Z"/>
-    <path class="package-tab" d="M16 56 V18 h182 l12 12 v26 Z"/>
-    <text class="package-name" x="29" y="43">Graph Language</text>
-    <text class="package-role" x="29" y="79">«Bounded Context»</text>
+  <rect width="1360" height="1234" fill="white"/>
+  <g id="dsl" class="package supporting">
+    <title>DSL — supporting bounded context</title>
+    <path class="package-body" d="M16 50 h648 v141 H16 Z"/>
+    <path class="package-tab" d="M16 50 V14 h76 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="39">DSL</text>
+    <text class="package-role" x="654" y="40" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="dsl-document" class="classifier" transform="translate(42 71)">
+      <title>DSL Document — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL Document design">
+        <rect width="225" height="86"/>
+        <text class="role" x="112.5" y="20">«Value Object»</text>
+        <text class="name" x="112.5" y="43">DSL Document</text>
+        <path class="divider" d="M0 55 H225"/>
+        <text class="member" x="12" y="77">source graph and entries</text>
+      </a>
+    </g>
+    <g id="dsl-importer" class="classifier" transform="translate(410 71)">
+      <title>DSL Importer — «Application Service»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL import and entry selection">
+        <rect width="224" height="88"/>
+        <text class="role" x="112" y="20">«Application Service»</text>
+        <text class="name" x="112" y="43">DSL Importer</text>
+        <path class="divider" d="M0 55 H224"/>
+        <text class="member" x="12" y="77">select entry, translate graph</text>
+      </a>
+    </g>
   </g>
-  <g class="package">
-    <path class="package-body" d="M670 56 h584 v872 H670 Z"/>
-    <path class="package-tab" d="M670 56 V18 h134 l12 12 v26 Z"/>
-    <text class="package-name" x="683" y="43">Execution</text>
-    <text class="package-role" x="683" y="79">«Bounded Context»</text>
+  <g id="graph-language" class="package core">
+    <title>Graph Language — core bounded context</title>
+    <path class="package-body" d="M16 243 h648 v660 H16 Z"/>
+    <path class="package-tab" d="M16 243 V207 h180 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="232">Graph Language</text>
+    <text class="package-role" x="401" y="233" text-anchor="end">«Bounded Context» · Core</text>
+    <g class="uml-note">
+      <path class="note-paper" d="M42 282 h281 l12 12 v69 h-293 Z"/>
+      <path class="fold" d="M323 282 v12 h12"/>
+      <text class="note-text" x="54" y="307">Each body has one local entry.</text>
+      <text class="note-text" x="54" y="327">All edges stay within that body.</text>
+      <text class="note-text" x="54" y="347">Every node is reachable from its entry.</text>
+    </g>
+    <g id="graph-definition" class="classifier aggregate" transform="translate(396 280)">
+      <title>Graph Definition — «Aggregate Root»</title>
+      <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-definition" aria-label="Graph Definition design">
+        <rect width="238" height="88"/>
+        <text class="role" x="119" y="20">«Aggregate Root»</text>
+        <text class="name" x="119" y="43">Graph Definition</text>
+        <path class="divider" d="M0 55 H238"/>
+        <text class="member" x="12" y="77">root body, revision</text>
+      </a>
+    </g>
+    <g id="graph-body" class="classifier" transform="translate(396 409)">
+      <title>Graph Body — «Entity»</title>
+      <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-body" aria-label="Graph Body design">
+        <rect width="238" height="94"/>
+        <text class="role" x="119" y="20">«Entity»</text>
+        <text class="name" x="119" y="43">Graph Body</text>
+        <path class="divider" d="M0 55 H238"/>
+        <text class="member" x="12" y="77">one local entry, inputs, outputs</text>
+      </a>
+    </g>
+    <g id="edge" class="classifier" transform="translate(42 413)">
+      <title>Edge — «Value Object»</title>
+      <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#edge" aria-label="Edge design">
+        <rect width="174" height="86"/>
+        <text class="role" x="87" y="20">«Value Object»</text>
+        <text class="name" x="87" y="43">Edge</text>
+        <path class="divider" d="M0 55 H174"/>
+        <text class="member" x="12" y="77">source exit → target</text>
+      </a>
+    </g>
+    <g id="node" class="classifier" transform="translate(242 545)">
+      <title>Node — abstract «Entity»</title>
+      <a href="../../src/graphon/nodes/README.md#node" aria-label="Node design">
+        <rect width="172" height="82"/>
+        <text class="role" x="86" y="20">«Entity»</text>
+        <text class="name" x="86" y="43" font-style="italic">Node</text>
+        <path class="divider" d="M0 55 H172"/>
+        <text class="member" x="12" y="77">type key, declared exits</text>
+      </a>
+    </g>
+    <g id="ordinary-node" class="classifier" transform="translate(42 665)">
+      <title>Ordinary Node — abstract «Entity»</title>
+      <a href="../../src/graphon/nodes/README.md#node-roles" aria-label="Ordinary Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Entity»</text>
+        <text class="name" x="90" y="43" font-style="italic">Ordinary Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">run a step or pick an exit</text>
+      </a>
+    </g>
+    <g id="output-node" class="classifier" transform="translate(238 665)">
+      <title>Output Node — abstract «Entity»</title>
+      <a href="../../src/graphon/nodes/README.md#output" aria-label="Output Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Entity»</text>
+        <text class="name" x="90" y="43" font-style="italic">Output Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">publish values or replies</text>
+      </a>
+    </g>
+    <g id="container-node" class="classifier" transform="translate(434 665)">
+      <title>Container Node — abstract «Entity»</title>
+      <a href="../../src/graphon/nodes/README.md#container" aria-label="Container Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Entity»</text>
+        <text class="name" x="90" y="43" font-style="italic">Container Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">call a graph body</text>
+      </a>
+    </g>
+    <g id="decision-function" class="classifier port" transform="translate(42 798)">
+      <title>Decision Function — «interface»  «Port»</title>
+      <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="Decision Function design">
+        <rect width="199" height="85"/>
+        <text class="role" x="99.5" y="20">«interface»  «Port»</text>
+        <text class="name" x="99.5" y="43">Decision Function</text>
+        <path class="divider" d="M0 55 H199"/>
+        <text class="member" x="12" y="77">decide() : ExitId</text>
+      </a>
+    </g>
+    <g id="container" class="classifier port" transform="translate(373 798)">
+      <title>Container — «interface»  «Port»</title>
+      <a href="../../src/graphon/nodes/README.md#container" aria-label="Container design">
+        <rect width="261" height="85"/>
+        <text class="role" x="130.5" y="20">«interface»  «Port»</text>
+        <text class="name" x="130.5" y="43">Container</text>
+        <path class="divider" d="M0 55 H261"/>
+        <text class="member" x="16" y="77">start(body, inputs) : Container Call</text>
+      </a>
+    </g>
+  </g>
+  <g id="execution" class="package core">
+    <title>Execution — core bounded context</title>
+    <path class="package-body" d="M699 50 h645 v853 H699 Z"/>
+    <path class="package-tab" d="M699 50 V14 h123 l12 12 v24 Z"/>
+    <text class="package-name" x="713" y="39">Execution</text>
+    <text class="package-role" x="1334" y="40" text-anchor="end">«Bounded Context» · Core</text>
+    <g id="engine" class="classifier" transform="translate(751 71)">
+      <title>Engine — «Application Service»</title>
+      <a href="../../src/graphon/engine/README.md#engine" aria-label="Engine design">
+        <rect width="246" height="121"/>
+        <text class="role" x="123" y="20">«Application Service»</text>
+        <text class="name" x="123" y="43">Engine</text>
+        <path class="divider" d="M0 55 H246"/>
+        <text class="member" x="12" y="76">Engine(graph, execution = None)</text>
+        <text class="member" x="12" y="95">registerNodeType(typeKey, factory)</text>
+        <text class="member" x="12" y="114">run(initialInputs?)</text>
+      </a>
+    </g>
+    <g id="node-type-registry" class="classifier" transform="translate(1089 81)">
+      <title>Node Type Registry — «Registry»</title>
+      <a href="../../src/graphon/engine/README.md#node-type-registry" aria-label="Node Type Registry design">
+        <rect width="227" height="102"/>
+        <text class="role" x="113.5" y="20">«Registry»</text>
+        <text class="name" x="113.5" y="43">Node Type Registry</text>
+        <path class="divider" d="M0 55 H227"/>
+        <text class="member" x="12" y="74">built-in and custom types</text>
+        <text class="member" x="12" y="93">resolve(typeKey) : NodeFactory</text>
+      </a>
+    </g>
+    <g id="graph-execution" class="classifier aggregate" transform="translate(751 280)">
+      <title>Graph Execution — «Aggregate Root»</title>
+      <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
+        <rect width="222" height="107"/>
+        <text class="role" x="111" y="20">«Aggregate Root»</text>
+        <text class="name" x="111" y="43">Graph Execution</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">state, revisions and history</text>
+        <text class="member" x="12" y="96" style="font-size:12.5px">submitInput(inputRequestId, values)</text>
+      </a>
+    </g>
+    <g id="input-request" class="classifier" transform="translate(1093 280)">
+      <title>Input Request — «Entity»</title>
+      <a href="../../src/graphon/engine/README.md#input-request" aria-label="Input Request design">
+        <rect width="205" height="88"/>
+        <text class="role" x="102.5" y="20">«Entity»</text>
+        <text class="name" x="102.5" y="43">Input Request</text>
+        <path class="divider" d="M0 55 H205"/>
+        <text class="member" x="12" y="77">status, inputs, resume point</text>
+      </a>
+    </g>
+    <path d="M1195 368 V394" stroke="#82959e" stroke-dasharray="4 4"/>
+    <g class="uml-note">
+      <path class="note-paper" d="M1086 394 h218 l12 12 v49 h-230 Z"/>
+      <path class="fold" d="M1304 394 v12 h12"/>
+      <text class="note-text" x="1098" y="419">The requesting node declares</text>
+      <text class="note-text" x="1098" y="439">the names and types it needs.</text>
+    </g>
+    <g id="node-execution" class="classifier" transform="translate(751 493)">
+      <title>Node Execution — «Entity»</title>
+      <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
+        <rect width="222" height="91"/>
+        <text class="role" x="111" y="20">«Entity»</text>
+        <text class="name" x="111" y="43">Node Execution</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">attempts and outcome</text>
+      </a>
+    </g>
+    <g id="execution-frame" class="classifier" transform="translate(1093 493)">
+      <title>Execution Frame — «Entity»</title>
+      <a href="../../src/graphon/runtime/README.md#execution-frame" aria-label="Execution Frame design">
+        <rect width="205" height="91"/>
+        <text class="role" x="102.5" y="20">«Entity»</text>
+        <text class="name" x="102.5" y="43">Execution Frame</text>
+        <path class="divider" d="M0 55 H205"/>
+        <text class="member" x="12" y="77">pinned body, caller, bindings</text>
+      </a>
+    </g>
+    <g id="branch-decision" class="classifier" transform="translate(751 664)">
+      <title>Branch Decision — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Branch Decision design">
+        <rect width="222" height="85"/>
+        <text class="role" x="111" y="20">«Value Object»</text>
+        <text class="name" x="111" y="43">Branch Decision</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">selected exit</text>
+      </a>
+    </g>
+    <g class="uml-note">
+      <path class="note-paper" d="M998 680 h206 l12 12 v69 h-218 Z"/>
+      <path class="fold" d="M1204 680 v12 h12"/>
+      <text class="note-text" x="1010" y="705">Each frame has a private pool.</text>
+      <text class="note-text" x="1010" y="725">Saving the execution keeps</text>
+      <text class="note-text" x="1010" y="745">all frame values together.</text>
+    </g>
+    <g id="container-runner" class="classifier" transform="translate(751 798)">
+      <title>Container Runner — «Domain Service»</title>
+      <a href="../../src/graphon/engine/README.md#container-runner" aria-label="Container Runner design">
+        <rect width="222" height="85"/>
+        <text class="role" x="111" y="20">«Domain Service»</text>
+        <text class="name" x="111" y="43">Container Runner</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">start(body, inputs)</text>
+      </a>
+    </g>
+    <g class="uml-note">
+      <path class="note-paper" d="M998 801 h206 l12 12 v69 h-218 Z"/>
+      <path class="fold" d="M1204 801 v12 h12"/>
+      <text class="note-text" x="1010" y="826">Each call opens a new frame</text>
+      <text class="note-text" x="1010" y="846">in the caller’s execution and</text>
+      <text class="note-text" x="1010" y="866">pins the body for that call.</text>
+    </g>
+  </g>
+  <g id="model-runtime" class="package supporting">
+    <title>Model Runtime — supporting bounded context</title>
+    <path class="package-body" d="M16 975 h431 v241 H16 Z"/>
+    <path class="package-tab" d="M16 975 V939 h176 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="964">Model Runtime</text>
+    <text class="package-role" x="437" y="965" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="model-capability" class="classifier port" transform="translate(57 996)">
+      <title>Model Capability — «interface»  «Port»</title>
+      <a href="../../src/graphon/model_runtime/README.md#model-capabilities" aria-label="Model Capability design">
+        <rect width="348" height="86"/>
+        <text class="role" x="174" y="20">«interface»  «Port»</text>
+        <text class="name" x="174" y="43">Model Capability</text>
+        <path class="divider" d="M0 55 H348"/>
+        <text class="member" x="12" y="77">invoke a model with a supported request</text>
+      </a>
+    </g>
+    <g id="model-result" class="classifier" transform="translate(57 1111)">
+      <title>Model Result — «Value Object»</title>
+      <a href="../../src/graphon/model_runtime/README.md#model-capabilities" aria-label="Model Result design">
+        <rect width="348" height="86"/>
+        <text class="role" x="174" y="20">«Value Object»</text>
+        <text class="name" x="174" y="43">Model Result</text>
+        <path class="divider" d="M0 55 H348"/>
+        <text class="member" x="12" y="77">response content and reported usage</text>
+      </a>
+    </g>
+  </g>
+  <g id="variables" class="package supporting">
+    <title>Variables — supporting bounded context</title>
+    <path class="package-body" d="M470 975 h874 v241 H470 Z"/>
+    <path class="package-tab" d="M470 975 V939 h117 l12 12 v24 Z"/>
+    <text class="package-name" x="484" y="964">Variables</text>
+    <text class="package-role" x="1334" y="965" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="variable-selector" class="classifier" transform="translate(496 996)">
+      <title>Variable Selector — «Value Object»</title>
+      <a href="../../src/graphon/variables/README.md#variable-selector" aria-label="Variable Selector design">
+        <rect width="217" height="86"/>
+        <text class="role" x="108.5" y="20">«Value Object»</text>
+        <text class="name" x="108.5" y="43">Variable Selector</text>
+        <path class="divider" d="M0 55 H217"/>
+        <text class="member" x="12" y="77">[namespace, name]</text>
+      </a>
+    </g>
+    <g id="typed-value" class="classifier" transform="translate(496 1111)">
+      <title>Typed Value — «Value Object»</title>
+      <a href="../../src/graphon/variables/README.md#typed-value" aria-label="Typed Value design">
+        <rect width="217" height="86"/>
+        <text class="role" x="108.5" y="20">«Value Object»</text>
+        <text class="name" x="108.5" y="43">Typed Value</text>
+        <path class="divider" d="M0 55 H217"/>
+        <text class="member" x="12" y="77">type and contents</text>
+      </a>
+    </g>
+    <g id="variable" class="classifier" transform="translate(797 1051)">
+      <title>Variable — «Entity»</title>
+      <a href="../../src/graphon/variables/README.md#variable" aria-label="Variable design">
+        <rect width="202" height="86"/>
+        <text class="role" x="101" y="20">«Entity»</text>
+        <text class="name" x="101" y="43">Variable</text>
+        <path class="divider" d="M0 55 H202"/>
+        <text class="member" x="12" y="77">identity, type, assignment</text>
+      </a>
+    </g>
+    <g id="variable-pool" class="classifier" transform="translate(1084 996)">
+      <title>Variable Pool — «Value Object»</title>
+      <a href="../../src/graphon/variables/README.md#variable-pool" aria-label="Variable Pool design">
+        <rect width="233" height="86"/>
+        <text class="role" x="116.5" y="20">«Value Object»</text>
+        <text class="name" x="116.5" y="43">Variable Pool</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="77">bindings in one scope</text>
+      </a>
+    </g>
+    <g class="uml-note">
+      <path class="note-paper" d="M1084 1112 h221 l12 12 v69 h-233 Z"/>
+      <path class="fold" d="M1305 1112 v12 h12"/>
+      <text class="note-text" x="1096" y="1137">A write returns a new pool.</text>
+      <text class="note-text" x="1096" y="1157">Other frames keep their values.</text>
+      <text class="note-text" x="1096" y="1177">Bindings retain their identities.</text>
+    </g>
+  </g>
+  <g class="relation dependency" data-source="dsl-importer" data-target="dsl-document">
+    <title>The DSL Importer reads the source document.</title>
+    <path d="M410 115 H267"/>
+    <text class="verb" x="338" y="102">reads</text>
+  </g>
+  <g class="relation dependency" data-source="dsl-importer" data-target="graph-definition">
+    <title>Import selects an entry and retains all reachable paths and shared successors.</title>
+    <path d="M488 159 V280"/>
+    <text class="verb" x="447" y="265">produces</text>
   </g>
   <g class="relation association" data-source="engine" data-target="graph-definition">
-    <title>An Engine is bound to one published root graph revision. It checks every retained type in the root, inline bodies and referenced graphs before dispatch.</title>
-    <path d="M713 148 H579 V235"/>
-    <text class="verb" x="646" y="136">binds one graph</text>
-    <text class="count" x="568" y="227">1</text>
+    <title>The Engine checks all retained node types, including nested and referenced bodies.</title>
+    <path d="M751 132 H681 V258 H580 V280"/>
+    <text class="verb" x="624" y="250">binds one graph</text>
+    <text class="count" x="565" y="276">1</text>
   </g>
   <g class="relation composition" data-source="engine" data-target="node-type-registry">
-    <title>Each Engine registers built-in and custom node types in its own registry.</title>
-    <path d="M959 148 H1006"/>
-    <text class="verb" x="983" y="137">owns</text>
-    <text class="count" x="969" y="166">1</text>
-    <text class="count" x="998" y="166">1</text>
+    <title>Each Engine owns its registered built-in and custom types.</title>
+    <path d="M997 132 H1089"/>
+    <text class="verb" x="1042" y="120">owns</text>
+    <text class="count" x="1010" y="150">1</text>
+    <text class="count" x="1076" y="150">1</text>
   </g>
   <g class="relation association" data-source="engine" data-target="graph-execution">
-    <title>The Engine creates one execution or continues the supplied execution after preflight. That execution retains its identity when the Engine is replaced.</title>
-    <path d="M846 206 V235"/>
-    <text class="verb" x="979" y="226">starts or continues after type checks</text>
-  </g>
-  <g id="engine" class="classifier" transform="translate(713 85)">
-    <title>Engine — «Application Service»</title>
-    <a href="../../src/graphon/engine/README.md#engine" aria-label="Engine design">
-      <rect width="246" height="121"/>
-      <text class="role" x="123" y="20">«Application Service»</text>
-      <text class="name" x="123" y="43">Engine</text>
-      <path class="divider" d="M0 55 H246"/>
-      <text class="member" x="12" y="76">Engine(graph, execution = None)</text>
-      <text class="member" x="12" y="95">registerNodeType(typeKey, factory)</text>
-      <text class="member" x="12" y="114">run(initialInputs?)</text>
-    </a>
-  </g>
-  <g id="node-type-registry" class="classifier" transform="translate(1006 96)">
-    <title>Node Type Registry — «Registry»</title>
-    <a href="../../src/graphon/engine/README.md#node-type-registry" aria-label="Node Type Registry design">
-      <rect width="227" height="102"/>
-      <text class="role" x="113.5" y="20">«Registry»</text>
-      <text class="name" x="113.5" y="43">Node Type Registry</text>
-      <path class="divider" d="M0 55 H227"/>
-      <text class="member" x="12" y="74">built-in and custom types</text>
-      <text class="member" x="12" y="93">resolve(typeKey) : NodeFactory</text>
-    </a>
-  </g>
-  <g class="uml-note">
-    <path class="note-paper" d="M44 102 h443 l12 12 v67 h-455 Z"/>
-    <path class="fold" d="M487 102 v12 h12"/>
-    <text class="note-text" x="56" y="126">The DSL can declare several entries. Import selects one root.</text>
-    <text class="note-text" x="56" y="146">Each nested body has its own entry and local edges.</text>
-    <text class="note-text" x="56" y="166">The Engine checks all retained node types before execution.</text>
-  </g>
-  <g transform="translate(0 138)">
-  <g class="relation dependency" data-source="dsl-importer" data-target="graph-definition">
-    <title>The importer produces a revision containing all paths reachable from the selected entry in each body.</title>
-    <path d="M268 141 H377"/>
-    <text class="verb" x="322" y="129">produces</text>
+    <title>Start or continue the supplied Graph Execution after preflight.</title>
+    <path d="M861 192 V280"/>
+    <text class="verb" x="990" y="244">starts or continues after type checks</text>
   </g>
   <g class="relation association" data-source="graph-execution" data-target="graph-definition">
-    <title>Pins the root Graph Definition revision.</title>
-    <path d="M737 139 H615"/>
-    <text class="verb" x="675" y="127">pins root revision</text>
-    <text class="count" x="627" y="157">1</text>
-    <text class="count" x="718" y="157">0..*</text>
+    <title>Each execution pins one root revision.</title>
+    <path d="M751 329 H634"/>
+    <text class="verb" x="693" y="319">pins revision</text>
+    <text class="count" x="649" y="348">1</text>
+    <text class="count" x="729" y="348">0..*</text>
   </g>
   <g class="relation composition" data-source="graph-definition" data-target="graph-body">
-    <title>A revision owns its root body and any inline bodies.</title>
-    <path d="M495 185 V230"/>
-    <text class="verb" x="538" y="211">bodies</text>
-    <text class="count" x="470" y="223">1..*</text>
+    <title>A graph owns its root and any inline bodies.</title>
+    <path d="M514 368 V409"/>
+    <text class="verb" x="556" y="393">bodies</text>
+    <text class="count" x="493" y="403">1..*</text>
   </g>
   <g class="relation composition" data-source="graph-body" data-target="edge">
-    <title>Each Edge belongs to one local Graph Body.</title>
-    <path d="M377 267 H218"/>
-    <text class="verb" x="297" y="256">local edges</text>
-    <text class="count" x="232" y="284">0..*</text>
+    <title>Edges connect local nodes.</title>
+    <path d="M396 455 H216"/>
+    <text class="verb" x="308" y="443">local edges</text>
+    <text class="count" x="231" y="471">0..*</text>
   </g>
   <g class="relation composition" data-source="graph-body" data-target="node">
-    <title>Every body owns one or more local Nodes, including its entry.</title>
-    <path d="M490 324 V349 H326 V368"/>
-    <text class="verb" x="423" y="340">local nodes</text>
-    <text class="count" x="306" y="363">1..*</text>
+    <title>Each body owns its local nodes, including the entry.</title>
+    <path d="M514 503 V526 H328 V545"/>
+    <text class="verb" x="436" y="518">local nodes</text>
+    <text class="count" x="307" y="541">1..*</text>
   </g>
   <g class="relation generalization" data-source="ordinary-node" data-target="node">
-    <title>An Ordinary Node performs a step and can select a declared exit.</title>
-    <path d="M132 507 V478 H270 V450"/>
-  </g>
-  <g class="relation generalization" data-source="container-node" data-target="node">
-    <title>A Container Node controls calls to a nested or referenced body.</title>
-    <path d="M328 507 V450"/>
+    <title>An Ordinary Node performs a step or selects an exit.</title>
+    <path d="M132 665 V646 H270 V627"/>
   </g>
   <g class="relation generalization" data-source="output-node" data-target="node">
-    <title>An Output Node publishes results or replies and may have successors.</title>
-    <path d="M524 507 V478 H386 V450"/>
+    <title>An Output Node publishes values or replies and can have successors.</title>
+    <path d="M328 665 V627"/>
+  </g>
+  <g class="relation generalization" data-source="container-node" data-target="node">
+    <title>A Container Node calls a nested or referenced body.</title>
+    <path d="M524 665 V646 H386 V627"/>
   </g>
   <g class="relation dependency" data-source="ordinary-node" data-target="decision-function">
-    <title>An Ordinary Node can use a Decision Function to choose an exit.</title>
-    <path d="M132 590 V673"/>
-    <text class="verb" x="176" y="637">may invoke</text>
+    <title>A decision can select one declared exit.</title>
+    <path d="M132 748 V798"/>
+    <text class="verb" x="91" y="778">may use</text>
   </g>
   <g class="relation dependency" data-source="container-node" data-target="container">
-    <title>The Container Node starts calls through the Container port. Each call has its own frame.</title>
-    <path d="M328 590 V673"/>
-    <text class="verb" x="372" y="637">starts calls</text>
+    <title>Each call goes through the Container port.</title>
+    <path d="M524 748 V798"/>
+    <text class="verb" x="565" y="780">starts calls</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="node-execution">
-    <title>One Graph Execution contains all of its Node Executions.</title>
-    <path d="M846 204 V279"/>
-    <text class="verb" x="798" y="238">contains</text>
-    <text class="count" x="858" y="225">1</text>
-    <text class="count" x="866" y="269">1..*</text>
+    <title>One Graph Execution contains the Node Executions for the run.</title>
+    <path d="M861 387 V493"/>
+    <text class="verb" x="820" y="442">contains</text>
+    <text class="count" x="873" y="409">1</text>
+    <text class="count" x="882" y="484">1..*</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="execution-frame">
-    <title>One Graph Execution owns its root and child frames.</title>
-    <path d="M921 204 V260 H1131 V279"/>
-    <text class="verb" x="970" y="249">owns frames</text>
-    <text class="count" x="934" y="225">1</text>
-    <text class="count" x="1153" y="275">1..*</text>
+    <title>A Graph Execution owns all its root and child frames.</title>
+    <path d="M930 387 V471 H1195 V493"/>
+    <text class="verb" x="990" y="461">owns frames</text>
+    <text class="count" x="944" y="410">1</text>
+    <text class="count" x="1217" y="489">1..*</text>
   </g>
   <g class="relation association" data-source="node-execution" data-target="execution-frame">
-    <title>Each Node Execution runs in one frame.</title>
-    <path d="M959 328 H1028"/>
-    <text class="verb" x="994" y="316">runs in</text>
-    <text class="count" x="975" y="346">0..*</text>
-    <text class="count" x="1019" y="346">1</text>
-  </g>
-  <g class="relation composition" data-source="execution-frame" data-target="variable-pool">
-    <title>A frame owns exactly one private Variable Pool.</title>
-    <path d="M1131 370 V467"/>
-    <text class="verb" x="1169" y="425">owns pool</text>
-    <text class="count" x="1143" y="391">1</text>
-    <text class="count" x="1143" y="458">1</text>
+    <title>Each invocation runs in one frame.</title>
+    <path d="M973 540 H1093"/>
+    <text class="verb" x="1032" y="529">runs in</text>
+    <text class="count" x="990" y="558">0..*</text>
+    <text class="count" x="1080" y="558">1</text>
   </g>
   <g class="relation composition" data-source="node-execution" data-target="branch-decision">
-    <title>A branch invocation records at most one accepted decision.</title>
-    <path d="M846 370 V467"/>
-    <text class="verb" x="806" y="425">records</text>
-    <text class="count" x="858" y="391">1</text>
-    <text class="count" x="865" y="458">0..1</text>
+    <title>An invocation records at most one accepted branch decision.</title>
+    <path d="M861 584 V664"/>
+    <text class="verb" x="826" y="629">records</text>
+    <text class="count" x="874" y="604">1</text>
+    <text class="count" x="881" y="657">0..1</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="input-request">
-    <title>Each request tracks the variables declared by the node, its status and the exact resume point.</title>
-    <path d="M959 141 H1028"/>
-    <text class="verb" x="994" y="130">tracks</text>
-    <text class="count" x="971" y="159">1</text>
-    <text class="count" x="1013" y="159">0..*</text>
+    <title>Requests belong to their Graph Execution and identify a resume point.</title>
+    <path d="M973 323 H1093"/>
+    <text class="verb" x="1032" y="312">tracks</text>
+    <text class="count" x="986" y="340">1</text>
+    <text class="count" x="1073" y="340">0..*</text>
   </g>
   <g class="relation realization" data-source="container-runner" data-target="container">
-    <title>Container Runner implements the Graph Language Container interface.</title>
-    <path d="M737 715 H615"/>
-    <text class="verb" x="676" y="703">implements</text>
+    <title>The runner implements the Container port.</title>
+    <path d="M751 841 H634"/>
+    <text class="verb" x="693" y="829">implements</text>
   </g>
   <g class="relation dependency" data-source="container-runner" data-target="graph-execution">
-    <title>Opens child frames through the owning Graph Execution.</title>
-    <path d="M794 673 V615 H704 V164 H737"/>
-    <text class="verb" x="748" y="606">opens calls</text>
+    <title>The runner opens frames through Graph Execution.</title>
+    <path d="M808 798 V772 H724 V361 H751"/>
+    <text class="verb" x="768" y="766">opens calls</text>
   </g>
-  <g id="dsl-importer" class="classifier" transform="translate(44 97)">
-    <title>DSL Importer — «Application Service»</title>
-    <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL import and entry selection">
-      <rect width="224" height="88"/>
-      <text class="role" x="112" y="20">«Application Service»</text>
-      <text class="name" x="112" y="43">DSL Importer</text>
-      <path class="divider" d="M0 55 H224"/>
-      <text class="member" x="12" y="77">retain all reachable paths</text>
-    </a>
+  <g class="relation dependency" data-source="ordinary-node" data-target="model-capability">
+    <title>An ordinary node may invoke a model through a capability port.</title>
+    <path d="M199 748 V770 H264 V920 H225 V996"/>
+    <text class="verb" x="301" y="853">may call</text>
   </g>
-  <g id="graph-definition" class="classifier aggregate" transform="translate(377 97)">
-    <title>Graph Definition — «Aggregate Root»</title>
-    <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-definition" aria-label="Graph Definition design">
-      <rect width="238" height="88"/>
-      <text class="role" x="119" y="20">«Aggregate Root»</text>
-      <text class="name" x="119" y="43">Graph Definition</text>
-      <path class="divider" d="M0 55 H238"/>
-      <text class="member" x="12" y="77">root body, revision</text>
-    </a>
+  <g class="relation dependency" data-source="model-capability" data-target="model-result">
+    <title>A model capability returns a result or reports failure.</title>
+    <path d="M231 1082 V1111"/>
+    <text class="verb" x="265" y="1100">returns</text>
   </g>
-  <g id="graph-body" class="classifier" transform="translate(377 230)">
-    <title>Graph Body — «Entity»</title>
-    <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-body" aria-label="Graph Body design">
-      <rect width="238" height="94"/>
-      <text class="role" x="119" y="20">«Entity»</text>
-      <text class="name" x="119" y="43">Graph Body</text>
-      <path class="divider" d="M0 55 H238"/>
-      <text class="member" x="12" y="77">one local entry, inputs, outputs</text>
-    </a>
+  <g class="relation dependency" data-source="node" data-target="variable-selector">
+    <title>Node variables use the node ID as their namespace. The definition holds no live bindings.</title>
+    <path d="M355 627 V655 H426 V774 H344 V921 H646 V996"/>
+    <text class="verb" x="497" y="916">uses selectors</text>
   </g>
-  <g id="edge" class="classifier" transform="translate(44 222)">
-    <title>Edge — «Value Object»</title>
-    <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#edge" aria-label="Edge design">
-      <rect width="174" height="86"/>
-      <text class="role" x="87" y="20">«Value Object»</text>
-      <text class="name" x="87" y="43">Edge</text>
-      <path class="divider" d="M0 55 H174"/>
-      <text class="member" x="12" y="77">source exit → target</text>
-    </a>
+  <g class="relation association" data-source="execution-frame" data-target="variable-pool">
+    <title>A frame retains its current pool by value. Only Graph Execution commits replacements.</title>
+    <path d="M1259 584 V918 H1115 V996"/>
+    <text class="verb" x="1201" y="641">holds by value</text>
+    <text class="count" x="1103" y="989">1</text>
   </g>
-  <g id="node" class="classifier" transform="translate(240 368)">
-    <title>Node — abstract «Entity»</title>
-    <a href="../../src/graphon/nodes/README.md#node" aria-label="Node design">
-      <rect width="172" height="82"/>
-      <text class="role" x="86" y="20">«Entity»</text>
-      <text class="name" x="86" y="43" font-style="italic">Node</text>
-      <path class="divider" d="M0 55 H172"/>
-      <text class="member" x="12" y="77">type key, declared exits</text>
-    </a>
+  <g class="relation association" data-source="variable-pool" data-target="variable">
+    <title>A pool binds each local selector to at most one variable.</title>
+    <path d="M1084 1057 H1044 V1094 H999"/>
+    <text class="verb" x="1045" y="1114">binds</text>
+    <text class="count" x="1014" y="1084">0..*</text>
   </g>
-  <g id="ordinary-node" class="classifier" transform="translate(42 507)">
-    <title>Ordinary Node — abstract «Entity»</title>
-    <a href="../../src/graphon/nodes/README.md#node-roles" aria-label="Ordinary Node design">
-      <rect width="180" height="83"/>
-      <text class="role" x="90" y="20">«Entity»</text>
-      <text class="name" x="90" y="43" font-style="italic">Ordinary Node</text>
-      <path class="divider" d="M0 55 H180"/>
-      <text class="member" x="12" y="77">run a step or pick an exit</text>
-    </a>
+  <g class="relation association" data-source="variable" data-target="variable-selector">
+    <title>A variable has one selector within its scope.</title>
+    <path d="M797 1076 H753 V1039 H713"/>
+    <text class="verb" x="754" y="1026">uses</text>
+    <text class="count" x="726" y="1058">1</text>
   </g>
-  <g id="container-node" class="classifier" transform="translate(238 507)">
-    <title>Container Node — abstract «Entity»</title>
-    <a href="../../src/graphon/nodes/README.md#container" aria-label="Container Node design">
-      <rect width="180" height="83"/>
-      <text class="role" x="90" y="20">«Entity»</text>
-      <text class="name" x="90" y="43" font-style="italic">Container Node</text>
-      <path class="divider" d="M0 55 H180"/>
-      <text class="member" x="12" y="77">call a graph body</text>
-    </a>
-  </g>
-  <g id="output-node" class="classifier" transform="translate(434 507)">
-    <title>Output Node — abstract «Entity»</title>
-    <a href="../../src/graphon/nodes/README.md#output" aria-label="Output Node design">
-      <rect width="180" height="83"/>
-      <text class="role" x="90" y="20">«Entity»</text>
-      <text class="name" x="90" y="43" font-style="italic">Output Node</text>
-      <path class="divider" d="M0 55 H180"/>
-      <text class="member" x="12" y="77">publish values or replies</text>
-    </a>
-  </g>
-  <g id="decision-function" class="classifier port" transform="translate(42 673)">
-    <title>Decision Function — «interface»  «Port»</title>
-    <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="Decision Function design">
-      <rect width="199" height="85"/>
-      <text class="role" x="99.5" y="20">«interface»  «Port»</text>
-      <text class="name" x="99.5" y="43">Decision Function</text>
-      <path class="divider" d="M0 55 H199"/>
-      <text class="member" x="12" y="77">decide() : ExitId</text>
-    </a>
-  </g>
-  <g id="container" class="classifier port" transform="translate(312 673)">
-    <title>Container — «interface»  «Port»</title>
-    <a href="../../src/graphon/nodes/README.md#container" aria-label="Container design">
-      <rect width="303" height="85"/>
-      <text class="role" x="151.5" y="20">«interface»  «Port»</text>
-      <text class="name" x="151.5" y="43">Container</text>
-      <path class="divider" d="M0 55 H303"/>
-      <text class="member" x="42" y="77">start(body, inputs) : Container Call</text>
-    </a>
-  </g>
-  <g id="graph-execution" class="classifier aggregate" transform="translate(737 97)">
-    <title>Graph Execution — «Aggregate Root»</title>
-    <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
-      <rect width="222" height="107"/>
-      <text class="role" x="111" y="20">«Aggregate Root»</text>
-      <text class="name" x="111" y="43">Graph Execution</text>
-      <path class="divider" d="M0 55 H222"/>
-      <text class="member" x="12" y="77">state, revisions and history</text>
-      <text class="member" x="12" y="96" style="font-size:12.5px">submitInput(inputRequestId, values)</text>
-    </a>
-  </g>
-  <g id="node-execution" class="classifier" transform="translate(737 279)">
-    <title>Node Execution — «Entity»</title>
-    <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
-      <rect width="222" height="91"/>
-      <text class="role" x="111" y="20">«Entity»</text>
-      <text class="name" x="111" y="43">Node Execution</text>
-      <path class="divider" d="M0 55 H222"/>
-      <text class="member" x="12" y="77">attempts and outcome</text>
-    </a>
-  </g>
-  <g id="execution-frame" class="classifier" transform="translate(1028 279)">
-    <title>Execution Frame — «Entity»</title>
-    <a href="../../src/graphon/runtime/README.md#execution-frame" aria-label="Execution Frame design">
-      <rect width="205" height="91"/>
-      <text class="role" x="102.5" y="20">«Entity»</text>
-      <text class="name" x="102.5" y="43">Execution Frame</text>
-      <path class="divider" d="M0 55 H205"/>
-      <text class="member" x="12" y="77">pinned body, caller</text>
-    </a>
-  </g>
-  <g id="variable-pool" class="classifier" transform="translate(1028 467)">
-    <title>Variable Pool — «Entity»</title>
-    <a href="../../src/graphon/variables/README.md#variable-pool" aria-label="Variable Pool design">
-      <rect width="205" height="85"/>
-      <text class="role" x="102.5" y="20">«Entity»</text>
-      <text class="name" x="102.5" y="43">Variable Pool</text>
-      <path class="divider" d="M0 55 H205"/>
-      <text class="member" x="12" y="77">[nodeId, variableName]</text>
-    </a>
-  </g>
-  <g id="branch-decision" class="classifier" transform="translate(737 467)">
-    <title>Branch Decision — «Value Object»</title>
-    <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Branch Decision design">
-      <rect width="222" height="85"/>
-      <text class="role" x="111" y="20">«Value Object»</text>
-      <text class="name" x="111" y="43">Branch Decision</text>
-      <path class="divider" d="M0 55 H222"/>
-      <text class="member" x="12" y="77">selected exit</text>
-    </a>
-  </g>
-  <g id="input-request" class="classifier" transform="translate(1028 97)">
-    <title>Input Request — «Entity»</title>
-    <a href="../../src/graphon/engine/README.md#input-request" aria-label="Input Request design">
-      <rect width="205" height="88"/>
-      <text class="role" x="102.5" y="20">«Entity»</text>
-      <text class="name" x="102.5" y="43">Input Request</text>
-      <path class="divider" d="M0 55 H205"/>
-      <text class="member" x="12" y="77">status, inputs, resume point</text>
-    </a>
-  </g>
-  <g class="uml-note">
-    <path d="M1131 185 V200" fill="none" stroke="#82959e" stroke-dasharray="4 4"/>
-    <path class="note-paper" d="M1020 200 h201 l12 12 v36 h-213 Z"/>
-    <path class="fold" d="M1221 200 v12 h12"/>
-    <a href="../../src/graphon/variables/README.md#input-variables" aria-label="Human input variables">
-      <text class="note-text" x="1030" y="219">On InputRequired, each node</text>
-      <text class="note-text" x="1030" y="239">names its input variables.</text>
-    </a>
-  </g>
-  <g id="container-runner" class="classifier" transform="translate(737 673)">
-    <title>Container Runner — «Domain Service»</title>
-    <a href="../../src/graphon/engine/README.md#container-runner" aria-label="Container Runner design">
-      <rect width="222" height="85"/>
-      <text class="role" x="111" y="20">«Domain Service»</text>
-      <text class="name" x="111" y="43">Container Runner</text>
-      <path class="divider" d="M0 55 H222"/>
-      <text class="member" x="12" y="77">start(body, inputs)</text>
-    </a>
-  </g>
-  <g class="uml-note">
-    <path class="note-paper" d="M996 632 h226 l12 12 v70 h-238 Z"/>
-    <path class="fold" d="M1222 632 v12 h12"/>
-    <text class="note-text" x="1008" y="655">Each admitted call pins its body</text>
-    <text class="note-text" x="1008" y="675">in a fresh frame in the caller’s</text>
-    <text class="note-text" x="1008" y="695">Graph Execution.</text>
-  </g>
+  <g class="relation association" data-source="variable" data-target="typed-value">
+    <title>An unassigned variable has no value. An assigned null is a value.</title>
+    <path d="M797 1112 H753 V1154 H713"/>
+    <text class="verb" x="755" y="1174">holds</text>
+    <text class="count" x="730" y="1145">0..1</text>
   </g>
 </svg>

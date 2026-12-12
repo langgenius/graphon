@@ -33,15 +33,15 @@ The DSL import and Graph definitions guides describe the revision in
 In this checkout, use [`graphon.dsl.inspect()` and `loads()`](../src/graphon/dsl/importer.py)
 to check DSL support and build an Engine.
 
-- [DSL import](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/dsl/README.md)
+- [DSL import](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/dsl/README.md) · [Entry selection](../src/graphon/engine/README.md#entry-selection)
 - [Graph definitions](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md)
 - [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Legacy end and answer](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes)
-- [Execution and routing](../src/graphon/engine/README.md) · [Entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
+- [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
-- [Variables](../src/graphon/variables/README.md) · [Input variables](../src/graphon/variables/README.md#input-variables)
+- [Variables](../src/graphon/variables/README.md) · [Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Variable Selector](../src/graphon/variables/README.md#variable-selector) · [Input variables](../src/graphon/variables/README.md#input-variables)
 - [Execution events](../src/graphon/engine_events/README.md) · [Human input events](../src/graphon/engine_events/README.md#human-input-events)
 - [Replies](../src/graphon/engine/filter/builtin/response_stream/README.md) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle) · [Host delivery](../src/graphon/protocols/README.md#reply-delivery)
-- [Model capabilities](../src/graphon/model_runtime/README.md)
+- [Model Runtime](../src/graphon/model_runtime/README.md) · [Model capabilities](../src/graphon/model_runtime/README.md#model-capabilities) · [Language model](../src/graphon/model_runtime/README.md#language-model)
 - [Host integrations](../src/graphon/protocols/README.md)
 
 ## Component references
