@@ -7,6 +7,42 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 
 ## Target design
 
+### Entry selection
+
+> **User story** · As a workflow author, I want a manual start and several triggers to share downstream work so that each launch runs only the paths reachable from its entry.
+
+```mermaid
+sequenceDiagram
+    accTitle: Import one executable graph from a workflow with several entries
+    accDescr: The importer separates nested bodies before selecting entries. It preserves shared successors and every possible runtime branch. The Engine receives a published revision with one entry per body.
+    actor Host
+    participant I as Workflow Importer
+    participant D as Graph Definition
+    participant E as Engine
+    Host->>I: Import a workflow with an optional root entry ID
+    I->>I: Group nodes by direct owner before selecting entries
+    Note over I,D: Iteration and Loop can nest in either order.<br/>Each nested node belongs to its nearest enclosing container.<br/>A local entry must be a direct child of its container.<br/>Reject ambiguous or cyclic ownership and cross-body edges.
+    I->>I: Use the caller’s choice or, if absent, the declared default
+    Note over I,D: Only root entries compete, including User Input and Triggers.<br/>With no caller choice or default, require exactly one candidate.<br/>Reject an invalid choice without falling back.
+    loop Root body, then each retained inline body
+        I->>I: Start at the selected root or the body’s own declared entry
+        I->>I: Follow all local edges, including every Branch exit
+        Note over I,D: Keep shared successors and their remaining incoming edges.<br/>Remove other entries, their exclusive paths and any bodies they own.
+    end
+    I->>D: Supply the retained nodes, local edges and declared bindings
+    alt Invalid entry or topology, or a required binding lost its source
+        D-->>I: Structural error
+        I-->>Host: Reject the import
+    else All retained bodies are valid
+        D-->>I: Published revision with one entry per body
+        I-->>Host: Graph Definition
+        Host->>E: Bind that revision
+        Note over I,E: Excluded paths create no work or skip records.<br/>Each Branch selects its exit at runtime.
+    end
+```
+
+[Container boundaries](../nodes/README.md#container) · [Entry selection scenarios](../../../docs/acceptance.md#workflow-entries-and-nested-bodies)
+
 ### Engine
 
 > **User story** · As a host developer, I want to start a replacement Engine with a saved execution so that my service can continue processing the same request.
@@ -23,7 +59,7 @@ sequenceDiagram
     participant Run as Graph Execution
     Host->>E: Engine(graph, execution = None or an existing Graph Execution)
     Note over Host,Graph: The Engine binds one published<br/>root revision for its lifetime.
-    Note over E,Registry: Graph Call is a built-in node.
+    Note over E,Registry: Built-ins include Graph Call and one output type, Output.
     opt Caller installs a custom node
         Host->>E: registerNodeType(typeKey, factory)
         E->>Registry: Bind the factory to the key
@@ -49,7 +85,7 @@ sequenceDiagram
     break A target is missing or the declared inputs and outputs do not match
         E-->>Host: Report the affected call before starting any node
     end
-    E->>Registry: Resolve types on every path in all inline and referenced bodies
+    E->>Registry: Resolve types on every retained path in all inline and referenced bodies
     alt One or more keys are missing
         E-->>Host: Report all missing keys and their graph, body and node IDs
         Note over E,Run: Preflight finishes before constructing or scheduling any executable node.<br/>A rejected startup preserves the supplied execution.
@@ -374,6 +410,21 @@ classDiagram
 ---
 
 ## Current gap
+
+> **User story** · As a host developer, I want execution history to cover the chosen entry so that I can distinguish a runtime branch decision from a different launch.
+
+```mermaid
+sequenceDiagram
+    accTitle: The executable graph still marks inactive roots as skipped
+    accDescr: Graph construction keeps the other roots in the selected scope. It marks their exclusive paths skipped and preserves shared successors.
+    participant Graph as Graph.init
+    participant Scope as Executable graph
+    Graph->>Scope: Construct the nodes and edges in scope
+    Graph->>Scope: Mark other roots and their exclusive paths skipped
+    Note over Graph,Scope: The target importer removes those paths before publication.
+```
+
+[Current root handling](../graph/graph.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
 
 > **User story** · As a host developer, I want to register a custom node on one Engine so that other Engines keep their own registrations.
 

@@ -21,6 +21,7 @@ sequenceDiagram
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow Graph Execution to read a published Graph Definition.<br/>Host adapters may use Graph Language ports. Reject dependencies<br/>from Graph Language to Execution or from Graphon to Dify.<br/>Allow a frame to update its own Variable Pool. Reject a Node Execution<br/>that marks its Graph Execution complete, even in the same file.
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the workflow importer, including delegation to a helper.
+    Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
     Check->>Check: Import public contracts in a fresh process
@@ -62,6 +63,63 @@ sequenceDiagram
     Note over CI,Suite: Accept this revision only if both checks pass, every required case<br/>passed and the executor suite used zero internal substitutes.
 ```
 
+### Workflow entries and nested bodies
+
+> **User story** · As a workflow author, I want manual and triggered launches to share one processing path so that either can run it without waiting for the other.
+
+```mermaid
+sequenceDiagram
+    accTitle: Select entries at import and keep runtime branches intact
+    accDescr: A User Input and two Triggers converge on shared work. The retained graph contains nested containers and a runtime decision. Only the other entries and their exclusive paths disappear.
+    actor Test as Feature test
+    participant I as Workflow Importer
+    participant E as Engine
+    Test->>I: Import User Input and two Triggers without a selection or default
+    I-->>Test: Ambiguous entry, even after reordering the nodes
+    Test->>I: Set a default, then repeat with a different explicit choice
+    I-->>Test: Default on the first import, explicit choice on the second
+    Note over Test,I: With neither choice, accept a sole root and reject zero roots.<br/>Reject a child entry or unknown ID even if a fallback exists.
+    Test->>I: Select a Trigger whose path joins the manual path before IF-ELSE
+    I-->>Test: One incoming path to the join, both IF-ELSE exits intact
+    Note over Test,I: The other entries, their exclusive nodes, edges and nested<br/>bodies are absent. Fail import if a retained step or body<br/>requires a value from a removed producer.
+    loop Iteration inside Loop, then Loop inside Iteration
+        Test->>I: Import the flat workflow with separate local entries
+        I-->>Test: Each container owns its local entry and all edges stay within a body
+        Test->>E: Run both IF-ELSE outcomes on separate executions
+        E-->>Test: Shared work runs once per launch, each call starts at its local entry
+        Note over Test,E: No events or skip records for paths removed at import.<br/>A type used only on those paths needs no registration.
+    end
+    Test->>I: Try ambiguous ownership, a missing local entry or a cross-body edge
+    I-->>Test: Reject each malformed workflow before execution
+```
+
+[Entry selection](../src/graphon/engine/README.md#entry-selection) · [Container](../src/graphon/nodes/README.md#container)
+
+### Output compatibility
+
+> **User story** · As a workflow author, I want to import a workflow that replies before it finishes so that readers still receive the reply and callers still receive the final values.
+
+```mermaid
+sequenceDiagram
+    accTitle: Legacy and native outputs have the same observable behavior
+    accDescr: Each Engine binds one definition. Compare the reply, file, named result and steps that follow both Output nodes.
+    actor Test as Feature test
+    participant I as Workflow Importer
+    participant E as Engine
+    Test->>I: Import legacy answer and end nodes, each with a successor
+    I-->>Test: Two Output nodes with original IDs, bindings and successors
+    Test->>I: Import the equivalent native workflow
+    I-->>Test: Same output declarations and topology
+    loop One Engine per published definition
+        Test->>E: Run with Output as the only registered output type
+        E-->>Test: One reply with the expected rendered text and file
+        E-->>Test: Both successors run once and the caller receives the named result
+        Note over Test,E: Observe one completion after the final step.<br/>On a path bypassing the reply, observe no reply or file.
+    end
+```
+
+[Output](../src/graphon/nodes/README.md#output) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
+
 ### Downstream node registration
 
 > **User story** · As a host developer, I want to test the same graph on two Engines so that I can verify my custom node is available only where registered.
@@ -76,9 +134,9 @@ sequenceDiagram
     Note over Test,B: Import and publish one structurally valid revision with a downstream<br/>node before registration. Bind each Engine to that same revision<br/>and give both the built-in nodes it uses.
     Test->>A: Run the revision with the custom type missing
     A-->>Test: Unregistered type key and graph, body and node IDs
-    Note over Test,A: Cover a node on an unselected branch and one in a nested inline body.<br/>No node in the root graph may start, including its entry.
+    Note over Test,A: Cover a retained IF-ELSE exit the inputs would bypass<br/>and a node in a nested inline body. No node in the root<br/>graph may start, including its entry.
     Test->>A: Register the real factory and run the same revision with inputs selecting that node
-    A-->>Test: Output produced by the custom node on the selected path
+    A-->>Test: The custom node computes the expected value on the selected path
     Test->>B: Run that revision with only Engine B’s registrations
     B-->>Test: Same missing type
     Note over Test,B: Supply a body with an unregistered type through a custom node at runtime.<br/>The call fails before its first child node starts. Separately, publishing<br/>a graph with a dangling edge must fail structural validation.

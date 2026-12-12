@@ -76,8 +76,8 @@ sequenceDiagram
     H->>R: submitInput(A, {place: "Room 4"})
     H->>E: Engine(graph, execution).run()
     E->>E: Location reads [location, place] and renders Where: Room 4
-    E-->>H: End returns where, when and what
-    Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The end node reads each template's ordinary output.
+    E-->>H: Output publishes where, when and what
+    Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
 ```
 
-[Input variables](../../src/graphon/variables/README.md#input-variables) · [Human input events](../../src/graphon/engine_events/README.md#human-input-events) · [Parallel input requests](../../src/graphon/engine/README.md#parallel-input-requests) · [Resuming an execution](../../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
+[Output](../../src/graphon/nodes/README.md#output) · [Input variables](../../src/graphon/variables/README.md#input-variables) · [Human input events](../../src/graphon/engine_events/README.md#human-input-events) · [Parallel input requests](../../src/graphon/engine/README.md#parallel-input-requests) · [Resuming an execution](../../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)

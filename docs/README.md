@@ -35,8 +35,8 @@ to check workflow support and build an Engine.
 
 - [Workflow import](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/dsl/README.md)
 - [Graph definitions](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md)
-- [Nodes and Containers](../src/graphon/nodes/README.md) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch)
-- [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
+- [Nodes and Containers](../src/graphon/nodes/README.md) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output)
+- [Execution and routing](../src/graphon/engine/README.md) · [Entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
 - [Variables](../src/graphon/variables/README.md) · [Input variables](../src/graphon/variables/README.md#input-variables)
 - [Execution events](../src/graphon/engine_events/README.md) · [Human input events](../src/graphon/engine_events/README.md#human-input-events)
