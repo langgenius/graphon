@@ -1,0 +1,179 @@
+<!-- knowledge
+last_checked: "2026-12-08T19:22:56Z"
+-->
+# Nodes and Containers
+
+Graph Language bounded context · [Domain map](../../../docs/architecture.md#domain-map)
+
+## Target design
+
+### Node
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Node
+    accDescr: A declared step has a stable ID within its Graph Body, inputs and a set of exits.
+    class Node["Node"] {
+        <<Entity>>
+        typeKey
+        inputs
+        outputs
+        declaredExits
+    }
+    class NodeExecution["Node Execution"] {
+        <<Entity>>
+    }
+    NodeExecution "0..*" --> "1" Node : executes
+    note for Node "The declaration keeps the requested type key and configuration.<br/>An ordinary step has one exit. A terminal has none and returns<br/>the body’s declared results. Each invocation has its own Node<br/>Execution. Retries belong to that invocation."
+    note for NodeExecution "At an interruption, the node declares each input’s name and type.<br/>On resume, the same invocation reads [nodeId, variableName]<br/>from its frame and continues from the saved position."
+```
+
+[Graph Call](#graph-call) · [Branch](#branch) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+
+### Container
+
+[![UML class diagram. Graph Call starts an inline or referenced body once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. Container accepts the resolved Graph Body and typed inputs at start and returns a handle to the declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+
+### Graph Call
+
+> **User story** · As a workflow author, I want to call a shared graph from a nested step so that several workflows can reuse the same logic.
+
+```mermaid
+sequenceDiagram
+    accTitle: One built-in call for inline and referenced graphs
+    accDescr: The Engine binds the target during preflight. Each invocation starts the chosen body once in the same Graph Execution and receives only its declared results.
+    participant N as Graph Call<br/>«Entity»
+    participant C as Container<br/>«Port»
+    participant Call as Container Call
+    participant R as Graph Execution<br/>«Aggregate Root»
+    participant F as Child frame
+    alt Inline body
+        N->>C: start(local body, bound inputs)
+    else Graph reference
+        N->>C: start(pinned root body, bound inputs)
+    end
+    C->>R: Open one child frame for this invocation
+    R->>F: Bind declared inputs in a private Variable Pool
+    C-->>N: Container Call
+    N->>Call: awaitResult()
+    Note over N,F: Nested calls follow the same contract. A wait preserves<br/>the child frame and its caller's outstanding call.
+    F-->>R: Return declared values or an unhandled failure
+    R->>R: Record the result and the caller's pending work together
+    Call-->>N: Return the recorded result
+```
+
+[Graph Reference](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-reference) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+
+### Branch
+
+[![UML class diagram. Branch invokes a bound decision function. IF-ELSE evaluates conditions against predecessor values. A custom function uses the same contract. Branch validates the returned exit ID, and Graph Execution commits the choice and its pending successor together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+
+### Iteration
+
+> **User story** · As a batch operator, I want to process items concurrently and receive their results in input order so that I can pair each result with its request.
+
+```mermaid
+sequenceDiagram
+    accTitle: One Container call per item
+    accDescr: Iteration supplies the same pinned body with different inputs to each call. It collects successful results by input position in both execution modes.
+    participant I as Iteration invocation
+    participant C as Container<br/>«Port»
+    participant Call as Container Call
+    alt Serial
+        loop For each input item in order
+            I->>C: start(body, item bindings)
+            C-->>I: Distinct call
+            I->>Call: awaitResult() on that call
+            Call-->>I: Container Result
+        end
+    else Concurrent
+        loop For each item as capacity permits
+            I->>C: start(body, item bindings)
+            C-->>I: Distinct call for this input position
+        end
+        Note over I,Call: Calls may overlap and finish in any order.
+        I->>Call: Collect the result of each call by input position
+    end
+    Note over I,Call: An empty collection starts zero calls and returns an empty list.<br/>Successful items keep their input order. The caller applies its<br/>declared failure policy to a failed item.
+    Note over I,Call: When flattening, use the common element type of nonempty arrays<br/>and typed empty arrays. Ignore empty arrays with no known type.<br/>If no common type exists, leave the element type unresolved.
+```
+
+[Iteration and downstream List Operator cases](../../../tests/workflows/test_full_engine_events.py)
+
+### Loop
+
+> **User story** · As a workflow author, I want another pass while the review is incomplete so that I can refine the result until the exit condition holds.
+
+```mermaid
+sequenceDiagram
+    accTitle: One fresh Container call per passing guard
+    accDescr: The Loop initializes its state, checks the guard and waits for the current call before advancing to another pass.
+    participant L as Loop invocation
+    participant C as Container<br/>«Port»
+    participant Call as Container Call
+    L->>L: Initialize this invocation’s loop variables
+    loop While the guard holds
+        L->>C: start(body, bindings from current state)
+        C-->>L: Fresh call for this pass
+        L->>Call: awaitResult()
+        Call-->>L: Container Result
+        alt Success
+            L->>L: Apply declared state updates and test the guard again
+        else Unhandled failure
+            break Fail this Loop invocation
+                L->>L: Record the cause
+            end
+        end
+    end
+    Note over L,Call: A false initial guard starts zero calls. On normal exit,<br/>the Loop returns its declared outputs from the final state.
+```
+
+### Routing a batch of requests
+
+> **User story** · As a support lead, I want each request routed independently so that I get one disposition per request in the original order.
+
+[![UML activities. Intake delegates to a Loop. Each pass starts Route Request through Container. Branch evaluates the bound conditions and validates the exit. Graph Execution records that exit and its successor. An empty batch returns an empty list.](../../../docs/diagrams/control-flow.svg)](../../../docs/diagrams/control-flow.svg)
+
+[Batch routing acceptance](../../../docs/acceptance.md#routing-and-recovery-in-a-batch)
+
+---
+
+## Current gap
+
+> **User story** · As a node developer, I want to return a step outcome so that the execution layer can identify its invocation when it publishes events.
+
+```mermaid
+sequenceDiagram
+    accTitle: A step currently publishes attributed execution events
+    accDescr: Even direct execution of a node requires a bound execution identity. The target node reports a step outcome to the execution layer.
+    actor Caller
+    participant Node as Node<br/>«Entity»
+    Caller->>Node: Invoke a step with a bound execution identity
+    Node->>Node: Turn the step outcome into public events
+    Node-->>Caller: Attributed execution events
+    Note over Caller,Node: The target node reports its outcome.<br/>The execution layer identifies the invocation<br/>and publishes its events.
+```
+
+[Base node](base/node.py) · [Direct invocation test](../../../tests/nodes/base/test_node_execution_binding.py)
+
+> **User story** · As a node developer, I want custom steps to use the same execution contracts as built-in steps so that they compose inside a larger graph.
+
+```mermaid
+sequenceDiagram
+    accTitle: Body requests and branch evaluation in the current nodes
+    accDescr: The engine accepts separate request shapes for Loop, Iteration and custom containers. IF-ELSE evaluates its conditions inside its own run method.
+    participant N as Node
+    participant E as Engine
+    Note over N,E: The default DSL factory has no graph-call binding.<br/>Human input currently depends on a dedicated node and host callback.
+    alt Loop, Iteration or custom container
+        N->>E: Submit the handler’s request
+        Note over N,E: Built-in handlers use a root node ID to open a body from the<br/>parent graph’s scoped configuration. A custom handler interprets<br/>its own payload. The target supplies the body at start.
+    else IF-ELSE
+        N->>N: Evaluate the configured cases in order
+        N-->>E: Return the selected exit as edge_source_handle
+        Note over N,E: The target supplies the evaluation as a decision function.<br/>Branch validates the exit ID.
+    end
+```
+
+[Default DSL factory](../dsl/node_factory.py) · [Human Input callback](../protocols/README.md#current-gap) · [Container requests](container_effects.py) · [Child frame construction](../engine/frame.py) · [Container handler](../engine/container_handler/protocol.py) · [IF-ELSE](if_else/if_else_node.py)

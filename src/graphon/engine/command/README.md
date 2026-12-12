@@ -12,7 +12,7 @@ implementations for [in-memory](builtin/in_memory.py) or
 [dispatch tests](../../../../tests/engine/test_dispatch_patterns.py) cover
 workflow control behavior. With frame observations enabled, successful variable
 writes produce
-[frame commit observations](../../../../ARCHITECTURE.md#raw-frame-observations),
+[execution events](../../engine_events/README.md#execution-event),
 including writes completed before a later command update fails.
 
 ## Usage

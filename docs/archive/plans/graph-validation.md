@@ -25,7 +25,7 @@ The implementation changes graph construction, default validation, and DSL error
 translation. It preserves scheduler behavior, container execution, snapshot
 formats, supported editor/legacy inputs, and edge IDs for valid graphs. Current
 construction invariants live in
-[Architecture](../../../ARCHITECTURE.md#state-and-execution-invariants).
+[graph scoping and validation tests](../../../tests/graph/test_graph_scoping.py).
 
 ## Implementation and evidence
 

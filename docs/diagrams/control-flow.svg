@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="714" viewBox="0 0 1180 714"
+     role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Routing a batch of requests</title>
+  <desc id="description">Intake invokes the Route Batch Loop and delivers its dispositions. Each passing guard starts a fresh Container call with the Route Request body and one request. Branch evaluates the bound IF-ELSE conditions. Graph Execution commits the accepted exit and its pending successor together. In this example an invalid selection fails the call. The Loop awaits the disposition, records it and advances its cursor. An empty batch returns an empty list.</desc>
+  <defs>
+    <marker id="open-arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#446073" stroke-width="1.7" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
+    .boundary { fill: #fafcfc; stroke: #a5b7c2; stroke-width: 1.2; }
+    .tab { fill: #eaf1f4; stroke: #a5b7c2; }
+    .frame-name { font-size: 18px; font-weight: bold; }
+    .signature { font-size: 13px; fill: #506877; }
+    .action rect { fill: white; stroke: #637f90; stroke-width: 1.5; }
+    .call rect { fill: #e3f2f1; stroke: #236b70; }
+    .rake { fill: none; stroke: #236b70; stroke-width: 1.4; }
+    .action-name { font-size: 15px; text-anchor: middle; }
+    .call-name { font-weight: bold; }
+    .argument { font-size: 12.5px; fill: #426071; text-anchor: middle; }
+    .control { fill: white; stroke: #446073; stroke-width: 1.5; }
+    .flow { fill: none; stroke: #446073; stroke-width: 1.6; stroke-linejoin: round; marker-end: url(#open-arrow); }
+    .guard { font-size: 13px; text-anchor: middle; }
+  </style>
+  <rect width="1180" height="714" fill="white"/>
+  <g id="intake" class="activity">
+    <title>Intake</title>
+    <rect class="boundary" x="16" y="18" width="270" height="609"/>
+    <path class="tab" d="M16 18 h129 v20 l-12 12 H16 Z"/>
+    <text class="frame-name" x="28" y="40">act  Intake</text>
+    <text class="signature" x="28" y="75">Root Graph Body</text>
+    <path class="flow" data-from="intake-start" data-to="intake-receive" d="M151 132 V170"/>
+    <path class="flow" data-from="intake-receive" data-to="intake-batch" d="M151 218 V276"/>
+    <path class="flow" data-from="intake-batch" data-to="intake-deliver" d="M151 336 V402"/>
+    <path class="flow" data-from="intake-deliver" data-to="intake-end" d="M151 450 V526"/>
+    <g id="intake-start" class="initial">
+      <circle cx="151" cy="124" r="7.5" fill="#344f60"/>
+    </g>
+    <g id="intake-receive" class="action">
+      <rect x="40" y="170" width="222" height="48" rx="12"/>
+      <text class="action-name" x="151.0" y="199.0">Receive requests</text>
+    </g>
+    <g id="intake-batch" class="action call" data-calls="batch">
+      <rect x="40" y="276" width="222" height="60" rx="12"/>
+      <text class="action-name call-name" x="151.0" y="301">Route Batch</text>
+      <text class="argument" x="151.0" y="320">requests → dispositions</text>
+      <path class="rake" d="M243 317 v5 m-6 0 h12 m-12 0 v5 m6-5 v5 m6-5 v5"/>
+    </g>
+    <g id="intake-deliver" class="action">
+      <rect x="40" y="402" width="222" height="48" rx="12"/>
+      <text class="action-name" x="151.0" y="431.0">Deliver dispositions</text>
+    </g>
+    <g id="intake-end" class="final">
+      <circle cx="151" cy="539" r="12" fill="white" stroke="#344f60" stroke-width="1.6"/>
+      <circle cx="151" cy="539" r="7.5" fill="#344f60"/>
+    </g>
+  </g>
+  <g id="batch" class="activity">
+    <title>Route Batch</title>
+    <rect class="boundary" x="304" y="18" width="378" height="677"/>
+    <path class="tab" d="M304 18 h176 v20 l-12 12 H304 Z"/>
+    <text class="frame-name" x="316" y="40">act  Route Batch</text>
+    <text class="signature" x="316" y="75">«Loop»  ·  requests → dispositions</text>
+    <path class="flow" data-from="batch-start" data-to="batch-initialize" d="M493 132 V170"/>
+    <path class="flow" data-from="batch-initialize" data-to="batch-guard" d="M493 218 V261"/>
+    <path class="flow" data-from="batch-guard" data-to="batch-route" data-guard="request remains" d="M493 293 V339"/>
+    <text class="guard" x="553" y="322">[request remains]</text>
+    <path class="flow" data-from="batch-route" data-to="batch-collect" d="M493 399 V449"/>
+    <path class="flow" data-from="batch-collect" data-to="batch-guard" d="M603 473 H656 V278 H521"/>
+    <path class="flow" data-from="batch-guard" data-to="batch-return" data-guard="none left" d="M465 277 H331 V578 H384"/>
+    <text class="guard" x="389" y="265">[none left]</text>
+    <path class="flow" data-from="batch-return" data-to="batch-end" d="M493 602 V642"/>
+    <g id="batch-start" class="initial">
+      <circle cx="493" cy="124" r="7.5" fill="#344f60"/>
+    </g>
+    <g id="batch-initialize" class="action">
+      <rect x="383" y="170" width="220" height="48" rx="12"/>
+      <text class="action-name" x="493.0" y="190">Start the batch</text>
+      <text class="argument" x="493.0" y="208">all requests pending, no results</text>
+    </g>
+    <path id="batch-guard" class="control decision" d="M493 261 L521 277 L493 293 L465 277 Z"/>
+    <g id="batch-route" class="action call" data-calls="request">
+      <rect x="383" y="339" width="220" height="60" rx="12"/>
+      <text class="action-name call-name" x="493.0" y="364">Route Request</text>
+      <text class="argument" x="493.0" y="383">start and await one call</text>
+      <path class="rake" d="M584 380 v5 m-6 0 h12 m-12 0 v5 m6-5 v5 m6-5 v5"/>
+    </g>
+    <g id="batch-collect" class="action">
+      <rect x="383" y="449" width="220" height="48" rx="12"/>
+      <text class="action-name" x="493.0" y="469">Record the disposition</text>
+      <text class="argument" x="493.0" y="487">advance to the next request</text>
+    </g>
+    <g id="batch-return" class="action">
+      <rect x="384" y="554" width="218" height="48" rx="12"/>
+      <text class="action-name" x="493.0" y="583.0">Return dispositions</text>
+    </g>
+    <g id="batch-end" class="final">
+      <circle cx="493" cy="655" r="12" fill="white" stroke="#344f60" stroke-width="1.6"/>
+      <circle cx="493" cy="655" r="7.5" fill="#344f60"/>
+    </g>
+  </g>
+  <g id="request" class="activity">
+    <title>Route Request</title>
+    <rect class="boundary" x="700" y="18" width="464" height="677"/>
+    <path class="tab" d="M700 18 h203 v20 l-12 12 H700 Z"/>
+    <text class="frame-name" x="712" y="40">act  Route Request</text>
+    <text class="signature" x="712" y="75">Graph Body  ·  request → disposition</text>
+    <path class="flow" data-from="request-start" data-to="request-propose" d="M932 132 V151"/>
+    <path class="flow" data-from="request-propose" data-to="request-valid" d="M932 199 V229"/>
+    <path class="flow" data-from="request-valid" data-to="request-record" data-guard="one declared exit ID" d="M932 257 V286"/>
+    <text class="guard" x="824" y="276">[one declared exit ID]</text>
+    <path class="flow" data-from="request-valid" data-to="request-reject" data-guard="else" d="M958 243 H1024"/>
+    <text class="guard" x="991" y="233">[else]</text>
+    <path class="flow" data-from="request-reject" data-to="request-failed" d="M1080 264 V294"/>
+    <path class="flow" data-from="request-record" data-to="request-exit" d="M932 326 V350"/>
+    <path class="flow" data-from="request-exit" data-to="request-routine" data-guard="routine" d="M906 365 H809 V421"/>
+    <text class="guard" x="852" y="351">[routine]</text>
+    <path class="flow" data-from="request-exit" data-to="request-review" data-guard="review" d="M958 365 H1055 V421"/>
+    <text class="guard" x="1008" y="351">[review]</text>
+    <path class="flow" data-from="request-routine" data-to="request-merge" d="M809 469 V520 H907"/>
+    <path class="flow" data-from="request-review" data-to="request-merge" d="M1055 469 V520 H957"/>
+    <path class="flow" data-from="request-merge" data-to="request-return" d="M932 535 V556"/>
+    <path class="flow" data-from="request-return" data-to="request-end" d="M932 604 V642"/>
+    <g id="request-start" class="initial">
+      <circle cx="932" cy="124" r="7.5" fill="#344f60"/>
+    </g>
+    <g id="request-propose" class="action">
+      <rect x="801" y="151" width="262" height="48" rx="12"/>
+      <text class="action-name" x="932.0" y="172">Branch calls decide()</text>
+      <text class="argument" x="932.0" y="190">IF-ELSE evaluates the conditions</text>
+    </g>
+    <path id="request-valid" class="control decision" d="M932 229 L958 243 L932 257 L906 243 Z"/>
+    <g id="request-reject" class="action">
+      <rect x="1024" y="222" width="112" height="42" rx="12"/>
+      <text class="action-name" x="1080" y="248">Fail the call</text>
+    </g>
+    <g id="request-failed" class="final">
+      <circle cx="1080" cy="306" r="11" fill="white" stroke="#344f60" stroke-width="1.6"/>
+      <circle cx="1080" cy="306" r="6.5" fill="#344f60"/>
+    </g>
+    <g id="request-record" class="action">
+      <rect x="801" y="286" width="262" height="40" rx="12"/>
+      <text class="action-name" x="932.0" y="303">Graph Execution commits</text>
+      <text class="argument" x="932.0" y="319">the exit and its pending successor</text>
+    </g>
+    <path id="request-exit" class="control decision" d="M932 350 L958 365 L932 380 L906 365 Z"/>
+    <g id="request-routine" class="action">
+      <rect x="725" y="421" width="168" height="48" rx="12"/>
+      <text class="action-name" x="809.0" y="450.0">Mark routine</text>
+    </g>
+    <g id="request-review" class="action">
+      <rect x="971" y="421" width="168" height="48" rx="12"/>
+      <text class="action-name" x="1055.0" y="450.0">Flag for review</text>
+    </g>
+    <path id="request-merge" class="control merge" d="M932 505 L957 520 L932 535 L907 520 Z"/>
+    <g id="request-return" class="action">
+      <rect x="823" y="556" width="218" height="48" rx="12"/>
+      <text class="action-name" x="932.0" y="585.0">Return disposition</text>
+    </g>
+    <g id="request-end" class="final">
+      <circle cx="932" cy="655" r="12" fill="white" stroke="#344f60" stroke-width="1.6"/>
+      <circle cx="932" cy="655" r="7.5" fill="#344f60"/>
+    </g>
+  </g>
+</svg>

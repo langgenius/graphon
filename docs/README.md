@@ -3,21 +3,46 @@ last_checked: "2026-12-17T01:17:18Z"
 -->
 # Repository knowledge
 
-Start with the question you need to answer, then follow the links to code and
-tests. These documents describe this checkout; they do not substitute for the
-implementation or establish new public contracts.
+Use the domain map and module guides for the target design. The development
+guide, source, and tests describe behavior in this checkout.
 
 ## Map
 
 | Question | Start here |
 | --- | --- |
 | What is Graphon and how do I run it from DSL or Python? | [Project README](../README.md), [Slim example](../examples/slim_llm/README.md) |
-| Where does execution happen, and who owns state? | [Architecture](../ARCHITECTURE.md) |
+| Which domains make up Graphon, and how do they interact? | [Domain map](architecture.md#domain-map) |
+| What must pass before the target architecture is accepted? | [Domain and entity dependencies](acceptance.md#domain-and-entity-dependencies) · [Executor feature tests](acceptance.md#executor-feature-tests) |
+| Where does execution happen, and who owns state? | [Graph Execution](../src/graphon/engine/README.md#graph-execution) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) |
 | How should runtime dependencies and mutable state be owned? | [Explicit state ownership](../CONTRIBUTING.md#explicit-state-ownership) |
+| Which imports are allowed? | [Import boundaries](../ARCHITECTURE.md#import-boundaries) |
 | Which files and tests should I change? | [Development guide](development.md) |
 | How do I set up, check, and contribute changes? | [Contributing](../CONTRIBUTING.md) |
 | How do I keep knowledge current or record a longer task? | [Knowledge maintenance](maintenance.md) |
 | What unresolved debt should improve next? | [Technical debt](technical-debt.md) |
+
+## Domain modules
+
+Select a class in the domain map to open the README for its module. Each module
+owns its detailed UML. Sequences, activities and lifecycle diagrams open with
+a short English user story naming the role, goal and benefit.
+
+The Workflow import and Graph definitions guides describe the revision in
+[#476](https://github.com/langgenius/graphon/pull/476), including its
+`import_definition()` API and [five example workflows](../examples/graphs/README.md).
+In this checkout, use [`graphon.dsl.inspect()` and `loads()`](../src/graphon/dsl/importer.py)
+to check workflow support and build an Engine.
+
+- [Workflow import](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/dsl/README.md)
+- [Graph definitions](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md)
+- [Nodes and Containers](../src/graphon/nodes/README.md) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch)
+- [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
+- [State and recovery](../src/graphon/runtime/README.md) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
+- [Variables](../src/graphon/variables/README.md) · [Input variables](../src/graphon/variables/README.md#input-variables)
+- [Execution events](../src/graphon/engine_events/README.md) · [Human input events](../src/graphon/engine_events/README.md#human-input-events)
+- [Replies](../src/graphon/engine/filter/builtin/response_stream/README.md) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle) · [Host delivery](../src/graphon/protocols/README.md#reply-delivery)
+- [Model capabilities](../src/graphon/model_runtime/README.md)
+- [Host integrations](../src/graphon/protocols/README.md)
 
 ## Component references
 
@@ -28,12 +53,12 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
-| Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
-| Response activation and reply ordering | [Response sessions](../ARCHITECTURE.md#response-sessions) |
-| Pause and resume with streamed replies | [Runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies) |
+| Observing execution and variable commits | [Execution events](../src/graphon/engine_events/README.md#execution-event) |
+| Pause and resume with streamed replies | [Saving progress](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Current recovery model](../src/graphon/runtime/README.md#current-gap) |
 | Pause, abort, variable updates | [Commands](../src/graphon/engine/command/README.md) |
-| Execution and host file rendering | [State ownership](../ARCHITECTURE.md#state-and-execution-invariants) |
-| Model capabilities and providers | [Model runtime](../src/graphon/model_runtime/README.md) |
+| Host services and file rendering | [Integration guide](development.md#integrate-host-services) |
+| Model adapter setup and message handling | [Model adapters](development.md#model-adapters) |
+| DSL and direct Python construction | [Slim example setup](../examples/slim_llm/README.md) |
 
 ## Related work
 

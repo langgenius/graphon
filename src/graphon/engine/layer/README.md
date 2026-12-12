@@ -14,7 +14,8 @@ suspension without carrying context tokens between workers. The
 [context tests](../../../../tests/engine/test_layer_node_run_context.py) enforce
 nested context binding and failure isolation.
 
-See [raw frame observations](../../../../ARCHITECTURE.md#raw-frame-observations) for variable commits and frame lifecycle ordering shared by layers and the public event stream.
+See [execution events](../../engine_events/README.md#execution-event) for
+read-only observation and the ordering of committed changes.
 
 ## Usage
 
@@ -47,5 +48,4 @@ class MetricsLayer(Layer):
             self.metrics[event.id] = duration.total_seconds()
 ```
 
-For snapshot persistence from hooks, follow the
-[snapshot contract](../../../../ARCHITECTURE.md#state-and-execution-invariants).
+For persistence from hooks, see the [runtime guide](../../../../docs/development.md#runtime-pitfalls).

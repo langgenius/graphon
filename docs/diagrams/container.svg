@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="565" viewBox="0 0 1180 565"
+     role="group" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Container contract and its callers</title>
+  <desc id="description">Graph Call runs an inline body or the root of a referenced Graph Definition once. Iteration starts one call per item, in sequence or concurrently. Loop waits for each pass and tests its guard again. They use one Container interface with a pinned Graph Body, named input values and a distinct call handle. Awaiting the handle yields declared outputs or a failure.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+    <marker id="diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="#425c6c"/>
+    </marker>
+    <marker id="triangle" viewBox="0 0 17 18" markerWidth="17" markerHeight="18" refX="15.5" refY="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1.5 1.5 L15.5 9 L1.5 16.5 Z" fill="white" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
+    .package-body { fill: #f7fafb; stroke: #acbdc6; }
+    .package-tab { fill: #eaf1f4; stroke: #acbdc6; }
+    .package-name { font-size: 19px; font-weight: bold; }
+    .package-role { font-size: 13px; fill: #506877; }
+    .classifier rect { fill: white; stroke: #708896; stroke-width: 1.5; }
+    .classifier.aggregate rect { fill: #e4f3f0; stroke: #286e70; stroke-width: 2; }
+    .classifier.port rect { fill: #edf2fb; stroke: #647a9c; }
+    .classifier.host rect { fill: #fff3e7; stroke: #9f7149; }
+    .classifier a:hover rect, .classifier a:focus-visible rect { stroke: #12566a; stroke-width: 3; }
+    .divider { stroke: #adbec7; }
+    .name, .role, .verb, .count { text-anchor: middle; }
+    .name { font-size: 18px; font-weight: bold; }
+    .role { font-size: 13px; fill: #456171; }
+    .member, .verb, .note-text { font-size: 14px; }
+    .count { font-size: 12px; fill: #455d6e; }
+    .relation > path { fill: none; stroke: #425c6c; stroke-width: 1.6; stroke-linejoin: round; }
+    .association > path, .dependency > path { marker-end: url(#arrow); }
+    .dependency > path, .realization > path { stroke-dasharray: 6 4; }
+    .composition > path { marker-start: url(#diamond); }
+    .generalization > path, .realization > path { marker-end: url(#triangle); }
+    .note-paper { fill: #fffdf5; stroke: #bcae86; }
+    .fold { stroke: #bcae86; fill: none; }
+  </style>
+  <rect width="1180" height="565" fill="white"/>
+  <g class="relation dependency" data-source="iteration" data-target="container">
+    <title>Iteration starts one call for each item, sequentially or concurrently.</title>
+    <path d="M184 124 V168 H425 V233"/>
+    <text class="verb" x="294" y="157">serial or concurrent</text>
+  </g>
+  <g class="relation dependency" data-source="loop" data-target="container">
+    <title>Loop awaits the previous call before starting another.</title>
+    <path d="M583 124 V233"/>
+    <text class="verb" x="645" y="187">one pass at a time</text>
+  </g>
+  <g class="relation dependency" data-source="graph-call" data-target="container">
+    <title>Graph Call starts the selected body once and awaits its result.</title>
+    <path d="M996 124 V168 H741 V233"/>
+    <text class="verb" x="868" y="157">once per invocation</text>
+  </g>
+  <g class="relation dependency" data-source="container" data-target="graph-body">
+    <title>Accepts one resolved, immutable Graph Body.</title>
+    <path d="M355 282 H264"/>
+    <text class="verb" x="309" y="270">accepts</text>
+  </g>
+  <g class="relation dependency" data-source="container" data-target="container-call">
+    <title>Each start returns a distinct handle.</title>
+    <path d="M796 282 H891"/>
+    <text class="verb" x="843" y="270">returns</text>
+  </g>
+  <g class="relation dependency" data-source="container-call" data-target="container-result">
+    <title>Every terminal call has one stable result.</title>
+    <path d="M1022 329 V428"/>
+    <text class="verb" x="1062" y="384">yields</text>
+  </g>
+  <g id="iteration" class="classifier" transform="translate(32 22)">
+    <title>Iteration — «Entity»</title>
+    <a href="../../src/graphon/nodes/README.md#iteration" aria-label="Iteration design">
+      <rect width="304" height="102"/>
+      <text class="role" x="152" y="20">«Entity»</text>
+      <text class="name" x="152" y="43">Iteration</text>
+      <path class="divider" d="M0 55 H304"/>
+      <text class="member" x="12" y="77">bindItem(item) : Bindings</text>
+      <text class="member" x="12" y="96">collect results by input position</text>
+    </a>
+  </g>
+  <g id="loop" class="classifier" transform="translate(434 22)">
+    <title>Loop — «Entity»</title>
+    <a href="../../src/graphon/nodes/README.md#loop" aria-label="Loop design">
+      <rect width="298" height="102"/>
+      <text class="role" x="149" y="20">«Entity»</text>
+      <text class="name" x="149" y="43">Loop</text>
+      <path class="divider" d="M0 55 H298"/>
+      <text class="member" x="12" y="77">test guard against loop state</text>
+      <text class="member" x="12" y="96">bindPass(state) : Bindings</text>
+    </a>
+  </g>
+  <g id="graph-call" class="classifier" transform="translate(838 22)">
+    <title>Graph Call — «Entity»</title>
+    <a href="../../src/graphon/nodes/README.md#graph-call" aria-label="Graph Call design">
+      <rect width="316" height="102"/>
+      <text class="role" x="158" y="20">«Entity»</text>
+      <text class="name" x="158" y="43">Graph Call</text>
+      <path class="divider" d="M0 55 H316"/>
+      <text class="member" x="12" y="77">inline body or graph reference</text>
+      <text class="member" x="12" y="96">bindInputs(values) : Bindings</text>
+    </a>
+  </g>
+  <g id="graph-body" class="classifier" transform="translate(28 233)">
+    <title>Graph Body — «Entity»</title>
+    <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-body" aria-label="Graph Body design">
+      <rect width="236" height="144"/>
+      <text class="role" x="118" y="20">«Entity»</text>
+      <text class="name" x="118" y="43">Graph Body</text>
+      <path class="divider" d="M0 55 H236"/>
+      <text class="member" x="12" y="77">definition ID, revision and body ID</text>
+      <text class="member" x="12" y="96">entry, local nodes and edges</text>
+      <text class="member" x="12" y="115">typed inputs and outputs</text>
+    </a>
+  </g>
+  <g id="container" class="classifier port" transform="translate(355 233)">
+    <title>Container — «interface»  «Port»</title>
+    <a href="../../src/graphon/nodes/README.md#container" aria-label="Container design">
+      <rect width="441" height="96"/>
+      <text class="role" x="220.5" y="20">«interface»  «Port»</text>
+      <text class="name" x="220.5" y="43">Container</text>
+      <path class="divider" d="M0 55 H441"/>
+      <text class="member" x="12" y="77">start(body : Graph Body, inputs : Bindings) : Container Call</text>
+    </a>
+  </g>
+  <g id="container-call" class="classifier port" transform="translate(891 233)">
+    <title>Container Call — returned handle</title>
+    <a href="../../src/graphon/nodes/README.md#container" aria-label="Container call handle design">
+      <rect width="263" height="96"/>
+      <text class="role" x="131.5" y="20">«interface»</text>
+      <text class="name" x="131.5" y="43">Container Call</text>
+      <path class="divider" d="M0 55 H263"/>
+      <text class="member" x="12" y="77">awaitResult() : Container Result</text>
+    </a>
+  </g>
+  <g id="container-result" class="classifier" transform="translate(891 428)">
+    <title>Container Result — «Value Object»</title>
+    <a href="../../src/graphon/nodes/README.md#container" aria-label="Container Result design">
+      <rect width="263" height="106"/>
+      <text class="role" x="131.5" y="20">«Value Object»</text>
+      <text class="name" x="131.5" y="43">Container Result</text>
+      <path class="divider" d="M0 55 H263"/>
+      <text class="member" x="12" y="77">success(outputs : Bindings)</text>
+      <text class="member" x="12" y="96">failure(cause)</text>
+    </a>
+  </g>
+  <g class="uml-note">
+    <path class="note-paper" d="M28 419 h756 l12 12 v90 h-768 Z"/>
+    <path class="fold" d="M784 419 v12 h12"/>
+    <text class="note-text" x="40" y="442">Bindings map declared names to typed values. Each start gets a distinct call identity.</text>
+    <text class="note-text" x="40" y="462">The runner checks inputs before entry, then runs the pinned body in a private frame.</text>
+    <text class="note-text" x="40" y="482">Success returns the declared, typed outputs. A binding error or an unhandled body error returns its cause.</text>
+    <text class="note-text" x="40" y="502">Nested calls use this same contract. Awaiting a completed call observes its recorded result.</text>
+  </g>
+</svg>
