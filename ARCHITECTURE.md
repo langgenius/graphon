@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T05:44:32Z"
+last_checked: "2026-12-12T16:53:09Z"
 -->
 # Architecture
 
