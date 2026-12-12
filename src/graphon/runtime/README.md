@@ -13,10 +13,13 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 classDiagram
     direction TB
     accTitle: Execution Frame
-    accDescr: The private variable scope of the root graph or a single Container call.
+    accDescr: Graph Execution owns a frame and private pool for the root and for every Container call. A frame tracks work until its outcomes are committed.
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
+        frameId
         parentFrameId [0..1]
+        callerWorkId [0..1]
+        pendingWork
         bindInputs()
         declareInputs(nodeId, declarations)
         read(selector)
@@ -27,15 +30,13 @@ classDiagram
         <<Value Object>>
     }
     class GraphExecution["Graph Execution"] {
-        <<Aggregate Root>>
+        <<Entity, Aggregate Root>>
     }
-    class NodeExecution["Node Execution"] {
-        <<Entity>>
-    }
-    GraphExecution "1" *-- "1..*" ExecutionFrame : owns frames
-    ExecutionFrame --> "1" VariablePool : holds current value
-    ExecutionFrame "0..*" --> "0..1" NodeExecution : opened by caller
-    note for ExecutionFrame "The root frame serves the graph entry. Each child frame has one<br/>calling Node Execution and private bindings.<br/>Graph Execution commits the next pool value along with progress.<br/>Child results and caller progress commit together."
+    GraphExecution "1" *-- "1..*" ExecutionFrame : tracks work
+    GraphExecution "1" *-- "1..*" VariablePool : one per frame
+    VariablePool "1" <-- "1" ExecutionFrame : uses
+    note for ExecutionFrame "Each child refers to its caller’s work in the parent frame.<br/>The caller retains loop state, item positions and outstanding<br/>calls while it waits."
+    note for GraphExecution "The root commits changes to each frame’s private pool<br/>with its progress. A child result and the caller’s next work<br/>also commit together."
 ```
 
 [Variable Pool](../variables/README.md#variable-pool) · [Input variables](../variables/README.md#input-variables)
@@ -49,18 +50,18 @@ sequenceDiagram
     accTitle: Saving a consistent Graph Execution
     accDescr: The host persists the aggregate in a versioned format. Its state and history describe the same commit. Live services remain with the host.
     actor Host
-    participant Run as Graph Execution<br/>«Aggregate Root»
+    participant Run as Graph Execution<br/>«Entity, Aggregate Root»
     participant Store as Host storage<br/>«Infrastructure»
     Run->>Run: Commit state changes, next work and the corresponding history together
     opt Work yields InputRequired
-        Run->>Run: Commit the variable declarations, request and resume point together
+        Run->>Run: Commit the declarations, request and resume point together<br/>and leave the interrupted work pending
         Note over Host,Run: Preserve completed effects and the local values at the interruption.<br/>Keep unfinished results private until that work completes.<br/>The saved position must be usable without the original call stack.
     end
     Host->>Store: Keep the original root and referenced graphs available by execution ID
     Note over Host,Store: The host maintains the version mapping separately.<br/>Include targets supplied by custom nodes before their calls begin.
     Host->>Store: save(execution)
     Note over Host,Store: A stale save cannot overwrite a newer commit. On conflict, reload<br/>the execution and repeat submitInput with the same request ID and values.
-    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Include attempts, pending work, Container progress and input requests<br/>with their status, declarations, respondent context and resume points.<br/>Each frame retains declared and assigned variables, pending replies<br/>and release positions.<br/>History covers the same commit.
+    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions and each frame’s private pool.<br/>Include pending work, Container progress and input requests<br/>with their status, declarations, respondent context and resume points.<br/>Preserve pending replies and release positions.
     Note over Host,Store: The saved execution contains portable values and references.<br/>The host keeps live connections, credentials and service instances.
 ```
 
@@ -74,7 +75,7 @@ sequenceDiagram
     accDescr: Loading restores the aggregate independently of the Engine and its service bindings. Only a request to continue needs execution services.
     actor Host
     participant Store as Host storage
-    participant Run as Graph Execution<br/>«Aggregate Root»
+    participant Run as Graph Execution<br/>«Entity, Aggregate Root»
     participant E as Engine<br/>«Application Service»
     Host->>Store: Load by execution ID
     Store-->>Host: Graph Execution at the saved commit
@@ -109,18 +110,22 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Reading execution history and retrying a failed task
-    accDescr: The run retains the facts needed for a future read-only replay or an explicit retry. Each attempt has its own outcome. A retry after the run ended belongs to a new execution linked to its origin.
+    accDescr: Replay reads committed records. A live retry adds a new Node Execution when it finishes. Retrying a terminal failure starts a new Graph Execution linked to its origin.
     actor Host
-    participant R as Graph Execution<br/>«Aggregate Root»
-    participant N as Node Execution<br/>«Entity»
-    participant Next as New Graph Execution<br/>«Aggregate Root»
-    Note over R,N: Start with the recorded inputs.<br/>Keep each attempt’s outcome, variable writes, external results,<br/>branch choices and input request outcomes in causal order.
+    participant R as Graph Execution<br/>«Entity, Aggregate Root»
+    participant E as Engine
+    participant Next as New Graph Execution<br/>«Entity, Aggregate Root»
+    Note over Host,R: History includes inputs, each attempt’s outcome, writes, external<br/>results, branch decisions and input responses in causal order.
     alt Replay a recorded execution
         Host->>R: Read the recorded steps and outcomes in order
         R-->>Host: Reconstruct the recorded steps and outcomes
         Note over Host,R: Replay reads recorded values.<br/>It invokes no nodes, models or tools.
     else Retry a failed attempt while the run is active
-        R->>N: Add an attempt to the same invocation under its retry policy
+        R->>R: Queue another attempt under the retry policy
+        E->>R: Take ready work
+        E->>E: Run the node again
+        E->>R: Commit the new outcome
+        R->>R: Append a Node Execution and retain the failed record
     else Explicit retry after terminal failure
         Host->>Host: Restore the original graphs for the source execution
         Host->>Next: Start from the failed task’s recorded inputs and prerequisite state
@@ -137,7 +142,7 @@ sequenceDiagram
 classDiagram
     direction LR
     accTitle: Current recovery state spans several objects
-    accDescr: GraphExecution serialization currently contains lifecycle state and node invocation summaries. RuntimeState owns additional recovery data and the response filter has a separate checkpoint.
+    accDescr: GraphExecution currently saves lifecycle state, reserved node execution IDs and retry counts. RuntimeState owns additional recovery data and the response filter has a separate checkpoint.
     class RuntimeState {
         variablePool
         readyAndDeferredWork
@@ -156,26 +161,29 @@ classDiagram
         loads(data)
     }
     RuntimeState --> GraphExecution : holds
-    note for GraphExecution "The current dump retains retry counts. Individual attempt outcomes<br/>and overwritten variable values are absent from it."
+    note for GraphExecution "With frame events enabled, frame startup reserves a Node Execution<br/>even for nodes that never run. Each retry increments the same<br/>frame-local counter. The dump omits individual attempt outcomes."
     note for RuntimeState "Retire this class once the importer, Engine, nodes and host-facing<br/>views use the aggregate or its frames, and supported legacy<br/>checkpoints can restore a Graph Execution. Migrated history starts<br/>with the facts the checkpoint actually contains."
     note for ResponseStreamFilter "A host restoring a paused reply currently loads the filter’s<br/>saved position separately from the RuntimeState snapshot."
 ```
 
-[GraphExecution serialization](execution.py) · [RuntimeState](runtime_state/state.py) · [Runtime snapshot formats](runtime_state/snapshot.py) · [Paired checkpoint restoration](../../../tests/engine/test_response_stream_pause.py)
+[GraphExecution serialization](execution.py) · [Frame startup](../engine/frame.py) · [Retry handling](../engine/event/processor.py) · [Reserved IDs and attempts](../../../tests/engine/test_frame_observations.py) · [RuntimeState](runtime_state/state.py) · [Runtime snapshot formats](runtime_state/snapshot.py) · [Paired checkpoint restoration](../../../tests/engine/test_response_stream_pause.py)
 
 > **User story** · As a graph author, I want each Container call to keep variable changes in its frame so that sibling calls can run independently.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Parent and child frames can currently share a mutable pool
-    accDescr: Current frames can share a pool and observe the same committed writes. Target Container frames exchange declared inputs and results.
+    accTitle: How child writes currently reach the parent
+    accDescr: Built-in containers copy the parent pool and propagate selected writes. A custom container can share the parent pool directly.
     participant Parent as Parent frame
-    participant Pool as Shared Variable Pool
     participant Child as Child frame
-    Child->>Pool: Commit a local value
-    Parent->>Pool: Read the same binding
-    Pool-->>Parent: Child’s updated value
-    Note over Parent,Child: In the target, child locals stay private.<br/>The caller receives declared outputs.
+    alt Iteration item or Loop pass
+        Parent->>Child: Copy the parent pool
+        Child->>Parent: Propagate an update to an inherited host variable
+    else Custom handler using the parent pool
+        Parent->>Child: Share the mutable pool
+        Child->>Child: Update a binding
+        Parent->>Parent: Read the changed value from the same pool
+    end
 ```
 
-[Frame commits](../engine/frame.py) · [Shared-pool scenario](../../../tests/engine/test_frame_observations.py)
+[Iteration](../engine/container_handler/builtin/iteration.py) · [Loop](../engine/container_handler/builtin/loop.py) · [Nested writes](../../../tests/workflows/test_full_engine_events.py) · [Frame commits](../engine/frame.py) · [Shared-pool scenario](../../../tests/engine/test_frame_observations.py)

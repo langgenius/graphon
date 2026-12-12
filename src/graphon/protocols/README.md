@@ -33,6 +33,7 @@ sequenceDiagram
         E->>E: Commit the selected source point<br/>and pending work at its target
     else Invalid result or function failure
         B-->>E: Failed attempt
+        E->>E: Record the failure without enabling a successor
     end
 ```
 
@@ -103,18 +104,18 @@ sequenceDiagram
 classDiagram
     direction TB
     accTitle: Host service
-    accDescr: Nodes depend on a service contract. The host binds an implementation for the current environment.
+    accDescr: Node implementations depend on a service contract. The host binds an implementation for the current environment.
     class HostService["Host service"] {
         <<Port>>
         perform(operation, inputs)
     }
-    class Node["Node"] {
-        <<Entity>>
+    class NodeImplementation["Node implementation"] {
+        <<Domain Service>>
     }
     class Adapter["Service adapter"] {
         <<Host Adapter>>
     }
-    Node ..> HostService : requests an operation
+    NodeImplementation ..> HostService : requests an operation
     Adapter ..|> HostService : implements
     note for HostService "Importing a public contract leaves node registrations unchanged.<br/>Domain objects depend only on the contract."
     note for Adapter "The host binds connections and credentials for each environment.<br/>The adapter receives declared inputs and returns a result or failure.<br/>Graph Execution commits writes and decides whether to retry."
@@ -188,8 +189,8 @@ classDiagram
     direction TB
     accTitle: Nodes request only the file operations they use
     accDescr: The host supplies file references and binds byte access for nodes that need it. Only the host interprets content IDs, manages storage and publishes links.
-    class Node {
-        <<Entity>>
+    class NodeImplementation["Node implementation"] {
+        <<Domain Service>>
     }
     class Reader["File Reader"] {
         <<Port>>
@@ -202,8 +203,8 @@ classDiagram
     class FileStore["Host File Store"] {
         <<Host Adapter>>
     }
-    Node ..> Reader : reads content
-    Node ..> Writer : produces a file
+    NodeImplementation ..> Reader : reads content
+    NodeImplementation ..> Writer : produces a file
     FileStore ..|> Reader
     FileStore ..|> Writer
     note for FileStore "The host supplies a FileReference to run or submitInput.<br/>It owns classification, access checks, storage and link generation.<br/>A write returns a reference to the exact content stored."

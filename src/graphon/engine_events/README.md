@@ -13,7 +13,7 @@ Published language · [Domain map](../../../docs/architecture.md#domain-map)
 classDiagram
     direction TB
     accTitle: Execution event
-    accDescr: Reports a fact about a Graph Execution and identifies the frame, Node Execution or edge when relevant.
+    accDescr: An event locates work or a committed outcome within its Graph Execution.
     class ExecutionEvent["Execution event"] {
         <<Domain Event>>
         executionId
@@ -29,7 +29,7 @@ classDiagram
         assignedValue [0..1]
     }
     class GraphExecution["Graph Execution"] {
-        <<Aggregate Root>>
+        <<Entity, Aggregate Root>>
     }
     class Observer["Execution observer"] {
         <<Host Adapter>>
@@ -38,7 +38,7 @@ classDiagram
     ExecutionEvent "0..*" --> "1" GraphExecution : reports on
     ExecutionEvent <|-- VariableChange
     Observer ..> ExecutionEvent : reads
-    note for ExecutionEvent "Events identify the relevant frame, Node Execution or edge when applicable.<br/>A decision follows its cause. Independent frames may progress in either order."
+    note for ExecutionEvent "Use the frame and work ID for pending work. A committed result<br/>can refer to its position in execution history.<br/>A decision follows its cause. Independent frames can finish in either order."
     note for VariableChange "Report only committed declarations, assignments and removals.<br/>Only an assignment carries a typed value, which can be Null.<br/>The event remains readable after its frame closes."
     note for Observer "Adding or removing an observer leaves the execution outcome unchanged.<br/>Observers have read-only access. To change the run, an observer<br/>must submit an explicit command through the execution interface."
 ```

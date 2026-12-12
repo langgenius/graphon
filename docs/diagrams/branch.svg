@@ -60,14 +60,14 @@
     <text class="verb" x="282" y="282">calls selectExit</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="node-execution">
-    <title>A Graph Execution owns its Node Executions.</title>
+    <title>Graph Execution appends one immutable Node Execution per committed attempt.</title>
     <path d="M308 479 H439"/>
-    <text class="verb" x="373" y="467">contains</text>
+    <text class="verb" x="373" y="467">appends</text>
     <text class="count" x="323" y="497">1</text>
-    <text class="count" x="422" y="497">1..*</text>
+    <text class="count" x="422" y="497">0..*</text>
   </g>
   <g class="relation composition" data-source="node-execution" data-target="branch-decision">
-    <title>Each invocation records at most one accepted Branch Decision.</title>
+    <title>A successful Branch records its decision in the Node Execution.</title>
     <path d="M710 479 H874"/>
     <text class="verb" x="793" y="467">records</text>
     <text class="count" x="725" y="497">1</text>
@@ -107,10 +107,10 @@
     </a>
   </g>
   <g id="branch" class="classifier" transform="translate(397 243)">
-    <title>Branch — «Entity»</title>
+    <title>Branch — «Value Object»</title>
     <a href="../../src/graphon/nodes/README.md#branch" aria-label="Branch design">
       <rect width="386" height="106"/>
-      <text class="role" x="193" y="20">«Entity»</text>
+      <text class="role" x="193" y="20">«Value Object»</text>
       <text class="name" x="193" y="43">Branch</text>
       <path class="divider" d="M0 55 H386"/>
       <text class="member" x="12" y="77">decision binding, allowed exit IDs [2..*]</text>
@@ -126,23 +126,23 @@
     <text class="note-text" x="846" y="317">any branch successor starts.</text>
   </g>
   <g id="graph-execution" class="classifier aggregate" transform="translate(29 429)">
-    <title>Graph Execution — «Aggregate Root»</title>
+    <title>Graph Execution — «Entity, Aggregate Root»</title>
     <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
       <rect width="279" height="101"/>
-      <text class="role" x="139.5" y="20">«Aggregate Root»</text>
+      <text class="role" x="139.5" y="20">«Entity, Aggregate Root»</text>
       <text class="name" x="139.5" y="43">Graph Execution</text>
       <path class="divider" d="M0 55 H279"/>
-      <text class="member" x="12" y="77">commitOutcome(invocation, outcome)</text>
+      <text class="member" x="12" y="77">commitOutcome(work, outcome)</text>
     </a>
   </g>
   <g id="node-execution" class="classifier" transform="translate(439 429)">
-    <title>Node Execution — «Entity»</title>
+    <title>Node Execution — «Value Object»</title>
     <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
       <rect width="271" height="101"/>
-      <text class="role" x="135.5" y="20">«Entity»</text>
+      <text class="role" x="135.5" y="20">«Value Object»</text>
       <text class="name" x="135.5" y="43">Node Execution</text>
       <path class="divider" d="M0 55 H271"/>
-      <text class="member" x="12" y="77">invocation identity, attempts</text>
+      <text class="member" x="12" y="77">frame ID, node ID, outcome</text>
     </a>
   </g>
   <g id="branch-decision" class="classifier" transform="translate(874 429)">
@@ -159,6 +159,6 @@
     <path class="note-paper" d="M29 546 h1113 l12 12 v50 h-1125 Z"/>
     <path class="fold" d="M1142 546 v12 h12"/>
     <text class="note-text" x="41" y="569">Graph Execution commits the selected source point and pending work at the target point together. Resume uses the recorded choice.</text>
-    <text class="note-text" x="41" y="589">A retry of an uncommitted attempt may invoke a fresh function bound to that attempt’s inputs.</text>
+    <text class="note-text" x="41" y="589">A failed attempt records the failure. A retry adds its own outcome and leaves earlier records intact.</text>
   </g>
 </svg>

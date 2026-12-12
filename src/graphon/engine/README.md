@@ -118,7 +118,7 @@ sequenceDiagram
         E-->>Host: Waiting with the same requests
     else Existing execution with work to continue
         E->>Run: Continue in the original frames
-        Note over E,Run: Preserve invocation IDs, variables and open requests.<br/>Reconcile uncertain external effects or establish that<br/>repeating them is safe before retrying an interrupted attempt.
+        Note over E,Run: Preserve pending work, variables and open requests.<br/>Reconcile uncertain external effects or establish that<br/>repeating them is safe before retrying an interrupted attempt.
     end
 ```
 
@@ -151,14 +151,13 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Graph Execution
-    accDescr: The aggregate begins with one graph execution, owns every piece of run state and seals its history at a terminal outcome. Its lifetime can span several Engine instances.
+    accDescr: One entity represents the entire run across Engine instances. As aggregate root it owns every execution record, frame, private variable pool and input request.
     class GraphExecution["Graph Execution"] {
-        <<Aggregate Root>>
+        <<Entity, Aggregate Root>>
         executionId
         status
-        pendingWork
         committedHistory
-        commitOutcome(invocation, outcome)
+        commitOutcome(work, outcome)
         pause(reasons)
         openInputRequest(resumePoint, declarations, respondentContext) InputRequestId
         submitInput(inputRequestId, values)
@@ -166,7 +165,7 @@ classDiagram
         finish()
     }
     class NodeExecution["Node Execution"] {
-        <<Entity>>
+        <<Value Object>>
     }
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
@@ -174,13 +173,17 @@ classDiagram
     class InputRequest["Input Request"] {
         <<Entity>>
     }
-    GraphExecution "1" *-- "1..*" NodeExecution : contains
+    class VariablePool["Variable Pool"] {
+        <<Value Object>>
+    }
+    GraphExecution "1" *-- "0..*" NodeExecution : appends
+    GraphExecution "1" *-- "1..*" VariablePool : one per frame
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for GraphExecution "All mutable run state belongs to this aggregate or its children.<br/>Each step commits its outcome, writes, next work and history together.<br/>Each frame holds its own Variable Pool by value.<br/>One Graph Execution can span many calls to run(). Only a terminal<br/>outcome seals the execution and its history."
+    note for GraphExecution "One execution spans the root graph and all child calls.<br/>Its ID survives waits and restarts. The root commits each record,<br/>pool changes and next work together. A terminal outcome seals history."
 ```
 
-[Input Request](#input-request) · [Parallel input requests](#parallel-input-requests) · [Graph Execution lifecycle](#graph-execution-lifecycle)
+[Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../variables/README.md#variable-pool) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
 
 ### Graph Execution lifecycle
 
@@ -219,27 +222,34 @@ stateDiagram-v2
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Node Execution
-    accDescr: Identifies one invocation of one declared Node in a frame. Attempts belong to that invocation.
+    accTitle: One immutable Node Execution per completed attempt
+    accDescr: Graph Execution appends a record when a node succeeds or fails. Equal results occupy separate positions in history. Unfinished work stays in its frame.
     class NodeExecution["Node Execution"] {
-        <<Entity>>
-        beginAttempt()
-        recordOutcome(outcome)
+        <<Value Object>>
+        frameId
+        nodeId
+        outcome
     }
     class Node["Node"] {
-        <<Entity>>
+        <<Value Object>>
+        node_id
     }
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
+        frameId
+        pendingWork
     }
     class BranchDecision["Branch Decision"] {
         <<Value Object>>
     }
-    NodeExecution "0..*" --> "1" Node : executes
-    NodeExecution "0..*" --> "1" ExecutionFrame : runs in
+    NodeExecution "0..*" --> "1" Node : by local ID
+    NodeExecution "0..*" --> "1" ExecutionFrame : by frame ID
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for NodeExecution "A calling Node Execution owns its outstanding calls and progress.<br/>A Loop retains its loop variables. An Iteration retains each call’s<br/>input position. A retry keeps the Node Execution identity.<br/>Each graph call starts new invocations in a separate frame."
+    note for NodeExecution "Three executions of the same node leave three records in commit order,<br/>even with identical frame IDs, node IDs and outcomes.<br/>A retry preserves the previous failure. A bypassed node adds no record."
+    note for ExecutionFrame "An input wait keeps the work pending in its frame.<br/>Graph Execution appends the outcome once the work finishes."
 ```
+
+[Node declaration](../nodes/README.md#node) · [Replay and retry](../runtime/README.md#replay-and-retry) · [Repeated execution](../../../docs/acceptance.md#repeated-node-execution)
 
 ### Input Request
 
@@ -249,7 +259,7 @@ classDiagram
     accTitle: Each input request binds new variables to one resume point
     accDescr: Graph Execution records the node's declarations and the exact work to resume. Values live in the Variable Pool of that work's frame. The request status determines whether the interruption has been resolved.
     class GraphExecution["Graph Execution"] {
-        <<Aggregate Root>>
+        <<Entity, Aggregate Root>>
         submitInput(inputRequestId, values)
     }
     class InputRequest["Input Request"] {
@@ -264,7 +274,6 @@ classDiagram
         frameId
         workId
         nodeId
-        nodeExecutionId [0..1]
         resumePosition
         localState
     }
@@ -285,7 +294,7 @@ classDiagram
     InputRequest --> "1..*" Variable : binds in the recorded frame
     note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Compare retries with the submission recorded in history for that ID,<br/>even if the node has reused the variable name."
     note for InputDeclaration "An action is a choice for a named input such as decision.<br/>Text and structured values can share the same submission.<br/>Required fields and allowed choices apply to this request."
-    note for ResumePoint "Inside a node, preserve the invocation and its local state.<br/>At a transition, preserve the pending work and the node<br/>that declared the inputs. Paths can share a frame."
+    note for ResumePoint "The frame and work ID locate unfinished work.<br/>Save local state inside a node or the next step at a transition.<br/>The declaring node supplies the variable namespace."
 ```
 
 > **User story** · As a respondent, I want to submit my edits and decision together so that the graph uses them only when the entire response is valid.
@@ -349,6 +358,8 @@ sequenceDiagram
     A->>A: Read A's variables from its frame
     A-->>E: Result A
     E->>R: Commit A's result and enable the join
+    E->>E: Run the join once with A, B and C
+    E->>R: Commit the joined result and finish the run
     E-->>H: Return the completed result
     Note over E,H: If both answers arrive before restart, one run can resume both paths.<br/>If a run is still active, its scheduler picks up ready work directly.
 ```
@@ -370,7 +381,7 @@ classDiagram
         <<Port>>
     }
     class GraphExecution["Graph Execution"] {
-        <<Aggregate Root>>
+        <<Entity, Aggregate Root>>
     }
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
@@ -387,16 +398,16 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Branch Decision
-    accDescr: The immutable accepted exit for one Branch invocation.
+    accDescr: A successful Branch attempt records one accepted exit in its Node Execution.
     class BranchDecision["Branch Decision"] {
         <<Value Object>>
         Point selectedSource
     }
     class NodeExecution["Node Execution"] {
-        <<Entity>>
+        <<Value Object>>
     }
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for BranchDecision "Branch selects an exit ID among this node’s outgoing edges.<br/>Graph Execution commits the selected source point and the<br/>pending work at the target point together.<br/>Resume uses the recorded choice. A failed decision attempt<br/>enables no branch successor."
+    note for BranchDecision "Branch selects an exit ID among this node’s outgoing edges.<br/>Graph Execution commits the decision with the pending work<br/>at the target point. Resume uses the recorded choice.<br/>A failed attempt records the failure and enables no successor."
 ```
 
 ### Scheduler
@@ -405,20 +416,21 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Scheduler
-    accDescr: Determines ready work from the supplied Graph and the outcomes of Node Executions in a frame.
+    accDescr: Determines ready work from the supplied Graph, frame progress and committed outcomes.
     class Scheduler["Scheduler"] {
         <<Domain Service>>
         findReadyWork(graph, frame)
     }
     class Node["Node"] {
-        <<Entity>>
+        <<Value Object>>
     }
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
     }
     Scheduler ..> Node : determines readiness
     Scheduler ..> ExecutionFrame : reads progress
-    note for Scheduler "A Branch enables only its selected exit. A join waits for its required<br/>results. The caller awaits the child’s result or failure.<br/>A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
+    note for Scheduler "A Branch enables only its selected exit. A join waits until every<br/>incoming path in its frame has delivered a result or been ruled out.<br/>If any path reached it, the join runs once. Only published child<br/>results or failures return to the caller."
+    note for ExecutionFrame "A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
 ```
 
 ---
@@ -443,9 +455,10 @@ sequenceDiagram
     Graph->>Scope: Mark other roots and their exclusive paths skipped
     Graph-->>Loader: Executable graph
     Loader->>E: Construct with the graph and RuntimeState
+    Note over Scope,E: During execution the Scheduler changes node and edge states<br/>on the graph itself to track readiness at joins.
 ```
 
-[DSL loader](../dsl/importer.py) · [Importer cases](../../../tests/dsl/test_importer.py) · [Current root and edge handling](../graph/graph.py) · [Current edge](../graph/edge.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
+[DSL loader](../dsl/importer.py) · [Importer cases](../../../tests/dsl/test_importer.py) · [Current root and edge handling](../graph/graph.py) · [Current edge](../graph/edge.py) · [Readiness and routing](scheduler.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
 
 > **User story** · As a host developer, I want to register a custom node on one Engine so that other Engines keep their own registrations.
 

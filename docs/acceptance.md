@@ -21,13 +21,13 @@ sequenceDiagram
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow DSL to build immutable graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
     Note over CI,Check: Graph inputs and outputs use TypedVariable from Variables directly.<br/>Reject application rules for required fields in Graph Language.
-    Note over CI,Check: Allow node declarations to use selectors and ordinary nodes<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
-    Note over CI,Check: Allow a node to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
-    Note over CI,Check: Allow a frame to replace its own pool under Graph Execution.<br/>Reject a Node Execution that marks its Graph Execution complete,<br/>even when the two entities share a file.
+    Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
+    Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
+    Note over CI,Check: Allow Graph Execution to append a Node Execution and replace the pool<br/>for its frame. Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
     Note over CI,Check: Only the host manages graph versions. Reject graph version fields<br/>or catalogue lookups in Graph, Graph Execution or its frames.<br/>Allow the Engine to request a target through the resolver port.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
-    Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
+    Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
     Check->>Check: Import public contracts in a fresh process
     Note over CI,Check: Node registrations must remain unchanged.
@@ -225,7 +225,7 @@ sequenceDiagram
     actor Test as Feature test
     participant E as Engine
     participant F as Execution Frame
-    participant N as Ordinary Node
+    participant N as Node implementation
     participant M as Model Capability
     participant G as Graph Execution
     Test->>E: Run a parallel Iteration with two items
@@ -259,6 +259,7 @@ sequenceDiagram
     participant B as Engine B
     Test->>I: Import a valid graph with a custom type before registration
     I-->>Test: Immutable Graph with the original type key and configuration
+    Note over Test,I: Reimporting the same document yields equal Graph and Node values.<br/>Changing the node configuration while keeping its local ID<br/>must change both values and leave the originals intact.
     Test->>I: Import a dangling edge
     I-->>Test: Structural error without factory lookup
     Test->>A: Try inspect(), loads() and run()<br/>with the same registrations
@@ -376,6 +377,35 @@ sequenceDiagram
 
 [Meeting scenario](../examples/graphs/README.md#human-in-the-loop) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 
+### Repeated node execution
+
+> **User story** · As an operator, I want to see each pass through a loop so that I can count completed steps even when every pass returns the same value.
+
+```mermaid
+sequenceDiagram
+    accTitle: Three completed passes leave three immutable records for one node
+    accDescr: A Loop runs the same child node three times. The second pass waits for input and resumes once. The same execution owns the root frame and all three child frames.
+    actor Test as Feature test
+    participant E as Engine
+    participant R as Graph Execution
+    Test->>E: Run a Loop with three passes and equal child results
+    E->>R: Commit the first result
+    E->>R: Save the second pass at an input wait inside the node
+    E-->>Test: Waiting
+    Test->>R: Save the execution and reload it by ID
+    Note over Test,R: Check one record for this child node. The second pass is pending.<br/>Its input is unassigned. The Loop itself has no outcome yet.
+    Test->>R: Submit the requested value
+    Test->>E: Resume with the original graph and restored execution
+    E->>R: Commit the second result, then the third
+    E-->>Test: Completed under the original execution ID
+    Note over Test,R: Read three records for the same local node in three child frames.<br/>Their outcomes are equal. The first record is unchanged.<br/>Check one Loop record in the root frame and four private pools.
+    Test->>E: Run the same immutable graph again as a new execution
+    E-->>Test: A new execution ID with independent history and pools
+    Note over Test,R: Changes in the new run leave the first run and graph unchanged.
+```
+
+[Node Execution](../src/graphon/engine/README.md#node-execution) · [Loop](../src/graphon/nodes/README.md#loop) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame)
+
 ### Execution startup and recovery
 
 > **User story** · As an operator, I want to verify which step runs first after restart so that I can trust saved submissions and pending work.
@@ -392,7 +422,7 @@ sequenceDiagram
     First-->>Test: run() returns Waiting after the independent item finishes
     Note over Test,First: Both items declare the same selector in separate frames.<br/>Save the Graph Execution and discard the Engine and in-memory run state.
     Test->>Next: Run the restored graph with the saved execution
-    Next-->>Test: Return Waiting again with the same frames, invocations, declarations and request IDs
+    Next-->>Test: Return Waiting with the same frames, pending work, declarations and request IDs
     Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
     Test->>Next: Reload the saved execution and run with the same graph
     Next-->>Test: Only the second item continues from its saved position with the submitted text
@@ -434,7 +464,10 @@ sequenceDiagram
     Note over Test,Next: Replay ends with the saved variables and terminal outcome.<br/>Both reads leave the run unchanged and invoke zero nodes or external services.
     Test->>Next: Retry with the original graphs, recorded inputs and committed prerequisites
     Next-->>Test: New run linked to the failure, committed predecessors reused
-    Note over Test,Next: Assert the original failure and prior attempts remain readable.<br/>A retry within an active run adds an attempt under the same<br/>Graph Execution and Node Execution IDs.
+    Note over Test,Next: The original failure and prior attempts remain readable.<br/>The new run has its own execution ID, pools and history.
+    Test->>E: Run a node that fails twice with the same error<br/>and succeeds on its second automatic retry
+    E-->>Test: One Graph Execution with three Node Executions for that node
+    Note over Test,E: Check three records in the same frame in commit order.<br/>Both failures remain intact. Only the success enables the successor.
 ```
 
 [Replay and retry](../src/graphon/runtime/README.md#replay-and-retry)
@@ -452,6 +485,7 @@ sequenceDiagram
     participant R as Graph Execution
     Test->>E: Run the batch with an empty list, then with two different priorities
     E-->>Test: Empty output, then two dispositions in input order
+    Note over Test,R: In each item’s frame, the selected path and the join each run once.<br/>The unselected path contributes no Node Executions.
     Test->>E: Run one item and stop after its decision commits
     E->>R: Commit the source point and pending work at the target point together
     Test->>E: Bind a fresh Engine to the same graph and saved execution

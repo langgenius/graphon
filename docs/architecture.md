@@ -3,4 +3,4 @@ last_checked: "2026-12-12T19:00:32Z"
 -->
 # Domain map
 
-[![UML domain map of five bounded contexts. DSL translates a document into an immutable Graph that declares inputs and outputs as lists of typed variables. Execution checks node types and runs the supplied graph. Graph Execution owns its frames and saves each frame’s Variable Pool by value. Variables defines declarations, selectors and typed bindings. Model Runtime provides model capabilities and results. These two supporting contexts are independent.](diagrams/domain-map.svg)](diagrams/domain-map.svg)
+[![Target UML domain map. DSL imports an immutable Graph and its immutable Node declarations into Graph Language. In Execution, one Graph Execution is the entity and aggregate root for an entire run. It owns the ordered Node Execution records, input requests, frames and a private Variable Pool per frame. Variables defines the pool and typed bindings. Model Runtime supplies capabilities to node implementations.](diagrams/domain-map.svg)](diagrams/domain-map.svg)
