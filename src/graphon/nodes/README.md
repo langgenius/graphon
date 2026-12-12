@@ -40,6 +40,7 @@ classDiagram
     accDescr: A point carries the local node ID and exit ID. Its role comes from the edge. The same type represents either end.
     class Graph {
         <<Value Object>>
+        id
     }
     class Edge {
         <<Value Object>>
@@ -82,6 +83,7 @@ classDiagram
     }
     class ContainerNode["Container Node"] {
         <<Value Object>>
+        GraphReference graph_ref
     }
     class OutputNode["Output Node"] {
         <<Value Object>>
@@ -93,7 +95,6 @@ classDiagram
     }
     class GraphCall["Graph Call"] {
         <<Value Object>>
-        target
     }
     class Iteration {
         <<Value Object>>
@@ -201,7 +202,7 @@ sequenceDiagram
 
 ### Container
 
-[![UML class diagram. Graph Call starts an inline or host-resolved graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. All Container Nodes have a graph reference containing only graph_id. Graph Call runs the referenced graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
 
 [Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
@@ -211,14 +212,14 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: One built-in call for inline and referenced graphs
-    accDescr: The Engine checks the supplied graph during preflight. Each invocation starts it once in the same Graph Execution and receives its published results or a failure.
+    accTitle: One call to a graph bound at Engine construction
+    accDescr: The Engine binds graph_ref.graph_id to a supplied graph. Each invocation starts that graph once in the same Graph Execution and receives its published results or a failure.
     participant N as Graph Call invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call
     participant R as Graph Execution<br/>«Entity, Aggregate Root»
     participant F as Child frame
-    Note over N,C: Each call uses an inline Graph or a target resolved by the host.<br/>The Engine checks both through the same preflight.
+    Note over N,C: The Engine has already bound graph_ref.graph_id to a Graph.<br/>A call can only start this target.
     N->>N: Map caller values to input names<br/>using selectors and optional paths
     N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
@@ -231,7 +232,7 @@ sequenceDiagram
     Call-->>N: Return the recorded result
 ```
 
-[Graph Resolver](../protocols/README.md#graph-resolver) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+[Graph references](../protocols/README.md#graph-references) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
 
 ### Branch
 
@@ -384,7 +385,7 @@ sequenceDiagram
     Note over N,E: The default DSL factory has no graph-call binding.<br/>Human input currently depends on a dedicated node and host callback.
     alt Loop, Iteration or custom container
         N->>E: Submit the handler’s request
-        Note over N,E: Built-in handlers use a root node ID to open a subgraph from<br/>the parent’s scoped configuration. A custom handler interprets<br/>its own payload. The target supplies a Graph to start.
+        Note over N,E: Built-in handlers use a root node ID to open a subgraph from<br/>the parent’s scoped configuration. A custom handler interprets<br/>its own payload. The target uses the prebound Graph.
     else IF-ELSE
         N->>N: Evaluate the configured cases in order
         N-->>E: Return the selected exit as edge_source_handle

@@ -28,10 +28,10 @@ owns its detailed UML. Sequences, activities and lifecycle diagrams open with
 a short English user story naming the role, goal and benefit.
 
 The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
-design after edge migration. See [Current gap](../src/graphon/engine/README.md#current-gap)
+design after edge migration and extraction of nested graphs. See [Current gap](../src/graphon/engine/README.md#current-gap)
 for the loader in this checkout.
 
-- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Breaking change in edge import](../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Graph resolution](../src/graphon/protocols/README.md#graph-resolver)
+- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Breaking change in edge import](../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Graph references](../src/graphon/protocols/README.md#graph-references)
 - [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Legacy end and answer](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes)
 - [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)

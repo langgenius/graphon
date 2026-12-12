@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. DSL imports an immutable Graph with immutable Node declarations, local edges and typed inputs and outputs in Graph Language. Execution binds implementations to node types. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one immutable Node Execution to its history. Variables defines pools, selectors and typed bindings. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts each retained scope as an immutable Graph with a unique ID, local nodes and edges, and typed inputs and outputs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. Graph references carry only a graph ID. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one immutable Node Execution to its history. Variables defines pools, selectors and typed bindings. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -66,7 +66,7 @@
         <text class="role" x="112" y="20">«Application Service»</text>
         <text class="name" x="112" y="43">DSL Importer</text>
         <path class="divider" d="M0 55 H224"/>
-        <text class="member" x="12" y="77">select a start per graph</text>
+        <text class="member" x="12" y="77">extract graphs and references</text>
       </a>
     </g>
   </g>
@@ -86,12 +86,13 @@
     <g id="graph" class="classifier" transform="translate(396 280)">
       <title>Graph — immutable «Value Object»</title>
       <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Graph structure and entry selection">
-        <rect width="238" height="106"/>
+        <rect width="238" height="125"/>
         <text class="role" x="119" y="20">«Value Object» {immutable}</text>
         <text class="name" x="119" y="43">Graph</text>
         <path class="divider" d="M0 55 H238"/>
-        <text class="member" x="12" y="76">inputs : TypedVariable [0..*]</text>
-        <text class="member" x="12" y="95">outputs : TypedVariable [0..*]</text>
+        <text class="member" x="12" y="76">id</text>
+        <text class="member" x="12" y="95">inputs : TypedVariable [0..*]</text>
+        <text class="member" x="12" y="114">outputs : TypedVariable [0..*]</text>
       </a>
     </g>
     <g id="edge" class="classifier" transform="translate(42 411)">
@@ -153,7 +154,7 @@
         <text class="role" x="90" y="20">«Value Object»</text>
         <text class="name" x="90" y="43" font-style="italic">Container Node</text>
         <path class="divider" d="M0 55 H180"/>
-        <text class="member" x="12" y="77">inline graph or target</text>
+        <text class="member" x="12" y="77">graph_ref.graph_id</text>
       </a>
     </g>
     <g id="decision-function" class="classifier port" transform="translate(42 798)">
@@ -190,7 +191,7 @@
         <text class="role" x="123" y="20">«Application Service»</text>
         <text class="name" x="123" y="43">Engine</text>
         <path class="divider" d="M0 55 H246"/>
-        <text class="member" x="12" y="76">Engine(graph, execution = None)</text>
+        <text class="member" x="12" y="76">Engine(graphs, entry, execution?)</text>
         <text class="member" x="12" y="95">registerNodeType(typeKey, factory)</text>
         <text class="member" x="12" y="114">run(initialInputs?)</text>
       </a>
@@ -251,7 +252,7 @@
         <text class="role" x="102.5" y="20">«Entity»</text>
         <text class="name" x="102.5" y="43">Execution Frame</text>
         <path class="divider" d="M0 55 H205"/>
-        <text class="member" x="12" y="77">caller, work in progress</text>
+        <text class="member" x="12" y="77">graph ID, caller, pending work</text>
       </a>
     </g>
     <g id="branch-decision" class="classifier" transform="translate(751 664)">
@@ -284,9 +285,9 @@
     <g class="uml-note">
       <path class="note-paper" d="M998 801 h206 l12 12 v69 h-218 Z"/>
       <path class="fold" d="M1204 801 v12 h12"/>
-      <text class="note-text" x="1010" y="826">The host restores the root</text>
-      <text class="note-text" x="1010" y="846">and referenced graphs</text>
-      <text class="note-text" x="1010" y="866">by execution ID.</text>
+      <text class="note-text" x="1010" y="826">The host supplies all graphs</text>
+      <text class="note-text" x="1010" y="846">up front. The entry ID selects</text>
+      <text class="note-text" x="1010" y="866">the root graph.</text>
     </g>
   </g>
   <g id="model-runtime" class="package supporting">
@@ -379,15 +380,15 @@
     <text class="verb" x="338" y="102">reads</text>
   </g>
   <g class="relation dependency" data-source="dsl-importer" data-target="graph">
-    <title>Import selects an entry and retains all reachable paths and shared successors.</title>
+    <title>The importer selects a local start in each retained scope and produces one Graph per scope.</title>
     <path d="M488 159 V280"/>
     <text class="verb" x="447" y="265">produces</text>
   </g>
   <g class="relation association" data-source="engine" data-target="graph">
-    <title>The Engine checks all retained node types, including inline and referenced graphs.</title>
+    <title>The Engine binds the complete set at construction and selects the entry graph by ID.</title>
     <path d="M751 132 H681 V258 H580 V280"/>
-    <text class="verb" x="624" y="250">binds one graph</text>
-    <text class="count" x="565" y="276">1</text>
+    <text class="verb" x="624" y="250">binds by ID</text>
+    <text class="count" x="559" y="276">1..*</text>
   </g>
   <g class="relation composition" data-source="engine" data-target="node-type-registry">
     <title>Each Engine owns its registered built-in and custom types.</title>
@@ -403,7 +404,7 @@
   </g>
   <g class="relation composition" data-source="graph" data-target="edge">
     <title>An edge gives direction to two points in the same graph.</title>
-    <path d="M438 386 V461 H216"/>
+    <path d="M438 405 V461 H216"/>
     <text class="verb" x="327" y="449">local edges</text>
     <text class="count" x="234" y="479">0..*</text>
   </g>
@@ -413,15 +414,15 @@
   </g>
   <g class="relation composition" data-source="graph" data-target="node">
     <title>The starting node follows from the local edges.</title>
-    <path d="M514 386 V506 H328 V525"/>
+    <path d="M514 405 V506 H328 V525"/>
     <text class="verb" x="421" y="496">local nodes</text>
     <text class="count" x="307" y="521">1..*</text>
   </g>
   <g class="relation association" data-source="container-node" data-target="graph">
-    <title>A Container Node can embed a Graph or name a target for the host to resolve.</title>
-    <path d="M578 665 V386"/>
-    <text class="verb" x="551" y="558">inline</text>
-    <text class="count" x="598" y="405">0..1</text>
+    <title>Each Container Node refers to one supplied Graph by ID. The importer extracts nested DSL into separate graphs.</title>
+    <path d="M578 665 V405"/>
+    <text class="verb" x="542" y="558">by ID</text>
+    <text class="count" x="593" y="425">1</text>
   </g>
   <g class="relation generalization" data-source="ordinary-node" data-target="node">
     <title>An Ordinary Node performs a step or selects an exit.</title>
@@ -432,7 +433,7 @@
     <path d="M328 665 V627"/>
   </g>
   <g class="relation generalization" data-source="container-node" data-target="node">
-    <title>A Container Node calls an inline or referenced graph.</title>
+    <title>A Container Node calls its referenced graph.</title>
     <path d="M524 665 V646 H386 V627"/>
   </g>
   <g class="relation dependency" data-source="ordinary-node" data-target="decision-function">
