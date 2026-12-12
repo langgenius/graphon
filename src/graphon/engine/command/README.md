@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-03T01:07:22Z"
+last_checked: "2026-12-10T01:14:51Z"
 -->
 # Commands
 
@@ -17,9 +17,11 @@ including writes completed before a later command update fails.
 
 ## Usage
 
-Pass the channel to [Engine](../engine.py) through `command_channel`; each
-channel belongs to one workflow execution. For Redis, use a unique `channel_key`
-for each execution. Watch for
+Pass a shared `command_channel` to [Engine](../engine.py) when an external caller
+sends commands. Each engine creates its own in-memory channel by default.
+`Engine.request_abort()` queues an abort through the configured channel.
+For Redis, share a `channel_key` between the engine and its command producers
+and use a distinct key for each execution. Watch for
 [`GraphRunPausedEvent` or `GraphRunAbortedEvent`](../../engine_events/graph.py)
 to see when a queued pause or abort takes effect.
 
