@@ -1,5 +1,7 @@
-"""Resume paired historical runtime/filter snapshots across real root pauses.
+"""Resume historical runtime snapshots with and without paired reply progress.
 
+Graphon v0.5.3 saved the runtime-only snapshots at GraphRunPausedEvent after
+a layer sent PauseCommand during the branch or the first Answer.
 tests/helpers/generate_response_pause_fixtures.py captured the two-pause fixtures
 with c3870df (runtime v2/filter v1) and 069cd55 (runtime v3/filter v2).
 The checkpoint before Loop and Iteration comes from 58e5c31 (runtime v3/filter v3).
@@ -157,6 +159,48 @@ def test_legacy_checkpoint_streams_loop_and_iteration_replies_after_approval() -
         "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
         == "loop|loop|one|two|done"
     )
+
+
+@pytest.mark.parametrize("paused_at", ["branch", "earlier"])
+def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
+    paused_at: str,
+) -> None:
+    saved = json.loads((_FIXTURES / "response_pause_v0.5.3.json").read_text())
+    engine = _hitl_engine(
+        json.dumps(saved["workflow"]),
+        runtime_state=RuntimeState.from_snapshot(saved[paused_at]),
+        callback=_request_hitl_pause,
+    )
+    # A slow consumer can see a live graph that has already reached the last Answer.
+    raw_events = list(engine.run())
+    events = list(
+        filter_engine_events(
+            raw_events,
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter.for_legacy_resume()],
+        )
+    )
+    assert final_outputs(events)["answer"] == "earlier|done"
+    started_node_ids = [
+        event.node_id for event in events if isinstance(event, NodeRunStartedEvent)
+    ]
+    assert started_node_ids == (
+        ["earlier", "done"] if paused_at == "branch" else ["done"]
+    )
+    text = "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+    if paused_at == "branch":
+        assert text == "earlier|done"
+        first_start_index = next(
+            index
+            for index, event in enumerate(events)
+            if isinstance(event, NodeRunStartedEvent)
+        )
+        assert "done" not in "".join(
+            chunk.chunk for chunk in _collect_stream_chunks(events[:first_start_index])
+        )
+    else:
+        # The runtime alone cannot tell whether the earlier reply was displayed.
+        assert text in {"done", "earlier|done"}
 
 
 def test_resume_without_filter_snapshot_saves_reply_progress_at_next_pause() -> None:

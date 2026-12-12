@@ -13,6 +13,7 @@ from graphon.engine_events.frame import (
     FrameVariablesUpdatedEvent,
 )
 from graphon.entities.workflow_start_reason import WorkflowStartReason
+from graphon.enums import NodeState
 from graphon.graph.graph import Graph
 from graphon.runtime.container_state import CustomContainerFrameState, FrameRuntimeData
 from graphon.runtime.execution import ROOT_FRAME_ID
@@ -95,6 +96,13 @@ class FrameRegistry:
                 root_node_id=root_node_id,
                 index=index,
                 reason=reason,
+                edge_states={
+                    edge.id: edge.state
+                    for edge in frame.graph.edges.values()
+                    if edge.state != NodeState.UNKNOWN
+                }
+                if reason == WorkflowStartReason.RESUMPTION
+                else {},
                 node_execution_ids={
                     node_id: execution.get_or_create_node_execution(
                         frame_id=frame_id,

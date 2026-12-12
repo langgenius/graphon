@@ -114,10 +114,11 @@ Pause leaves unfinished frames open. After active worker tasks settle,
 [`GraphRunPausedEvent`](src/graphon/engine_events/graph.py) lists the accumulated
 `reasons` unless failure or abort takes precedence. The host decides when to
 resume a [node-initiated wait](docs/development.md#integrate-host-services).
-On resume with frame events enabled, the engine re-emits baselines with the
-existing execution IDs before running queued work. Terminal failure or abort
-closes open frames before the graph's terminal event. See the
-[frame observation tests](tests/engine/test_frame_observations.py) and
+On resume with frame events enabled, the engine re-emits each baseline before
+running queued work. Alongside the existing execution IDs, `FrameStartedEvent`
+includes an `edge_states` map of edges taken or skipped before the pause.
+Terminal failure or abort closes open frames before the graph's terminal event.
+See the [frame observation tests](tests/engine/test_frame_observations.py) and
 [frame failure tests](tests/engine/test_frame_failures.py) for the lifecycle
 and restore cases.
 
@@ -134,8 +135,8 @@ filter consumes baselines and committed replacements without forwarding them.
 Its detached view stays usable after the engine removes the frame.
 
 Child response sessions require retained graph definitions. The engine can be
-ahead of the consumer, so the filter uses traversal events already consumed in
-each frame to decide which replies are reachable. See the
+ahead of the consumer, so the filter updates reply reachability as it consumes
+each frame's traversal events. See the
 [child graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
 and [response gating regressions](docs/development.md#response-gating-regressions).
 
@@ -178,16 +179,17 @@ and [reply ordering tests](tests/engine/test_response_reply_ordering.py).
    `EngineEventFilterContext.from_engine()` for the rebuilt engine so file
    rendering uses its adapter.
 
-A fresh filter using an engine-derived context rejects a resumed run without
-saved reply progress. A live filter can continue the same run. The paired
-snapshots from the drained pause boundary let the filter resume pending
-replies without replaying emitted text. The host owns network acknowledgements
-and crash recovery.
+With an engine-derived context, a fresh `ResponseStreamFilter()` requires saved
+reply progress to resume. A live filter can continue the same run. Paired
+snapshots from the drained pause boundary let the filter resume pending replies
+without replaying emitted text. The host owns network acknowledgements and
+crash recovery.
 
 For a legacy runtime snapshot without a filter snapshot, use
-`ResponseStreamFilter.for_legacy_resume()`. Earlier root text may replay because
-the runtime has no record of what was displayed. Save both snapshots at the
-next drained pause to preserve reply progress from then on.
+`ResponseStreamFilter.for_legacy_resume()`. The filter uses the root frame's
+saved edge decisions to identify reachable replies without rerunning branches.
+Earlier root text may replay because the runtime has no record of what was
+displayed. Save both snapshots at the next drained pause to preserve progress.
 
 With v1–v3 filter snapshots or no saved reply progress, the filter streams
 child replies only for containers it sees start after resume. A container

@@ -109,6 +109,8 @@ class ResponseStreamFilter:
                 )
                 if state is not None:
                     root.load_state(cast(ResponseStreamFilterSnapshot, state))
+                elif self._resume_without_progress and awaiting_baseline:
+                    root.restore_edge_decisions_on_start = True
                 else:
                     root.register_responses()
                 sessions = {ROOT_FRAME_ID: root}

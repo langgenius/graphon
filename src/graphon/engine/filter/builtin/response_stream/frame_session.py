@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from graphlib import TopologicalSorter
 
 from graphon.engine_events.base import EngineEvent
 from graphon.engine_events.frame import FrameStartedEvent, FrameVariablesUpdatedEvent
@@ -25,6 +26,7 @@ from graphon.entities.workflow_start_reason import WorkflowStartReason
 from graphon.enums import (
     BuiltinNodeTypes,
     NodeExecutionType,
+    NodeState,
     WorkflowNodeExecutionStatus,
 )
 from graphon.nodes.base.template import Template, TextSegment, VariableSegment
@@ -95,6 +97,7 @@ class _FrameSession:
         pass_unmatched_chunks: bool = False,
     ) -> None:
         self.start_event: FrameStartedEvent | None = None
+        self.restore_edge_decisions_on_start = False
         self.graph = graph
         self.variable_pool = variable_pool
         self.frame_id = frame_id
@@ -145,15 +148,35 @@ class _FrameSession:
                 msg = f"Mismatched response progress for frame {event.frame_id}"
                 raise ValueError(msg)
             return []
-        self.start_event = event.model_copy(update={"variables": ()}, deep=True)
+        self.start_event = event.model_copy(
+            update={"variables": (), "edge_states": {}}, deep=True
+        )
         self._observed_values = VariablePool()
         self.variable_pool = self._observed_values
-        if event.reason == WorkflowStartReason.INITIAL:
+        if self.restore_edge_decisions_on_start:
+            self._restore_edge_decisions(event.edge_states)
+            self.register_responses()
+        elif event.reason == WorkflowStartReason.INITIAL:
             self._skipped_edge_ids = set()
         self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
         self._template_stream.node_execution_ids.update(event.node_execution_ids)
         self._replace_values(event.variables)
         return [*self.activate_initial_sessions(), *self._try_flush()]
+
+    def _restore_edge_decisions(self, edge_states: Mapping[str, NodeState]) -> None:
+        # GraphExecution lacks committed history and per-frame reply positions.
+        # The detached resume baseline restores reachability but cannot prove
+        # delivery, so earlier text may replay. Replace this fallback when #477
+        # lets us restore decisions and release positions from the execution.
+        decisions: dict[EdgeID, _EdgeDecision] = {}
+        self._skipped_edge_ids = set()
+        for edge_id, state in edge_states.items():
+            if state == NodeState.TAKEN:
+                decisions[EdgeID(edge_id)] = _EdgeDecision.TAKEN
+            elif state == NodeState.SKIPPED:
+                decisions[EdgeID(edge_id)] = _EdgeDecision.SKIPPED
+                self._skipped_edge_ids.add(EdgeID(edge_id))
+        self._gating_state = _ReachabilityState(first_edge_decisions=decisions)
 
     def _replace_values(self, variables: Iterable[Variable]) -> None:
         if self._observed_values is not None:
@@ -552,9 +575,28 @@ class _FrameSession:
 
     def activate_initial_sessions(self) -> list[EngineEvent]:
         events: list[EngineEvent] = []
-        for response_node_id in sorted(self._response_node_ids):
-            if self._is_response_ready(response_node_id):
-                events.extend(self._activate_or_queue_session(response_node_id))
+        ready_node_ids = {
+            node_id
+            for node_id in self._response_node_ids
+            if self._is_response_ready(node_id)
+        }
+        if self.restore_edge_decisions_on_start and len(ready_node_ids) > 1:
+            # Consecutive Answers can be ready together. Keep predecessors
+            # before successors even when their IDs sort in reverse order.
+            sorter = TopologicalSorter[NodeID]()
+            for node_id in sorted(ready_node_ids):
+                sorter.add(node_id)
+            for edge in self.graph.edges.values():
+                sorter.add(NodeID(edge.head), NodeID(edge.tail))
+            ordered_node_ids = [
+                node_id
+                for node_id in sorter.static_order()
+                if node_id in ready_node_ids
+            ]
+        else:
+            ordered_node_ids = sorted(ready_node_ids)
+        for response_node_id in ordered_node_ids:
+            events.extend(self._activate_or_queue_session(response_node_id))
         return events
 
     def _is_response_ready(self, response_node_id: NodeID) -> bool:
