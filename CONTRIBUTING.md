@@ -51,6 +51,15 @@ labels that hide the actual action or data.
 Prefer concrete names such as `load_graph`, `Graph`, `node_ids`, and `graph.py`.
 Keep names concise without obscure abbreviations or loss of meaning.
 
+### Zero values and `None`
+
+Use the type's zero value for known absence and `None` when you don't know
+whether a value exists. For example, if IDs must be nonempty strings, `""` means
+no ID was assigned and `None` means you don't know whether one was assigned.
+
+If the zero value is valid data, track presence explicitly. A truthiness check
+can mistake `0` or `False` for absence.
+
 ### Explicit state ownership
 
 Avoid mutable global variables. Keep runtime data, integration adapters, and
