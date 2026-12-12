@@ -338,11 +338,29 @@ def test_reobserving_frames_and_initializing_keeps_progress_but_new_runs_reset()
 
 
 @pytest.mark.parametrize("version", ["1.0", "2.0", "3.0"])
-def test_legacy_resume_suppresses_child_responses_but_preserves_root(
+@pytest.mark.parametrize("between_rounds", [False, True])
+def test_legacy_resume_streams_only_root_and_new_container_replies(
     version: str,
+    between_rounds: bool,
 ) -> None:
 
-    engine = loads(_make_body_dsl())
+    config = json.loads(_make_body_dsl())
+    config["graph"]["nodes"].extend([
+        _node(
+            "fresh",
+            "iteration",
+            start_node_id="fresh-start",
+            iterator_selector=["start", "items"],
+            output_selector=["fresh-answer", "answer"],
+        ),
+        _node("fresh-start", "iteration-start", container_id="fresh"),
+        _node("fresh-answer", "answer", container_id="fresh", answer="fresh|"),
+    ])
+    config["graph"]["edges"].extend([
+        {"source": "start", "target": "fresh"},
+        {"source": "fresh-start", "target": "fresh-answer"},
+    ])
+    engine = loads(json.dumps(config))
     response_filter = ResponseStreamFilter()
     saved_state = {
         "type": "ResponseStreamFilter",
@@ -358,6 +376,28 @@ def test_legacy_resume_suppresses_child_responses_but_preserves_root(
     next_child = child.model_copy(
         update={"frame_id": "next", "index": 1, "reason": WorkflowStartReason.INITIAL}
     )
+    fresh_frame = FrameStartedEvent(
+        frame_id="fresh-child",
+        parent_frame_id="root",
+        container_id="fresh",
+        root_node_id="fresh-start",
+        container_execution_id="root-fresh",
+        index=0,
+        node_execution_ids={
+            "fresh-start": "fresh-start-run",
+            "fresh-answer": "fresh-answer-run",
+        },
+    )
+    resumed_frame_events = (
+        []
+        if between_rounds
+        else [
+            FrameFinishedEvent(frame_id="completed-legacy", outcome="succeeded"),
+            child,
+            _make_source_chunk("ambiguous", final=True),
+            FrameFinishedEvent(frame_id="child", outcome="succeeded"),
+        ]
+    )
     output = list(
         filter_engine_events(
             [
@@ -365,16 +405,16 @@ def test_legacy_resume_suppresses_child_responses_but_preserves_root(
                 FrameStartedEvent(
                     frame_id="root", reason=WorkflowStartReason.RESUMPTION
                 ),
-                # Legacy frames have no recoverable child display history.
-                FrameFinishedEvent(frame_id="completed-legacy", outcome="succeeded"),
-                child,
-                _make_source_chunk("ambiguous", final=True),
-                FrameFinishedEvent(frame_id="child", outcome="succeeded"),
+                *resumed_frame_events,
+                _make_container_event("root", "fresh"),
                 next_child,
                 _make_source_chunk("later", final=True).model_copy(
                     update={"frame_id": "next"}
                 ),
                 FrameFinishedEvent(frame_id="next", outcome="succeeded"),
+                fresh_frame,
+                FrameFinishedEvent(frame_id="fresh-child", outcome="succeeded"),
+                _make_container_event("root", "fresh", finished=True),
                 _make_container_event("root", "container", finished=True),
                 _make_edge_event("container", "done", 1).model_copy(
                     update={"frame_id": "root"}
@@ -385,7 +425,7 @@ def test_legacy_resume_suppresses_child_responses_but_preserves_root(
             filters=[response_filter],
         )
     )
-    assert _join_stream_text(output) == "done"
+    assert _join_stream_text(output) == "fresh|done"
     assert any(
         isinstance(event, FrameFinishedEvent) and event.frame_id == "next"
         for event in output

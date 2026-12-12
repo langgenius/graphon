@@ -6,14 +6,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from graphon.entities.workflow_start_reason import WorkflowStartReason
-from graphon.enums import WorkflowNodeExecutionStatus
+from graphon.enums import NodeState, WorkflowNodeExecutionStatus
 from graphon.variables.variables import Variable
 
 from .base import EngineEvent
 
 
 class FrameStartedEvent(EngineEvent):
-    """Detached values and reserved identities after setup, before body execution."""
+    """Detached values, reserved identities and any edges decided before resume."""
 
     frame_id: str
     parent_frame_id: str | None = None
@@ -23,6 +23,7 @@ class FrameStartedEvent(EngineEvent):
     index: int | None = None
     reason: WorkflowStartReason = WorkflowStartReason.INITIAL
     node_execution_ids: Mapping[str, str] = Field(default_factory=dict)
+    edge_states: Mapping[str, NodeState] = Field(default_factory=dict)
     variables: tuple[Variable, ...] = ()
 
 

@@ -1,0 +1,114 @@
+{
+  "writer_commit": "58e5c313c8518b25d7db353c0a3262eebfb00186",
+  "workflow": {
+    "kind": "graph",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "data": {
+            "type": "start",
+            "variables": []
+          }
+        },
+        {
+          "id": "approval",
+          "data": {
+            "type": "human-input",
+            "title": "Approval"
+          }
+        },
+        {
+          "id": "loop",
+          "data": {
+            "type": "loop",
+            "start_node_id": "loop-start",
+            "loop_count": 2,
+            "break_conditions": [],
+            "logical_operator": "and"
+          }
+        },
+        {
+          "id": "loop-start",
+          "data": {
+            "type": "loop-start",
+            "container_id": "loop"
+          }
+        },
+        {
+          "id": "loop-reply",
+          "data": {
+            "type": "answer",
+            "container_id": "loop",
+            "answer": "loop|"
+          }
+        },
+        {
+          "id": "iteration",
+          "data": {
+            "type": "iteration",
+            "start_node_id": "item-start",
+            "iterator_selector": [
+              "start",
+              "items"
+            ],
+            "output_selector": [
+              "item-reply",
+              "answer"
+            ]
+          }
+        },
+        {
+          "id": "item-start",
+          "data": {
+            "type": "iteration-start",
+            "container_id": "iteration"
+          }
+        },
+        {
+          "id": "item-reply",
+          "data": {
+            "type": "answer",
+            "container_id": "iteration",
+            "answer": "{{#iteration.item#}}|"
+          }
+        },
+        {
+          "id": "tail",
+          "data": {
+            "type": "answer",
+            "answer": "done"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "source": "start",
+          "target": "approval"
+        },
+        {
+          "source": "approval",
+          "target": "loop"
+        },
+        {
+          "source": "loop",
+          "target": "iteration"
+        },
+        {
+          "source": "iteration",
+          "target": "tail"
+        },
+        {
+          "source": "loop-start",
+          "target": "loop-reply"
+        },
+        {
+          "source": "item-start",
+          "target": "item-reply"
+        }
+      ]
+    }
+  },
+  "runtime": "{\"start_at\":0.0,\"node_run_steps\":2,\"llm_usage\":{\"prompt_tokens\":0,\"prompt_unit_price\":\"0.0\",\"prompt_price_unit\":\"0.0\",\"prompt_price\":\"0.0\",\"completion_tokens\":0,\"completion_unit_price\":\"0.0\",\"completion_price_unit\":\"0.0\",\"completion_price\":\"0.0\",\"total_tokens\":0,\"total_price\":\"0.0\",\"currency\":\"USD\",\"latency\":0.0,\"time_to_first_token\":null,\"time_to_generate\":null},\"outputs\":{},\"variable_pool\":{\"node_ids\":[\"tail\",\"loop-start\",\"start\",\"loop-reply\",\"item-start\",\"item-reply\",\"approval\",\"iteration\",\"loop\"],\"variable_dictionary\":{\"sys\":{\"workflow_execution_id\":{\"value_type\":\"string\",\"value\":\"workflow-execution\",\"id\":\"9afc9e42-7227-456a-9c4d-17273caab406\",\"name\":\"workflow_execution_id\",\"description\":\"\",\"selector\":[\"sys\",\"workflow_execution_id\"]},\"items\":{\"value_type\":\"array[string]\",\"value\":[\"one\",\"two\"],\"id\":\"dcb49b63-353f-47ea-a62d-10c153f89cd4\",\"name\":\"items\",\"description\":\"\",\"selector\":[\"sys\",\"items\"]}},\"start\":{\"items\":{\"value_type\":\"array[string]\",\"value\":[\"one\",\"two\"],\"id\":\"a094d977-4e24-4917-9824-1079f8e37f14\",\"name\":\"items\",\"description\":\"\",\"selector\":[\"start\",\"items\"]},\"sys.workflow_execution_id\":{\"value_type\":\"string\",\"value\":\"workflow-execution\",\"id\":\"494916c3-0bf4-462a-ad5b-84fa9a6f75f6\",\"name\":\"sys.workflow_execution_id\",\"description\":\"\",\"selector\":[\"start\",\"sys.workflow_execution_id\"]},\"sys.items\":{\"value_type\":\"array[string]\",\"value\":[\"one\",\"two\"],\"id\":\"7b684d94-00b5-429a-ba4c-32c898f76430\",\"name\":\"sys.items\",\"description\":\"\",\"selector\":[\"start\",\"sys.items\"]}}}},\"ready_queue\":\"{\\\"version\\\":\\\"2.0\\\",\\\"items\\\":[]}\",\"graph_execution\":\"{\\\"version\\\":\\\"2.0\\\",\\\"workflow_id\\\":\\\"workflow\\\",\\\"started\\\":true,\\\"completed\\\":false,\\\"aborted\\\":false,\\\"paused\\\":true,\\\"pause_reasons\\\":[{\\\"TYPE\\\":\\\"hitl_required\\\",\\\"session_id\\\":\\\"session-approval\\\",\\\"node_id\\\":\\\"approval\\\",\\\"node_title\\\":\\\"Approval\\\"}],\\\"error\\\":null,\\\"exceptions_count\\\":0,\\\"node_executions\\\":[{\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"approval\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"49d05eea-64b6-484b-950f-13bb3531e71d\\\"},{\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"iteration\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"1357c2ce-0f09-4c6f-a7bf-8062534b3ba3\\\"},{\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"loop\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"18880248-6371-4f8d-95c0-daf69b4a1429\\\"},{\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"start\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"c2f45766-a574-4f82-8925-b2016ee50592\\\"},{\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"tail\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"5b24c49c-e60f-4300-9b6e-42658731e880\\\"}]}\",\"deferred_ready_tasks\":\"{\\\"version\\\":\\\"2.0\\\",\\\"items\\\":[{\\\"kind\\\":\\\"start\\\",\\\"frame_id\\\":\\\"root\\\",\\\"node_id\\\":\\\"approval\\\"}]}\",\"container_runs\":[],\"container_frames\":[],\"graph_node_states\":{\"start\":\"taken\",\"approval\":\"unknown\",\"loop\":\"unknown\",\"iteration\":\"unknown\",\"tail\":\"unknown\"},\"graph_edge_states\":{\"edge_0\":\"taken\",\"edge_1\":\"unknown\",\"edge_2\":\"unknown\",\"edge_3\":\"unknown\"},\"version\":\"3.0\"}",
+  "response_filter": "{\"type\":\"ResponseStreamFilter\",\"version\":\"3.0\",\"response_nodes\":[\"tail\"],\"active_session\":null,\"waiting_sessions\":[],\"pending_sessions\":[{\"node_id\":\"tail\",\"index\":0}],\"node_execution_ids\":{\"approval\":\"49d05eea-64b6-484b-950f-13bb3531e71d\",\"iteration\":\"1357c2ce-0f09-4c6f-a7bf-8062534b3ba3\",\"loop\":\"18880248-6371-4f8d-95c0-daf69b4a1429\",\"start\":\"c2f45766-a574-4f82-8925-b2016ee50592\",\"tail\":\"5b24c49c-e60f-4300-9b6e-42658731e880\"},\"stream_buffers\":[],\"stream_positions\":[],\"closed_streams\":[],\"taken_edges\":[\"edge_0\"],\"skipped_edges\":[],\"legacy_paths_map\":null}"
+}

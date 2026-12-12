@@ -1,0 +1,87 @@
+{
+  "branch": "{\"version\": \"1.0\", \"start_at\": 1797093428.376549, \"total_tokens\": 0, \"node_run_steps\": 2, \"llm_usage\": {\"prompt_tokens\": 0, \"prompt_unit_price\": \"0.0\", \"prompt_price_unit\": \"0.0\", \"prompt_price\": \"0.0\", \"completion_tokens\": 0, \"completion_unit_price\": \"0.0\", \"completion_price_unit\": \"0.0\", \"completion_price\": \"0.0\", \"total_tokens\": 0, \"total_price\": \"0.0\", \"currency\": \"USD\", \"latency\": 0.0, \"time_to_first_token\": null, \"time_to_generate\": null}, \"outputs\": {}, \"variable_pool\": {\"variable_dictionary\": {\"sys\": {\"query\": {\"value_type\": \"string\", \"value\": \"ok\", \"id\": \"20a116b9-cef7-41ef-a7ce-4e71fd169dea\", \"name\": \"query\", \"description\": \"\", \"selector\": [\"sys\", \"query\"]}}, \"start\": {\"sys.query\": {\"value_type\": \"string\", \"value\": \"ok\", \"id\": \"c02eba85-9c5c-467e-9383-7fe2398381f7\", \"name\": \"sys.query\", \"description\": \"\", \"selector\": [\"start\", \"sys.query\"]}}, \"branch\": {\"result\": {\"value_type\": \"boolean\", \"value\": true, \"id\": \"27b5cceb-c33c-49aa-924a-45ac51f5a697\", \"name\": \"result\", \"description\": \"\", \"selector\": [\"branch\", \"result\"]}, \"selected_case_id\": {\"value_type\": \"string\", \"value\": \"true\", \"id\": \"260553d3-7612-4526-9753-4e7fd6a40b00\", \"name\": \"selected_case_id\", \"description\": \"\", \"selector\": [\"branch\", \"selected_case_id\"]}}}}, \"ready_queue\": \"{\\\"type\\\":\\\"InMemoryReadyQueue\\\",\\\"version\\\":\\\"1.0\\\",\\\"items\\\":[]}\", \"graph_execution\": \"{\\\"type\\\":\\\"GraphExecution\\\",\\\"version\\\":\\\"1.0\\\",\\\"workflow_id\\\":\\\"workflow\\\",\\\"started\\\":true,\\\"completed\\\":false,\\\"aborted\\\":false,\\\"paused\\\":true,\\\"pause_reasons\\\":[{\\\"TYPE\\\":\\\"scheduled_pause\\\",\\\"message\\\":\\\"Pause during branch\\\"}],\\\"error\\\":null,\\\"exceptions_count\\\":0,\\\"node_executions\\\":[{\\\"node_id\\\":\\\"branch\\\",\\\"state\\\":\\\"taken\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"ce9cddce-15c3-4586-bdfa-b74bab5e1a42\\\",\\\"error\\\":null},{\\\"node_id\\\":\\\"start\\\",\\\"state\\\":\\\"taken\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"4c015f65-0933-4d17-848b-cf69ac1504ec\\\",\\\"error\\\":null}]}\", \"paused_nodes\": [], \"deferred_nodes\": [\"earlier\"], \"graph_state\": {\"nodes\": {\"start\": \"taken\", \"branch\": \"taken\", \"earlier\": \"unknown\", \"done\": \"unknown\", \"skipped\": \"skipped\"}, \"edges\": {\"edge_0\": \"taken\", \"edge_1\": \"taken\", \"edge_2\": \"skipped\", \"edge_3\": \"unknown\"}}}",
+  "earlier": "{\"version\": \"1.0\", \"start_at\": 1797093428.808361, \"total_tokens\": 0, \"node_run_steps\": 3, \"llm_usage\": {\"prompt_tokens\": 0, \"prompt_unit_price\": \"0.0\", \"prompt_price_unit\": \"0.0\", \"prompt_price\": \"0.0\", \"completion_tokens\": 0, \"completion_unit_price\": \"0.0\", \"completion_price_unit\": \"0.0\", \"completion_price\": \"0.0\", \"total_tokens\": 0, \"total_price\": \"0.0\", \"currency\": \"USD\", \"latency\": 0.0, \"time_to_first_token\": null, \"time_to_generate\": null}, \"outputs\": {\"answer\": \"earlier|\", \"files\": {\"value_type\": \"array[file]\", \"value\": []}}, \"variable_pool\": {\"variable_dictionary\": {\"sys\": {\"query\": {\"value_type\": \"string\", \"value\": \"ok\", \"id\": \"f838ab8f-0bbe-4b0f-bc70-2475c00523a8\", \"name\": \"query\", \"description\": \"\", \"selector\": [\"sys\", \"query\"]}}, \"start\": {\"sys.query\": {\"value_type\": \"string\", \"value\": \"ok\", \"id\": \"d47af1ca-55cc-45bc-a063-a6c229288315\", \"name\": \"sys.query\", \"description\": \"\", \"selector\": [\"start\", \"sys.query\"]}}, \"branch\": {\"result\": {\"value_type\": \"boolean\", \"value\": true, \"id\": \"6452a8b4-4815-4563-89cc-4f1010e99a0b\", \"name\": \"result\", \"description\": \"\", \"selector\": [\"branch\", \"result\"]}, \"selected_case_id\": {\"value_type\": \"string\", \"value\": \"true\", \"id\": \"9d98e2b3-69e6-4b82-b90e-c7c9689fd942\", \"name\": \"selected_case_id\", \"description\": \"\", \"selector\": [\"branch\", \"selected_case_id\"]}}, \"earlier\": {\"answer\": {\"value_type\": \"string\", \"value\": \"earlier|\", \"id\": \"e165a6ea-e127-4052-acbd-c65a0d44dc39\", \"name\": \"answer\", \"description\": \"\", \"selector\": [\"earlier\", \"answer\"]}, \"files\": {\"value_type\": \"array[file]\", \"value\": [], \"id\": \"2bae6e3a-1c33-4058-9c67-3ec786e2fee9\", \"name\": \"files\", \"description\": \"\", \"selector\": [\"earlier\", \"files\"]}}}}, \"ready_queue\": \"{\\\"type\\\":\\\"InMemoryReadyQueue\\\",\\\"version\\\":\\\"1.0\\\",\\\"items\\\":[]}\", \"graph_execution\": \"{\\\"type\\\":\\\"GraphExecution\\\",\\\"version\\\":\\\"1.0\\\",\\\"workflow_id\\\":\\\"workflow\\\",\\\"started\\\":true,\\\"completed\\\":false,\\\"aborted\\\":false,\\\"paused\\\":true,\\\"pause_reasons\\\":[{\\\"TYPE\\\":\\\"scheduled_pause\\\",\\\"message\\\":\\\"Pause during earlier\\\"}],\\\"error\\\":null,\\\"exceptions_count\\\":0,\\\"node_executions\\\":[{\\\"node_id\\\":\\\"branch\\\",\\\"state\\\":\\\"taken\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"de6fd4a8-467d-4d38-88b2-a3f36ec6ba84\\\",\\\"error\\\":null},{\\\"node_id\\\":\\\"earlier\\\",\\\"state\\\":\\\"taken\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"d3e26e67-3765-4fbe-b776-653dd36b7ac4\\\",\\\"error\\\":null},{\\\"node_id\\\":\\\"start\\\",\\\"state\\\":\\\"taken\\\",\\\"retry_count\\\":0,\\\"execution_id\\\":\\\"60083f21-c833-4df4-939c-1d4e03f2d5ab\\\",\\\"error\\\":null}]}\", \"paused_nodes\": [], \"deferred_nodes\": [\"done\"], \"graph_state\": {\"nodes\": {\"start\": \"taken\", \"branch\": \"taken\", \"earlier\": \"taken\", \"done\": \"unknown\", \"skipped\": \"skipped\"}, \"edges\": {\"edge_0\": \"taken\", \"edge_1\": \"taken\", \"edge_2\": \"skipped\", \"edge_3\": \"taken\"}}}",
+  "workflow": {
+    "graph": {
+      "edges": [
+        {
+          "id": "start-branch",
+          "source": "start",
+          "target": "branch"
+        },
+        {
+          "id": "selected",
+          "source": "branch",
+          "sourceHandle": "true",
+          "target": "earlier"
+        },
+        {
+          "id": "rejected",
+          "source": "branch",
+          "sourceHandle": "false",
+          "target": "skipped"
+        },
+        {
+          "id": "finish",
+          "source": "earlier",
+          "target": "done"
+        }
+      ],
+      "nodes": [
+        {
+          "data": {
+            "type": "start",
+            "variables": []
+          },
+          "id": "start"
+        },
+        {
+          "data": {
+            "cases": [
+              {
+                "case_id": "true",
+                "conditions": [
+                  {
+                    "comparison_operator": "is",
+                    "id": "ok",
+                    "value": "ok",
+                    "varType": "string",
+                    "variable_selector": [
+                      "sys",
+                      "query"
+                    ]
+                  }
+                ],
+                "logical_operator": "and"
+              }
+            ],
+            "type": "if-else"
+          },
+          "id": "branch"
+        },
+        {
+          "data": {
+            "answer": "earlier|",
+            "type": "answer"
+          },
+          "id": "earlier"
+        },
+        {
+          "data": {
+            "answer": "done",
+            "type": "answer"
+          },
+          "id": "done"
+        },
+        {
+          "data": {
+            "answer": "skipped",
+            "type": "answer"
+          },
+          "id": "skipped"
+        }
+      ]
+    },
+    "kind": "graph"
+  }
+}

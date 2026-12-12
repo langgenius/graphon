@@ -66,6 +66,14 @@ class _ReplyOrder:
         self._frames[event.frame_id].waiting_after_failure = False
         self._get_or_create_container((event.frame_id, event.id))
 
+    def has_active_container(self, event: FrameStartedEvent) -> bool:
+        container_key = (
+            event.parent_frame_id or ROOT_FRAME_ID,
+            event.container_execution_id,
+        )
+        container = self._containers.get(container_key)
+        return container is not None and not container.finished
+
     def finish_container(self, event: NodeEvent) -> None:
         if container := self._containers.get((event.frame_id, event.id)):
             container.finished = True

@@ -1,11 +1,14 @@
-"""Resume paired historical runtime/filter snapshots across real root pauses.
+"""Resume historical runtime snapshots with and without paired reply progress.
 
-Fixtures were captured by the actual c3870df and 069cd55 writers, respectively
-runtime v2/filter v1 and runtime v3/filter v2. The generator is
-tests/helpers/generate_response_pause_fixtures.py; existing fixture bytes must
-not be regenerated from the current implementation or relabeled JSON.
+Graphon v0.5.3 saved the runtime-only snapshots at GraphRunPausedEvent after
+a layer sent PauseCommand during the branch or the first Answer.
+tests/helpers/generate_response_pause_fixtures.py captured the two-pause fixtures
+with c3870df (runtime v2/filter v1) and 069cd55 (runtime v3/filter v2).
+The checkpoint before Loop and Iteration comes from 58e5c31 (runtime v3/filter v3).
+Preserve the bytes from each historical writer.
 """
 
+import json
 from pathlib import Path
 from typing import Literal
 
@@ -138,6 +141,91 @@ def _complete_first(context: HITLContext) -> Completed | PauseRequested:
         _completed_hitl("alpha")
         if context.node_id == "first"
         else _request_hitl_pause(context)
+    )
+
+
+def test_legacy_checkpoint_streams_loop_and_iteration_replies_after_approval() -> None:
+    saved = json.loads((_FIXTURES / "response_pause_58e5c31.json").read_text())
+    engine = _hitl_engine(
+        json.dumps(saved["workflow"]),
+        runtime_state=RuntimeState.from_snapshot(saved["runtime"]),
+        callback=lambda _: _completed_hitl("approved"),
+    )
+    stream_filter = ResponseStreamFilter()
+    stream_filter.loads(saved["response_filter"])
+    events = _run_with_response_filter(engine, stream_filter)
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    assert (
+        "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+        == "loop|loop|one|two|done"
+    )
+
+
+@pytest.mark.parametrize("paused_at", ["branch", "earlier"])
+def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
+    paused_at: str,
+) -> None:
+    saved = json.loads((_FIXTURES / "response_pause_v0.5.3.json").read_text())
+    engine = _hitl_engine(
+        json.dumps(saved["workflow"]),
+        runtime_state=RuntimeState.from_snapshot(saved[paused_at]),
+        callback=_request_hitl_pause,
+    )
+    # A slow consumer can see a live graph that has already reached the last Answer.
+    raw_events = list(engine.run())
+    events = list(
+        filter_engine_events(
+            raw_events,
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter.for_legacy_resume()],
+        )
+    )
+    assert final_outputs(events)["answer"] == "earlier|done"
+    started_node_ids = [
+        event.node_id for event in events if isinstance(event, NodeRunStartedEvent)
+    ]
+    assert started_node_ids == (
+        ["earlier", "done"] if paused_at == "branch" else ["done"]
+    )
+    text = "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+    if paused_at == "branch":
+        assert text == "earlier|done"
+        first_start_index = next(
+            index
+            for index, event in enumerate(events)
+            if isinstance(event, NodeRunStartedEvent)
+        )
+        assert "done" not in "".join(
+            chunk.chunk for chunk in _collect_stream_chunks(events[:first_start_index])
+        )
+    else:
+        # The runtime alone cannot tell whether the earlier reply was displayed.
+        assert text in {"done", "earlier|done"}
+
+
+def test_resume_without_filter_snapshot_saves_reply_progress_at_next_pause() -> None:
+    first = _PauseCheckpoints.model_validate_json(
+        (_FIXTURES / "response_pause_069cd55.json").read_text()
+    ).first
+    engine = _hitl_engine(
+        _DSL,
+        runtime_state=RuntimeState.from_snapshot(first.runtime),
+        callback=_complete_first,
+    )
+    stream_filter = ResponseStreamFilter.for_legacy_resume()
+    second = _capture_pause(engine, stream_filter)
+    assert not set(first.completed_nodes).intersection(second.completed_nodes)
+    assert "".join(chunk.chunk for chunk in second.chunks) in {
+        "alpha|middle|",
+        "before|alpha|middle|",
+    }
+
+    engine, stream_filter = _restore_pause(second, lambda _: _completed_hitl("beta"))
+    events = _run_with_response_filter(engine, stream_filter)
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    assert (
+        "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+        == "beta|after|tail"
     )
 
 
