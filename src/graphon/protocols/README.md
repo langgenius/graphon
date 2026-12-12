@@ -1,0 +1,217 @@
+<!-- knowledge
+last_checked: "2026-12-08T19:22:56Z"
+-->
+# Graph resolution and host integrations
+
+Graph Language ports and host integrations · [Domain map](../../../docs/architecture.md#domain-map)
+
+## Target design
+
+### Decision Function
+
+> **User story** · As a workflow author, I want the decision function to receive my inputs and permitted exits so that its answer can select a valid route.
+
+```mermaid
+sequenceDiagram
+    accTitle: Binding the decision function for one attempt
+    accDescr: The definition declares the decision binding. IF-ELSE or a custom node binds a callable to read-only inputs. The same Branch invokes it and validates the selected exit.
+    participant E as Graph Execution
+    participant Binder as IF-ELSE or custom node
+    participant B as Branch
+    participant F as Bound decision function
+    Binder->>E: Supply decide() bound to this attempt’s read-only inputs and exits
+    E->>B: selectExit(decide)
+    B->>F: decide()
+    alt IF-ELSE
+        F->>F: Evaluate bound conditions in order against captured predecessor values
+    else Custom policy
+        F->>F: Apply the policy to the bound inputs and permitted exits
+    end
+    F-->>B: Candidate exit ID or failure
+    alt Exactly one declared exit
+        B-->>E: Validated exit ID
+        E->>E: Commit the decision and pending successor
+    else Invalid result or function failure
+        B-->>E: Failed attempt
+    end
+```
+
+### Graph Resolver
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Graph resolution is a built-in capability
+    accDescr: The default resolver locates a referenced graph relative to the calling document. A custom resolver can use another catalogue. Both return a published revision for Engine preflight.
+    class Engine {
+        <<Application Service>>
+    }
+    class GraphResolver["Graph Resolver"] {
+        <<Port>>
+        resolve(origin, reference) GraphDefinition
+    }
+    class LocalResolver["Local Graph Resolver"] {
+        <<Infrastructure Service>>
+    }
+    class Catalogue["Custom catalogue"] {
+        <<Host Adapter>>
+    }
+    Engine ..> GraphResolver : resolves references
+    LocalResolver ..|> GraphResolver
+    Catalogue ..|> GraphResolver
+    note for GraphResolver "Each reference resolves in the scope of the graph that declares it.<br/>A saved revision must resolve exactly or the Engine rejects startup."
+```
+
+[Graph Reference](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-reference) · [Engine preflight](../engine/README.md#engine)
+
+### WorkflowTool
+
+> **User story** · As a Dify workflow author, I want to expose an existing graph as a tool so that I can call it with my application's tool parameters.
+
+```mermaid
+sequenceDiagram
+    accTitle: A custom node maps a tool call onto Graphon's native graph call
+    accDescr: Dify binds tool identity, permissions and arguments. Graphon resolves and executes the graph under its ordinary call contract.
+    participant T as Dify WorkflowTool<br/>«Host Adapter»
+    participant G as Engine
+    participant C as Container
+    participant Call as Container Call
+    T->>T: Authorize tool access and map arguments to named inputs
+    T->>G: Supply a graph reference and inputs
+    G->>G: Resolve the target and check its contract and node types
+    alt Admitted
+        G->>C: start(pinned body, inputs)
+        C-->>G: One call handle
+        G->>Call: awaitResult()
+        Call-->>G: Container Result
+        G-->>T: Declared outputs or failure
+        T->>T: Map the result to the tool's output format
+    else Unresolved or incompatible target
+        G-->>T: Fail before any child node starts
+    end
+```
+
+[Built-in Graph Call](../nodes/README.md#graph-call) · [Container Runner](../engine/README.md#container-runner)
+
+### Host service
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Host service
+    accDescr: Nodes depend on a service contract. The host binds an implementation for the current environment.
+    class HostService["Host service"] {
+        <<Port>>
+        perform(operation, inputs)
+    }
+    class Node["Node"] {
+        <<Entity>>
+    }
+    class Adapter["Service adapter"] {
+        <<Host Adapter>>
+    }
+    Node ..> HostService : requests an operation
+    Adapter ..|> HostService : implements
+    note for HostService "Importing a public contract leaves node registrations unchanged.<br/>Domain objects depend only on the contract."
+    note for Adapter "The host binds connections and credentials for each environment.<br/>The adapter receives declared inputs and returns a result or failure.<br/>Graph Execution commits writes and decides whether to retry."
+```
+
+### Reply delivery
+
+> **User story** · As a host developer, I want to track delivery separately from execution so that I can retry a failed delivery without running a node again.
+
+```mermaid
+sequenceDiagram
+    accTitle: Releasing a reply and confirming its delivery
+    accDescr: Graphon records reply progress. The host handles persistence, transport and acknowledgements from the recipient.
+    participant Replies as Reply stream<br/>«Projection»
+    participant Host as Host application
+    actor Reader
+    Replies-->>Host: Release eligible content
+    Note over Replies,Host: Graph Execution records how far the reply has progressed.<br/>The host persists the execution and tracks delivery separately.
+    Host->>Reader: Deliver content
+    alt Receipt confirmed
+        Reader-->>Host: Acknowledge delivery
+        Host->>Host: Record the acknowledgement
+    else Receipt uncertain
+        Host->>Host: Reconcile delivery using the host’s delivery policy
+    end
+```
+
+[Reply lifecycle](../engine/filter/builtin/response_stream/README.md#reply-lifecycle) · [Loading an execution](../runtime/README.md#loading-an-execution)
+
+### Human input
+
+> **User story** · As a reviewer, I want to submit my edits and decision once so that the workflow can continue without asking me to manage its state.
+
+```mermaid
+sequenceDiagram
+    accTitle: One submission fills the declared inputs and settles the request
+    accDescr: The caller presents fields from InputRequested. Graph Execution derives the target frame and selectors from the request. The same command accepts input while the Engine is active or after run has returned.
+    participant E as Engine
+    participant R as Graph Execution
+    participant H as Caller
+    actor U as Reviewer
+    E->>R: Record the declarations, open request and resume point
+    Note over E,H: For durable runs, save before publishing.<br/>Redeliver an open request with the same IDs after restart.
+    E-)H: InputRequested(executionId, inputRequestId, fields, respondentContext)
+    H-)U: Present this question independently
+    Note over H,U: Dify can customize forms, delivery and authorization.
+    U->>H: Submit comment and decision in one action
+    H->>H: Check access and select the execution by ID
+    H->>R: submitInput(inputRequestId, values)
+    alt Unknown request or invalid fields
+        R-->>H: Return errors with no changes to variables or work
+    else Already closed
+        R-->>H: Acknowledge an identical answer or reject a conflict
+    else Valid response to an open request
+        R->>R: Assign the declared variables, mark Submitted and enable this work once
+        R-->>H: Accepted
+        Note over R,H: Save the updated execution before dispatch in a durable run.<br/>The caller supplies field values only. Graph Execution owns<br/>the selector mapping, request status and scheduling state.
+        alt A run is active
+            E->>R: Pick up the ready work in the active run
+        else The execution is paused
+            Note over E,R: Keep the work ready until the caller resumes the execution.
+        else The execution is ready after one or more answers
+            H->>E: Engine(graph, execution).run()
+            Note over E,R: Continue all ready paths with the original graph.<br/>Other requests can remain open.
+        end
+    end
+    Note over E,R: A decision such as approve or revise is a declared value.<br/>Expiry and cancellation close requests under their policy<br/>without supplying any field values.
+```
+
+[Human input events](../engine_events/README.md#human-input-events) · [Input variables](../variables/README.md#input-variables) · [Request lifecycle](../engine/README.md#input-request) · [Recovery](../runtime/README.md#resuming-an-interrupted-graph-execution) · [Acceptance](../../../docs/acceptance.md#human-input-submissions)
+
+---
+
+## Current gap
+
+> **User story** · As a host developer, I want an external response applied to the requesting invocation so that unrelated work stays isolated.
+
+```mermaid
+sequenceDiagram
+    accTitle: The built-in Human Input node currently pauses the whole run
+    participant N as Human Input node
+    participant E as Engine
+    participant R as Graph Execution
+    N->>E: Request a pause with HitlRequired.session_id
+    E->>R: Pause the run
+    E->>E: Defer a start task for the same node
+    Note over N,R: On resume the node calls the host again. Completed supplies inputs,<br/>outputs and a required branch handle. Expired supplies outputs and a handle.<br/>ExternalWait is a separate pause reason with a host wait_id, frame ID<br/>and node execution ID.
+```
+
+[Human Input callback](../nodes/human_input/human_input_node.py) · [Callback result types](../nodes/human_input/entities.py) · [External wait identity](../entities/pause_reason.py) · [Pause handling](../engine/event/processor.py) · [Pause and restore tests](../../../tests/engine/test_runtime_state_serialization.py)
+
+> **User story** · As a host developer, I want a tool to receive its declared inputs so that each call respects its frame’s variable scope.
+
+```mermaid
+sequenceDiagram
+    accTitle: Tool resolution currently exposes frame state to an adapter
+    accDescr: Some tool calls give the host a mutable Variable Pool. The target passes the invocation inputs and routes variable changes through the frame.
+    participant Node as Tool node<br/>«Entity»
+    participant Service as Host service<br/>«Port»
+    Node->>Service: Resolve the tool with the frame’s Variable Pool
+    Note over Node,Service: The adapter can change visible variables directly.<br/>The target gives it the inputs it needs and routes<br/>variable changes back through the frame.
+```
+
+[Tool port](../nodes/runtime.py) · [Caller and adapter contract](../../../tests/nodes/tool/test_tool_node.py)

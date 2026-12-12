@@ -13,40 +13,41 @@ Choose boundaries around state ownership and callers. Extract a responsibility
 when it has independent ownership or repeated churn; file length alone does not
 justify splitting a module.
 
-Follow the [variable and container contracts](../ARCHITECTURE.md#state-and-execution-invariants)
+Follow the [variable contracts](../src/graphon/variables/README.md) and
+[frame boundaries](../src/graphon/runtime/README.md#execution-frame)
 when changing runtime types, state transfers, or presentation values.
 
 | Task | Start in source | Relevant checks |
 | --- | --- | --- |
 | Update runtime, development, build, or CI dependencies | [Package metadata](../pyproject.toml), [lockfile](../uv.lock), [CI workflows](../.github/workflows/) | [Repository validation](../CONTRIBUTING.md#testing-and-validation), [package build](../justfile), [extractor tests](../tests/nodes/document_extractor/) |
-| Change import boundaries or queue ownership | [Import boundaries](../ARCHITECTURE.md#import-boundaries), [runtime queues](../src/graphon/runtime/ready_queue/) | `just imports`, [runtime isolation](../tests/runtime/test_runtime_imports.py), [public contract imports](../tests/test_protocols_exports.py) |
-| Parse or validate a graph | [graph](../src/graphon/graph/), [graph config](../src/graphon/entities/graph_config.py) | [graph tests](../tests/graph/), especially validation and scoping |
+| Change import boundaries or queue ownership | [Import Linter configuration](../pyproject.toml), [runtime queues](../src/graphon/runtime/ready_queue/) | `just imports`, [runtime isolation](../tests/runtime/test_runtime_imports.py), [public contract imports](../tests/test_protocols_exports.py) |
+| Build or validate an executable graph | [Graph.init](../src/graphon/graph/graph.py), [graph config](../src/graphon/entities/graph_config.py) | [graph tests](../tests/graph/), especially validation and scoping |
 | Work with node connection points | [Connection points](../src/graphon/graph/README.md#connection-points) | [Point tests](../tests/graph/test_point.py) |
-| Import Dify DSL or wire node dependencies | [importer](../src/graphon/dsl/importer.py), [node factory](../src/graphon/dsl/node_factory.py) | [DSL tests](../tests/dsl/), especially importer, node factory, and app bootstrap |
+| Import a workflow or load an Engine | [importer](../src/graphon/dsl/importer.py), [node factory](../src/graphon/dsl/node_factory.py) | [importer tests](../tests/dsl/test_importer.py), [DSL tests](../tests/dsl/) |
 | Change a built-in node | [nodes](../src/graphon/nodes/), [base node](../src/graphon/nodes/base/node.py) | Matching [node tests](../tests/nodes/); [workflow events](../tests/workflows/test_full_engine_events.py) for graph-visible changes |
 | Change dispatch, scheduling, or containers | [engine](../src/graphon/engine/), [container effects](../src/graphon/nodes/container_effects.py) | [engine tests](../tests/engine/), [container values](../tests/nodes/test_container_effects.py), [container dispatch](../tests/nodes/test_container_dispatch.py), [workflow events](../tests/workflows/test_full_engine_events.py) |
-| Change event payloads | [raw frame observations](../ARCHITECTURE.md#raw-frame-observations), [node events](../src/graphon/node_events/), [engine events](../src/graphon/engine_events/) | [frame observation tests](../tests/engine/test_frame_observations.py), [node event tests](../tests/node_events/), [engine event tests](../tests/engine_events/) |
-| Change response streaming | [response sessions](../ARCHITECTURE.md#response-sessions), [filters](../src/graphon/engine/filter/) | [response gating regressions](#response-gating-regressions), [response activation tests](../tests/engine/test_response_stream_filter_performance.py), [container response tests](../tests/engine/test_container_response_streaming.py) |
+| Change event payloads | [execution events](../src/graphon/engine_events/README.md#execution-event), [node events](../src/graphon/node_events/), [engine events](../src/graphon/engine_events/) | [frame observation tests](../tests/engine/test_frame_observations.py), [node event tests](../tests/node_events/), [engine event tests](../tests/engine_events/) |
+| Change response streaming | [reply ordering and lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md), [filters](../src/graphon/engine/filter/) | [response gating regressions](#response-gating-regressions), [response activation tests](../tests/engine/test_response_stream_filter_performance.py), [container response tests](../tests/engine/test_container_response_streaming.py) |
 | Change variables or secrets | [variable pool](../src/graphon/runtime/variable_pool.py), [segment models](../src/graphon/variables/segments.py), [variable models](../src/graphon/variables/variables.py), [conversion](../src/graphon/variables/factory.py), [variable assignment](../src/graphon/nodes/variable_assigner/) | [variable pool tests](../tests/runtime/test_variable_pool.py), [Iteration variable ownership](../tests/engine/test_iteration_variable_scopes.py), [variable tests](../tests/variables/), [assignment tests](../tests/nodes/variable_assigner/), [HTTP secret masking](../tests/http/test_executor_secret_masking.py) |
 | Compare variable type declarations | [Value types](../src/graphon/variables/README.md#value-types) | [type compatibility tests](../tests/variables/test_value_type.py) |
-| Change persistence or resume | [runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
+| Change persistence or resume | [recovery model](../src/graphon/runtime/README.md#current-gap), [reply progress](../src/graphon/engine/filter/builtin/response_stream/filter.py), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
 | Change model invocation | [graph-facing LLM protocol](../src/graphon/nodes/llm/runtime_protocols.py), [Slim adapter](../src/graphon/dsl/slim/llm.py), [model runtime](../src/graphon/model_runtime/) | [LLM node tests](../tests/nodes/llm/), [Slim tests](../tests/dsl/test_slim_llm.py), [model dispatch](../tests/model_runtime/test_model_dispatch.py) |
 | Change file or HTTP integration | [file](../src/graphon/file/), [engine adapter binding](../src/graphon/engine/engine.py), [HTTP](../src/graphon/http/), [node ports](../src/graphon/nodes/protocols.py) | [file tests](../tests/file/), [execution file isolation](../tests/engine/test_file_runtime.py), [HTTP tests](../tests/http/), [HTTP node tests](../tests/nodes/http_request/), [extractor tests](../tests/nodes/document_extractor/) |
 
 ## Add or extend a node
 
 1. Follow [tests first](../CONTRIBUTING.md#tests-first), using the closest node's
-   tests as a starting point. Exercise `loads()` for DSL changes and
+   tests as a starting point. Exercise `inspect()` for DSL support
+   and `loads()` for Engine construction. Use
    [workflow tests](../tests/workflows/test_full_engine_events.py) for branching,
    outputs, failure handling, or containers.
 2. Use [BaseNodeData](../src/graphon/entities/base_node_data.py) and the
    [Node contract](../src/graphon/nodes/base/node.py). [StartNode](../src/graphon/nodes/start/start_node.py)
    shows a small implementation; streaming nodes use node event payloads.
-3. Consult [import boundaries](../ARCHITECTURE.md#import-boundaries) for
-   registration behavior and [the DSL factory](../src/graphon/dsl/node_factory.py)
+3. Consult [node registration](../src/graphon/engine/README.md#current-gap) and [the DSL factory](../src/graphon/dsl/node_factory.py)
    when extending import support.
 4. For a custom host factory, use the
-   [factory validation and isolation contract](../ARCHITECTURE.md#state-and-execution-invariants).
+   [graph scoping and factory checks](../tests/graph/test_graph_scoping.py).
    Bind scoped configuration before construction because `post_init()` runs in
    the constructor.
 5. Complete [validation](#validate-the-behavior-you-changed).
@@ -60,14 +61,14 @@ public surface.
 
 - **Models:** inject a prepared `LLMProtocol` as `LLMNode.model_instance`.
   [SlimLLM](../src/graphon/dsl/slim/llm.py) is the provided graph-facing adapter;
-  [code.py](../examples/slim_llm/code.py) shows direct wiring. Provider discovery
-  and capability wrappers have separate protocols; see the
-  [model runtime guide](../src/graphon/model_runtime/README.md).
+  [code.py](../examples/slim_llm/code.py) shows direct wiring.
   For polling, subclass [`graphon.protocols.LLMPollingCapableProtocol`](../src/graphon/nodes/llm/runtime_protocols.py).
   See the [LLM node tests](../tests/nodes/llm/test_node.py) for polling
   completion and reasoning separation.
-- **Files and HTTP:** use the [file binding guidance](../ARCHITECTURE.md#state-and-execution-invariants)
-  when wiring engines, filters, or host rendering. Node-specific ports live in
+  See the [model adapter guide](#model-adapters) for provider integration.
+- **Files and HTTP:** bind the [file runtime](../src/graphon/file/runtime.py)
+  for host rendering. Use the [`EngineEventFilterContext.from_engine()`](../src/graphon/engine/filter/protocol.py)
+  to carry the same adapter into reply filters. Node-specific ports live in
   [nodes/protocols.py](../src/graphon/nodes/protocols.py); generated LLM files use
   [LLMFileSaver](../src/graphon/nodes/llm/file_saver.py). Client injection behavior
   is covered by [HTTP client tests](../tests/http/test_client.py). Follow
@@ -89,6 +90,35 @@ public surface.
   uses execution identity to correlate parallel waits and decides when to
   resume. Reserve `dify.*` wait types for upstream Dify producers. See the
   [external wait tests](../tests/runtime/test_external_wait.py).
+
+### Model adapters
+
+The host selects providers and collects credentials. Use `ModelProviderFactory`
+with `ModelProviderRuntime` for provider discovery and credential validation.
+Implement the protocol for each capability the adapter supplies and invoke it
+through the matching wrapper. The aggregate `ModelRuntime` protocol is for adapters
+that supply every capability. [Provider factory](../src/graphon/model_runtime/model_providers/model_provider_factory.py) · [Capability protocols](../src/graphon/model_runtime/protocols/) · [Capability wrappers](../src/graphon/model_runtime/model_providers/)
+
+When replaying assistant messages, preserve content order and the provider's
+JSON-serializable `opaque_body` on messages and individual content items.
+An assistant message carrying provider state can be meaningful even with no
+visible text. As chunks arrive, each non-`None` message-level state
+replaces the previous one. [Message contracts](../src/graphon/model_runtime/entities/message_entities.py) · [Prompt replay cases](../tests/nodes/llm/test_llm_utils.py)
+
+Tool calls retain their first-seen order. A named update replaces the
+arguments for its call, including with an empty string. A named update
+without an ID starts a new call with a generated ID. An unnamed update
+appends to the call identified by its ID. If it omits the ID, it needs
+a preceding call and appends to the most recently created one. [Tool-call cases](../tests/model_runtime/test_large_language_model_tool_calls.py)
+
+For streamed displays that also need a replayable message, call `consume(chunk)`
+on one `LLMResultAccumulator` per invocation, then take the assembled message
+from `to_result(model=..., prompt_messages=...).message` after consuming the stream.
+With active callbacks, the wrapper calls
+`on_after_invoke` with the assembled result on success, or
+`on_invoke_error` once on an iteration failure. The wrapper skips
+accumulation when no callbacks are active. Debug logging adds a logging
+callback. [Accumulator and wrapper](../src/graphon/model_runtime/model_providers/base/large_language_model.py) · [Result round trip](../tests/model_runtime/test_llm_result_accumulator.py) · [Dispatch and callback tests](../tests/model_runtime/test_model_dispatch.py)
 
 ## Validate the behavior you changed
 
@@ -118,8 +148,18 @@ and the [independent review sequence](../CONTRIBUTING.md#context-free-reviews).
 
 ## Runtime pitfalls
 
-Consult the [state and execution contracts](../ARCHITECTURE.md#state-and-execution-invariants)
-when changing snapshots, file adapters, or graph construction.
+Save runtime state after consuming the run iterator or from an
+`on_graph_end` hook once work has settled.
+
+For streamed replies, keep `emit_frame_events` enabled. The
+[response filter](../src/graphon/engine/filter/builtin/response_stream/filter.py)
+uses the initial frame values and subsequent committed writes. At a pause,
+drain the filtered iterator before saving `engine.runtime_state.dumps()` and
+`response_filter.dumps()` together. Rebuild the engine with the restored
+runtime and host adapters, then load the matching reply progress into the
+new filter before resuming. See [nested reply recovery](../tests/engine/test_response_stream_resume.py)
+and the [target recovery model](../src/graphon/runtime/README.md#saving-a-graph-execution).
+
 For direct node execution, follow the
 [execution binding test](../tests/nodes/base/test_node_execution_binding.py).
 Use persisted runtime state or outputs for resumable data rather than transient

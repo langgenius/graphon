@@ -1,0 +1,289 @@
+<!-- knowledge
+last_checked: "2026-12-08T19:43:58Z"
+-->
+# Target architecture acceptance criteria
+
+## Domain and entity dependencies
+
+> **User story** · As a maintainer, I want CI to flag a node that marks its parent run complete so that the aggregate retains control of its lifecycle.
+
+```mermaid
+sequenceDiagram
+    accTitle: Checking dependencies between domains and between individual entities
+    accDescr: CI checks production symbols against versioned ownership and dependency rules. Real code examples must demonstrate that forbidden relationships are detected even inside a single module.
+    participant CI
+    participant Check as Dependency checker
+    CI->>Check: Load the revision's code and versioned dependency rules
+    Note over CI,Check: Map every production module and domain type to its owner.<br/>Declare allowed dependencies between contexts and permitted<br/>reads, calls and writes between named domain types.<br/>A dependency outside these permissions fails.
+    Check->>Check: Resolve each reference to its defining symbol
+    Note over CI,Check: Check imports for forbidden paths and context cycles.<br/>Resolve aliases, re-exports, type references, calls and writes<br/>within a file and across helpers. Check dynamic bindings on<br/>real components when static analysis cannot resolve them.
+    Check->>Check: Run allowed and forbidden code examples against the same rules
+    Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
+    Note over CI,Check: Allow Graph Execution to read a published Graph Definition.<br/>Host adapters may use Graph Language ports. Reject dependencies<br/>from Graph Language to Execution or from Graphon to Dify.<br/>Allow a frame to update its own Variable Pool. Reject a Node Execution<br/>that marks its Graph Execution complete, even in the same file.
+    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the workflow importer, including delegation to a helper.
+    Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
+    Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
+    Check->>Check: Import public contracts in a fresh process
+    Note over CI,Check: Node registrations must remain unchanged.
+    Check->>Check: Load a saved Graph Execution in another fresh process
+    Note over CI,Check: Read state and history without importing the Engine, registering nodes<br/>or binding live services. No work runs and saved progress stays unchanged.
+    alt Every dependency is allowed and regression and isolation checks pass
+        Check-->>CI: Pass
+    else Missing owner, forbidden or unresolved dependency, incorrect verdict or failed isolation check
+        Check-->>CI: Fail with the rule, source location and dependency path
+    end
+    Note over CI,Check: Each allowed example must pass. Each forbidden example<br/>must trigger the specific rule it is designed to break.
+```
+
+[Domain map](architecture.md#domain-map) · [Graph Execution](../src/graphon/engine/README.md#graph-execution) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Independent loading](../src/graphon/runtime/README.md#loading-an-execution) · [Host services](../src/graphon/protocols/README.md#host-service)
+
+## Executor feature tests
+
+> **User story** · As a release maintainer, I want every supported feature exercised through the real Engine so that a passing suite reflects what hosts can use.
+
+```mermaid
+sequenceDiagram
+    accTitle: Checking every supported feature against observed test results
+    accDescr: CI matches an independent catalogue of supported behavior to tests that actually ran. All executor tests must execute Graphon code. Only calls to third-party services may be doubled.
+    participant CI
+    participant Suite as Executor tests
+    CI->>Suite: Match the versioned feature catalogue to executable scenarios
+    Note over CI,Suite: Derive the catalogue from public contracts and registrations,<br/>independently of test discovery. Fail if a feature is missing<br/>or has no cases. Map each case, its inputs and its expected<br/>outcome to an executable test ID.
+    CI->>Suite: Run the scenarios through production entry points
+    Note over CI,Suite: Cover graph construction, validation, sequence and IF-ELSE.<br/>Exercise built-in Graph Call and event-driven human input.<br/>Run downstream extensions separately against the same contracts.
+    Note over CI,Suite: Check serial and concurrent Iteration, including out-of-order completion.<br/>Assert private child scope and results in input order. For Loops with zero,<br/>one and many passes, assert a fresh call per pass with no overlap.
+    Note over CI,Suite: Include pause, restore, resume, retry, abort, events and outputs.<br/>Cover each supported node and integration.
+    Suite->>Suite: Verify the implementations used by every executor test
+    Note over CI,Suite: Permit doubles only at a named third-party service's I/O boundary.<br/>Run the real Graphon adapter and in-process libraries. Check tests,<br/>fixtures, helpers and runtime bindings for internal mocks, stubs,<br/>fakes, patches and injected outcomes. Real fixture data is valid.
+    Note over CI,Suite: As a regression test of the check itself, supply a fixture that<br/>replaces the Scheduler. The check must reject it even when<br/>the workflow returns the expected output.
+    Suite->>Suite: Compare observed outcomes with the required cases
+    Note over CI,Suite: Assert normal, boundary and failure outcomes where applicable.<br/>Run every case in its declared supported configurations.<br/>Missing, deselected, skipped or xfail-marked cases fail acceptance.
+    Suite-->>CI: Report each feature, case, executed test ID and verdict
+    Note over CI,Suite: Accept this revision only if both checks pass, every required case<br/>passed and the executor suite used zero internal substitutes.
+```
+
+### Downstream node registration
+
+> **User story** · As a host developer, I want to test the same graph on two Engines so that I can verify my custom node is available only where registered.
+
+```mermaid
+sequenceDiagram
+    accTitle: The same definition runs only on an Engine with the required node types
+    accDescr: A real downstream node runs through the public Engine registration API. The cases exercise isolated engines, inactive paths, inline bodies and graphs supplied at run time.
+    actor Test as Feature test
+    participant A as Engine A
+    participant B as Engine B
+    Note over Test,B: Import and publish one structurally valid revision with a downstream<br/>node before registration. Bind each Engine to that same revision<br/>and give both the built-in nodes it uses.
+    Test->>A: Run the revision with the custom type missing
+    A-->>Test: Unregistered type key and graph, body and node IDs
+    Note over Test,A: Cover a node on an unselected branch and one in a nested inline body.<br/>No node in the root graph may start, including its entry.
+    Test->>A: Register the real factory and run the same revision with inputs selecting that node
+    A-->>Test: Output produced by the custom node on the selected path
+    Test->>B: Run that revision with only Engine B’s registrations
+    B-->>Test: Same missing type
+    Note over Test,B: Supply a body with an unregistered type through a custom node at runtime.<br/>The call fails before its first child node starts. Separately, publishing<br/>a graph with a dangling edge must fail structural validation.
+```
+
+[Engine preflight](../src/graphon/engine/README.md#engine) · [Graph Definition](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-definition)
+
+### Nested and referenced graph calls
+
+> **User story** · As a workflow author, I want to reuse a graph inside another graph so that one published definition serves many callers.
+
+```mermaid
+sequenceDiagram
+    accTitle: Native calls preserve the same execution across graph boundaries
+    accDescr: Run the nested graph with the default Engine and local resolver. Check scope, call count, revision identity, recovery and failures using public outcomes.
+    actor Test as Feature test
+    participant E as Default Engine
+    participant R as Graph Execution
+    Test->>E: Run Graph Call with recipient Ada and no custom registrations
+    E->>R: Open the inline body and its referenced greeting graph
+    E-->>Test: Return message "Hello, Ada!"
+    Note over Test,R: Observe one child frame per call under one Graph Execution.<br/>Each frame owns its bindings. The parent sees only declared<br/>results, even when two frames reuse the same node ID.
+    Test->>E: Call a graph and save when work in the child frame requests input
+    Test->>R: Submit the child’s input after publishing a newer child revision
+    Test->>E: Save the updated execution and resume from that commit
+    E-->>Test: Same child revision and resume point, one result for the caller
+    Test->>E: Try a missing reference, an incompatible binding or an unregistered child type
+    E-->>Test: Reject the declared graph before root entry
+    Test->>E: Run a valid graph whose child fails
+    E-->>Test: Propagate the failure to the caller without success outputs
+```
+
+[Graph Call example](../examples/graphs/README.md#graph-call) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Graph resolver](../src/graphon/protocols/README.md#graph-resolver)
+
+### Human input submissions
+
+> **User story** · As a workflow author, I want a single reply to fill exactly the inputs my node requested so that it can continue without repeating earlier work.
+
+```mermaid
+sequenceDiagram
+    accTitle: One request binds the node's declared inputs to its own frame
+    accDescr: Real nodes yield InputRequired. Verify declaration, validation, an atomic submission and the observable effects of continuing from the saved position.
+    actor Host as Caller
+    participant E as Engine
+    participant R as Graph Execution
+    Host->>E: Run ordinary nodes with no dedicated input step
+    Note over Host,E: Exercise a step boundary, an interruption inside a step after<br/>an observable effect and a nested call. Without an input event,<br/>the same graph finishes without a question.
+    E->>R: Open a request and declare [nodeId, variableName] for each input
+    E-->>Host: InputRequested with both IDs, fields and respondent context
+    Note over Host,R: Verify fresh unassigned variables in the requesting frame.<br/>An existing value or an ordinary pool write cannot settle a request.
+    Host->>R: Try missing, mistyped or extra fields, an invalid choice or a foreign selector
+    R-->>Host: Same open request, unchanged variables and no new ready work
+    Host->>R: submitInput(inputRequestId, values)
+    R-->>Host: Supplied variables assigned, request Submitted, one continuation ready
+    Note over Host,R: Exercise text, structured values, a choice alone and edits plus a decision.<br/>Check empty values and false where allowed. A failed commit changes<br/>neither the bindings nor the request and releases no work.
+    Host->>E: Resume with the same graph and updated execution
+    E-->>Host: The node reads its typed values and returns its normal result
+    Note over Host,R: Earlier effects occur once. Reuse a name at the next interruption.<br/>Verify a new ID and a fresh variable that ignores replies to the old ID.<br/>Expiry and cancellation reject late answers without assigning values.
+    opt A downstream application adds respondent permissions
+        Host->>Host: Reject an unauthorized answer and verify the request stays open
+    end
+```
+
+[Input variables](../src/graphon/variables/README.md#input-variables) · [Input Request](../src/graphon/engine/README.md#input-request) · [Host interaction](../src/graphon/protocols/README.md#human-input)
+
+### Parallel human input
+
+> **User story** · As a reviewer, I want to see both questions as soon as they arise so that I can answer whichever one I know first.
+
+```mermaid
+sequenceDiagram
+    accTitle: A waiting run returns and each submitted answer releases its own path
+    accDescr: Verify independent notifications, early return, joins and competing submissions through the public execution API.
+    actor Test as Feature test
+    participant E as Engine
+    participant R as Graph Execution
+    Test->>E: Run the meeting graph with two confirmations
+    par Location needs the place
+        E-->>Test: Ask for place with request A
+    and Schedule needs the time
+        E-->>Test: Ask for time with request B
+    end
+    Note over Test,R: Both questions are visible before either reply, even with one worker.<br/>The subject finishes independently. The join is still pending.
+    E-->>Test: run() returns Waiting once no work is ready or in flight
+    Test->>R: Submit B twice with the same time
+    Note over Test,R: Only [schedule, time] changes. B is Submitted and A stays Open.<br/>No node runs during submission. Both start values are unchanged.
+    Test->>E: Engine(graph, execution).run()
+    E-->>Test: Schedule finishes once and run() returns Waiting again
+    Test->>R: Submit A with the place
+    Test->>E: Engine(graph, execution).run()
+    E-->>Test: Location finishes and the join returns all three results once
+    Note over Test,R: Repeat with simultaneous answers and with one arriving during active work.<br/>Race conflicting answers to one request and verify only one wins.<br/>Repeat across parallel Iteration items with ordered replies. Each question<br/>must appear even when earlier replies are buffered.
+    opt Concurrent submissions after run() returns
+        Test->>R: Load two copies of an execution with A and B open
+        Test->>R: Submit A on one copy and B on the other
+        Note over Test,R: Save A. Reject the stale save of B. Reload, submit B again and save.
+        Test->>E: Run the original graph with the reloaded execution
+        E-->>Test: Both paths continue once with their own values
+    end
+```
+
+[Meeting scenario](../examples/graphs/README.md#human-in-the-loop) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
+
+### Execution startup and recovery
+
+> **User story** · As an operator, I want to verify which step runs first after restart so that I can trust saved submissions and pending work.
+
+```mermaid
+sequenceDiagram
+    accTitle: The same public entry point starts and continues an execution
+    accDescr: Exercise new runs, saving and loading the aggregate, independent human waits, terminal outcomes and incompatible state with real nodes, factories and host commands.
+    actor Test as Feature test
+    participant First as First Engine
+    participant Next as Replacement Engine
+    Test->>First: Engine(graph).run(inputs)
+    First-->>Test: Two concurrent items request input at the same step with distinct request IDs
+    First-->>Test: run() returns Waiting after the independent item finishes
+    Note over Test,First: Both items declare the same selector in separate frames.<br/>Save the Graph Execution and discard the Engine and in-memory run state.
+    Test->>Next: Load that execution and run the same revision with the default Engine
+    Next-->>Test: Return Waiting again with the same frames, invocations, declarations and request IDs
+    Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
+    Test->>Next: Reload the saved execution and run with the same graph
+    Next-->>Test: Only the second item continues from its saved position with the submitted text
+    Note over Test,Next: Assert one request and one continuation for that item. The first still waits.<br/>Conflicting data, unknown IDs and IDs from another run leave both intact.<br/>Submit the first answer and resume. Compare ordered outputs, variables, exits and replies<br/>with an uninterrupted run. Observe one root entry and one copy of each reply prefix.
+    Test->>First: Interrupt before delivery and let the delivery node declare its text input
+    Note over Test,First: Submit revised text on Graph Execution and save with delivery ready.<br/>Discard the Engine and in-memory execution before delivery starts.
+    Test->>Next: Load by execution ID, bind the pinned graph and call run()
+    Next-->>Test: Delivery is the first node dispatched and returns its result under the original execution ID
+    Note over Test,Next: Assert that delivery returns the submitted value under the saved ID.<br/>Across both Engines, observe one composition, one request and one delivery.
+    Test->>Next: Bind a terminal execution and run()
+    Next-->>Test: Same terminal outcome with zero node invocations
+    Note over Test,Next: Preserve partial success with its exception count, and abort with its reason and outputs.
+    Test->>Next: Try a mismatched root, missing pinned child revision, missing factory or replacement inputs
+    Next-->>Test: Reject before scheduling work or changing the saved execution
+    Note over Test,Next: Run supported historical RuntimeState checkpoints through the public migration<br/>and startup path, including paired reply progress when needed. Match recovered<br/>work and outcomes. Reject an unidentified revision or continuation before dispatch.<br/>Report unavailable pre-migration history when replay is requested.
+```
+
+[Engine startup](../src/graphon/engine/README.md#engine) · [Saving a Graph Execution](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) · [Human input](../src/graphon/protocols/README.md#human-input)
+
+### Future replay and task retry
+
+> **User story** · As an operator, I want to inspect a failure and retry the affected task so that I can recover the request and preserve the original evidence.
+
+```mermaid
+sequenceDiagram
+    accTitle: Acceptance when replay and task retry are exposed
+    accDescr: Verify historical replay, attempts within a live execution and an explicit retry from a terminal failure against recorded facts and real observable work.
+    actor Test as Feature test
+    participant E as Engine
+    participant Run as Graph Execution
+    participant Next as New Graph Execution
+    Test->>E: Run a graph with an IF-ELSE decision, a human response and a failed task
+    E-->>Test: Terminal Graph Execution
+    Note over Test,Next: In this run a variable starts at 0, changes to 1, then returns to 0.<br/>Save the terminal Graph Execution and discard all in-memory run state.
+    Test->>Run: Load the saved execution and replay its history twice
+    Run-->>Test: Both replays show 0 → 1 → 0, the accepted exit, the response and the failure
+    Note over Test,Next: Replay ends with the saved variables and terminal outcome.<br/>Both reads leave the run unchanged and invoke zero nodes or external services.
+    Test->>Next: Explicitly retry the failed task using the source execution’s recorded inputs and prerequisites
+    Next-->>Test: New run linked to the failure, committed predecessors reused
+    Note over Test,Next: Assert the original failure and prior attempts remain readable.<br/>A retry within an active run adds an attempt under the same<br/>Graph Execution and Node Execution IDs.
+```
+
+[Replay and retry](../src/graphon/runtime/README.md#replay-and-retry)
+
+### Routing and recovery in a batch
+
+> **User story** · As a support lead, I want a routing decision to survive a restart so that each request stays with its selected team.
+
+```mermaid
+sequenceDiagram
+    accTitle: Each request follows its committed exit once
+    accDescr: The real IF-ELSE node selects one path per item. A replacement Engine continues the selected path without repeating the decision.
+    actor Test as Feature test
+    participant E as Engine
+    participant R as Graph Execution
+    Test->>E: Run the batch with an empty list, then with two different priorities
+    E-->>Test: Empty output, then two dispositions in input order
+    Test->>E: Run one item and stop after its decision commits
+    E->>R: Commit the selected exit and its pending successor together
+    Test->>E: Bind a fresh Engine to the same graph and saved execution
+    E-->>Test: Run the recorded successor once and return its disposition
+    Note over Test,R: Observe one decision and one selected path across both Engines.
+```
+
+[Routing a batch of requests](../src/graphon/nodes/README.md#routing-a-batch-of-requests)
+
+---
+
+## Current gap
+
+> **User story** · As a maintainer, I want to know which dependency violations and test substitutions can escape CI so that I can judge a passing build.
+
+```mermaid
+sequenceDiagram
+    accTitle: Scope of the current automated checks
+    accDescr: The import contract covers package layers. Workflow tests exercise real graphs, but some tests substitute Graphon implementations and the suite has no complete feature-to-result check.
+    participant CI
+    participant Imports as just imports
+    participant Tests as pytest
+    CI->>Imports: Check package import layers, including type-only imports
+    Note over CI,Imports: A direct state change between two entities in one module<br/>introduces no package import. It passes this check.
+    CI->>Tests: Run the repository tests
+    Note over CI,Tests: Some workflow tests exercise real branches and loops.<br/>Other tests replace a node's execution method or the model adapter.<br/>CI does not yet reconcile all supported features with passing cases.
+```
+
+[Import contract](../pyproject.toml) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
+
+[Workflow tests](../tests/workflows/test_full_engine_events.py) · [Node method replacements](../tests/engine/test_frame_observations.py) · [Model adapter replacement](../tests/helpers/workflow_events.py) · [Test workflow](../.github/workflows/test.yml)
