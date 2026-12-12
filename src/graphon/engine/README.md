@@ -20,7 +20,7 @@ sequenceDiagram
     participant I as DSL Importer
     H->>S: Read existing graphs and their editor connections
     H->>H: Recover or assign missing point IDs<br/>using the editor’s connection model
-    H->>S: Persist both points on every edge<br/>including nested and referenced graphs
+    H->>S: Persist both points on every edge<br/>including nested and shared graphs
     Note over H,S: The editor and server read the same stored pairs.<br/>Keep valid IDs unchanged across saves and imports.
     H->>I: Import the saved DSL
     loop Every edge, before path selection
@@ -50,25 +50,22 @@ sequenceDiagram
     actor Host
     participant I as DSL Importer
     participant G as Graph<br/>«Value Object»
-    Host->>I: Import with an optional choice of starting node
-    I->>I: Group nodes by direct owner,<br/>then validate every edge in its scope
-    Note over I,G: Iteration and Loop can nest in either order.<br/>Reject ambiguous or cyclic ownership and edges across graphs.
+    Host->>I: Import with a root graph ID and an optional starting node
+    I->>I: Group nodes by direct owner, then resolve<br/>each edge’s points within its graph
+    Note over I,G: Iteration and Loop can nest in either order.<br/>Reject ambiguous or cyclic ownership and cross-graph edges.<br/>Node IDs cannot contain / and must be unique per graph.
     loop Root, then each retained nested scope
         I->>I: Find nodes with no incoming edge in this scope
         Note over I,G: Node type plays no part. At the root, prefer the caller’s choice.<br/>Otherwise use the local DSL default or the sole candidate.<br/>Reject an invalid choice, no candidate or unresolved ambiguity.
         I->>I: Follow all local edges from the chosen node
         Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any nested scopes they own.<br/>Reject retained bindings that still depend on a removed node.
-        I->>I: Identify the retained scope by a unique graph ID
-    end
-    loop Each retained scope
-        I->>I: Replace each nested body with graph_ref.graph_id
-        Note over I,G: Each Container Node must reference one graph by ID alone.<br/>Validate the reference shape here. The Engine binds the target.
+        I->>I: For each retained node, copy data.version (default "")<br/>and set target_graph_id
+        Note over I,G: Nested scope: use parentGraph.id + "/" + containerNode.node_id<br/>for both the child Graph ID and the caller’s target_graph_id.<br/>Explicit target: copy the string data.target_graph_id unchanged.<br/>No call: use "".
         I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of Variable(name, type, None)
         G-->>I: One Graph
     end
     Note over Host,I: Only the host interprets legacy required flags on graph inputs.
     Note over I,G: Both ends of an edge use Point(node_id, exit_id).<br/>Each graph has exactly one node with no incoming edge.<br/>Every other node is reachable from it.
-    I-->>Host: Extracted graphs
+    I-->>Host: Root and one Graph per retained nested scope
     Note over Host,G: Graph has no start field. Selection leaves no skipped work.<br/>Import needs no node factories or running Engine.
 ```
 
@@ -80,8 +77,8 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: Select one entry graph and bind all graph references up front
-    accDescr: The host supplies a complete set of graphs and the entry graph ID. The Engine binds every reference at construction. The selected graph’s local edges determine its first node.
+    accTitle: Select one entry graph and bind every target up front
+    accDescr: The host supplies a complete set of graphs and the entry graph ID. The Engine binds every target at construction. The selected graph’s local edges determine its first node.
     actor Host
     participant E as Engine
     participant Registry as Node Type Registry
@@ -94,9 +91,9 @@ sequenceDiagram
     else Resume
         Host->>E: Engine(graphs=graphs, entry=root.id, execution=execution)
     end
-    E->>E: Index graphs by ID and select the entry graph<br/>Bind every graph_ref.graph_id in this set
+    E->>E: Index graphs by ID and select the entry graph<br/>Bind every nonempty target_graph_id in the set
     break No graphs, invalid or duplicate ID, unknown entry or missing target
-        E-->>Host: Reject construction and identify the invalid graph set or reference
+        E-->>Host: Reject construction and identify the invalid graph set or target
     end
     Note over Host,E: The graph set is fixed at construction.<br/>Container calls use only the bound graphs.
     opt Register a custom node
@@ -113,8 +110,8 @@ sequenceDiagram
             E-->>Host: Return the recorded outcome
         end
     end
-    E->>Registry: Check the node types in every supplied graph
-    E->>E: Check call bindings and saved frame positions
+    E->>Registry: Check node types and requested implementation<br/>versions in every supplied graph
+    E->>E: Check that each Container Node has a bound target<br/>and validate call inputs and saved frame positions
     Note over Host,Registry: Engine owns the runtime checks for inspect(), loads() and run().<br/>DSL import handles structure only.
     alt Missing types or incompatible bindings or saved work
         E-->>Host: Report graph IDs, node IDs and missing keys
@@ -130,7 +127,7 @@ sequenceDiagram
     end
 ```
 
-[Graph references](../protocols/README.md#graph-references) · [Resuming an interrupted Graph Execution](../runtime/README.md#resuming-an-interrupted-graph-execution)
+[Graph targets](../protocols/README.md#graph-targets) · [Resuming an interrupted Graph Execution](../runtime/README.md#resuming-an-interrupted-graph-execution)
 
 ### Node Type Registry
 
@@ -141,7 +138,7 @@ classDiagram
     accDescr: Built-in and downstream factories participate in the same lookup. Each Engine binds its own set of implementations.
     class Engine {
         <<Application Service>>
-        Engine(graphs, entry, execution = None)
+        Engine(graphs, entry, execution?)
         registerNodeType(typeKey, factory)
         run(initialInputs?)
     }
@@ -250,14 +247,14 @@ classDiagram
     class BranchDecision["Branch Decision"] {
         <<Value Object>>
     }
-    NodeExecution "0..*" --> "1" Node : by local ID
+    NodeExecution "0..*" --> "1" Node : by local ID in the frame’s graph
     NodeExecution "0..*" --> "1" ExecutionFrame : by frame ID
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for NodeExecution "Three executions of the same node leave three records in commit order,<br/>even with identical frame IDs, node IDs and outcomes.<br/>A retry preserves the previous failure. A bypassed node adds no record."
+    note for NodeExecution "Repeated calls at the same path run in distinct frames.<br/>Retries within a frame append separate records in commit order,<br/>even for equal outcomes. A bypassed node adds no record."
     note for ExecutionFrame "An input wait keeps the work pending in its frame.<br/>Graph Execution appends the outcome once the work finishes."
 ```
 
-[Node declaration](../nodes/README.md#node) · [Replay and retry](../runtime/README.md#replay-and-retry) · [Repeated execution](../../../docs/acceptance.md#repeated-node-execution)
+[Node declaration](../nodes/README.md#node) · [Node paths](../runtime/README.md#node-paths) · [Replay and retry](../runtime/README.md#replay-and-retry) · [Repeated execution](../../../docs/acceptance.md#repeated-node-execution)
 
 ### Input Request
 
@@ -394,7 +391,7 @@ classDiagram
     ContainerRunner ..|> Container
     ContainerRunner ..> GraphExecution : opens calls through
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>Every call uses the Graph already bound to its reference.<br/>This also applies to custom nodes. A binding error or unhandled<br/>failure settles the call with its cause. Success returns published results."
+    note for ContainerRunner "Graph Call, Iteration, Loop and custom nodes share this port.<br/>Each start uses the caller’s bound Graph and opens a private<br/>frame in the same Graph Execution. A binding error or unhandled<br/>failure settles the call with its cause. Success returns published results."
 ```
 
 ### Branch Decision
@@ -453,6 +450,7 @@ sequenceDiagram
     participant Scope as Executable graph
     participant E as Engine
     Loader->>Loader: loads() calls inspect() to check default factory support
+    Note over Loader,Graph: The loader currently requires unique node IDs across the<br/>entire flat document, before separating container scopes.
     Loader->>Loader: Use the supplied root ID or find the sole node of type start
     Loader->>Graph: Supply the root ID, graph configuration and node factory
     Graph->>Scope: Construct the nodes and edges in scope

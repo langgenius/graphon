@@ -36,12 +36,12 @@ classDiagram
     ExecutionEvent "0..*" --> "1" GraphExecution : reports on
     ExecutionEvent <|-- VariableChange
     Observer ..> ExecutionEvent : reads
-    note for ExecutionEvent "Use the frame and work ID for pending work. A committed result<br/>can refer to its position in execution history.<br/>A decision follows its cause. Independent frames can finish in either order."
+    note for ExecutionEvent "Identify node work by its full node path and frame ID.<br/>Use the work ID for pending work and history position for a committed attempt.<br/>A decision follows its cause. Independent frames can finish in either order."
     note for VariableChange "Report only committed operations, scoped by execution ID, frame ID<br/>and selector. Declarations and assignments carry the resulting Variable,<br/>even when its value is None. A removal carries no Variable.<br/>Earlier events retain their values."
     note for Observer "Adding or removing an observer leaves the execution outcome unchanged.<br/>Observers have read-only access. To change the run, an observer<br/>must submit an explicit command through the execution interface."
 ```
 
-[Execution controls](../engine/command/README.md) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Variable](../variables/README.md#variable)
+[Node paths](../runtime/README.md#node-paths) · [Execution controls](../engine/command/README.md) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Variable](../variables/README.md#variable)
 
 ### Human input events
 

@@ -1,7 +1,7 @@
 <!-- knowledge
 last_checked: "2026-12-12T19:00:32Z"
 -->
-# Graph resolution and host integrations
+# Graph calls and host integrations
 
 Graph Language ports and host integrations · [Domain map](../../../docs/architecture.md#domain-map)
 
@@ -37,37 +37,33 @@ sequenceDiagram
     end
 ```
 
-### Graph references
+### Graph targets
 
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Every graph reference names one graph supplied to the Engine
-    accDescr: The host provides all graphs at construction, including graphs extracted from nested DSL. Entry selects a graph by ID. Each Container Node has a reference containing just graph_id.
+    accTitle: Each call targets one graph in the supplied set
+    accDescr: The host provides all graphs at construction, including those extracted from nested DSL. Entry selects the root. A node names its target directly by ID.
     class Engine {
         <<Application Service>>
-        Engine(graphs, entry, execution = None)
+        Engine(graphs, entry, execution?)
     }
     class Graph {
         <<Value Object>>
         id
     }
-    class ContainerNode["Container Node"] {
+    class Node {
         <<Value Object>>
-    }
-    class GraphReference["Graph Reference"] {
-        <<Value Object>>
-        graph_id
+        target_graph_id: str = ""
     }
     Engine --> "1..*" Graph : binds by unique ID
-    Graph "1" *-- "0..*" ContainerNode : declares
-    ContainerNode "1" *-- "1" GraphReference : graph_ref
-    GraphReference "0..*" --> "1" Graph : by ID
-    note for Engine "The host supplies the complete set and selects the entry graph<br/>by ID. Every reference must match one graph in this set.<br/>Execution never loads a graph from storage."
-    note for Graph "The ID selects a graph within the set. The graph’s structure<br/>also contributes to its value. Only the host tracks versions<br/>and restores the original set on resume."
+    Graph "1" *-- "1..*" Node : declares
+    Node "0..*" --> "0..1" Graph : calls by target_graph_id
+    note for Node "Nodes store only the target ID, never a Graph.<br/>Each Container Node needs one target. Callers can share it."
+    note for Engine "The host supplies the complete set and entry ID up front.<br/>Only the host tracks graph versions and restores the original<br/>set on resume. No call loads a graph during execution."
 ```
 
-[Engine preflight](../engine/README.md#engine) · [Importing nested DSL](../engine/README.md#entry-selection) · [Restoring the original graphs](../runtime/README.md#loading-an-execution)
+[Engine preflight](../engine/README.md#engine) · [Importing nested DSL](../engine/README.md#entry-selection) · [Node paths](../runtime/README.md#node-paths) · [Restoring the original graphs](../runtime/README.md#loading-an-execution)
 
 ### WorkflowTool
 
@@ -83,7 +79,7 @@ sequenceDiagram
     participant C as Container
     participant Call as Container Call
     H->>E: Engine(graphs=[root, toolGraph], entry=root.id)
-    E->>E: Bind the tool node’s graph_ref.graph_id to toolGraph
+    E->>E: Bind the tool node’s target_graph_id to toolGraph
     H->>E: Run the entry graph
     E->>T: Invoke with the bound graph and arguments
     T->>T: Authorize access and map arguments to named inputs

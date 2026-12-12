@@ -13,11 +13,13 @@ Graph Language bounded context · [Domain map](../../../docs/architecture.md#dom
 classDiagram
     direction TB
     accTitle: A Node declaration in a Graph
-    accDescr: The local ID connects a declaration to edges and variable selectors. The Engine binds the declared type to an implementation for execution.
+    accDescr: Node IDs are unique within a graph. Edges and selectors use local IDs. The Engine binds the node implementation and any graph it calls.
     class Node["Node"] {
         <<Value Object>>
         node_id
         typeKey
+        version: str = ""
+        target_graph_id: str = ""
         configuration
         points
     }
@@ -25,11 +27,11 @@ classDiagram
         <<Domain Service>>
     }
     NodeImplementation ..> Node : reads
-    note for Node "The ID locates a node within its graph.<br/>Changing the configuration produces a different Node<br/>and Graph even if the local ID stays the same."
-    note for NodeImplementation "The Engine resolves the declared type through its registry.<br/>The implementation uses the current inputs and reports an outcome.<br/>Graph Execution retains progress and records the result."
+    note for Node "Node IDs must be unique in this graph and cannot contain “/”.<br/>Other graphs may reuse them. Points and selectors stay local.<br/>A change to the configuration changes the Node and Graph values."
+    note for NodeImplementation "The Engine resolves the node type and its implementation version.<br/>An empty version requests no specific version.<br/>An empty target_graph_id means the node calls no graph."
 ```
 
-[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Node Execution](../engine/README.md#node-execution) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Node paths](../runtime/README.md#node-paths) · [Node Execution](../engine/README.md#node-execution) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
 
 ### Edges and points
 
@@ -83,7 +85,6 @@ classDiagram
     }
     class ContainerNode["Container Node"] {
         <<Value Object>>
-        GraphReference graph_ref
     }
     class OutputNode["Output Node"] {
         <<Value Object>>
@@ -113,6 +114,7 @@ classDiagram
     ContainerNode <|-- GraphCall
     ContainerNode <|-- Iteration
     ContainerNode <|-- Loop
+    note for ContainerNode "Every Container Node names its target Graph directly<br/>in the inherited target_graph_id field."
     note for Node "A role describes the behavior requested by the declaration.<br/>Any role can start a graph. Loop progress and outstanding calls<br/>belong to the current execution."
 ```
 
@@ -202,7 +204,7 @@ sequenceDiagram
 
 ### Container
 
-[![UML class diagram. All Container Nodes have a graph reference containing only graph_id. Graph Call runs the referenced graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes a Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. Each Container Node names a supplied Graph by target_graph_id. Graph Call runs it once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes a Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
 
 [Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
@@ -213,13 +215,13 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One call to a graph bound at Engine construction
-    accDescr: The Engine binds graph_ref.graph_id to a supplied graph. Each invocation starts that graph once in the same Graph Execution and receives its published results or a failure.
+    accDescr: The Engine binds target_graph_id to a supplied graph. Each invocation starts that graph once in the same Graph Execution and receives its published results or a failure.
     participant N as Graph Call invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call
     participant R as Graph Execution<br/>«Entity, Aggregate Root»
     participant F as Child frame
-    Note over N,C: The Engine has already bound graph_ref.graph_id to a Graph.<br/>A call can only start this target.
+    Note over N,C: The Engine has already bound target_graph_id to a Graph.<br/>A call can only start this target.
     N->>N: Map caller values to input names<br/>using selectors and optional paths
     N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
@@ -232,7 +234,7 @@ sequenceDiagram
     Call-->>N: Return the recorded result
 ```
 
-[Graph references](../protocols/README.md#graph-references) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+[Graph targets](../protocols/README.md#graph-targets) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
 
 ### Branch
 
