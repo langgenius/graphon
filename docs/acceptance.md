@@ -19,11 +19,12 @@ sequenceDiagram
     Note over CI,Check: Check imports for forbidden paths and context cycles.<br/>Resolve aliases, re-exports, type references, calls and writes<br/>within a file and across helpers. Check dynamic bindings on<br/>real components when static analysis cannot resolve them.
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
-    Note over CI,Check: Allow DSL to build definitions and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
+    Note over CI,Check: Allow DSL to build immutable graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
     Note over CI,Check: Allow node declarations to use selectors and ordinary nodes<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow a node to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
     Note over CI,Check: Allow a frame to replace its own pool under Graph Execution.<br/>Reject a Node Execution that marks its Graph Execution complete,<br/>even when the two entities share a file.
-    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the DSL Importer, including delegation to a helper.
+    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
+    Note over CI,Check: Only the host manages graph versions. Reject graph version fields<br/>or catalogue lookups in Graph, Graph Execution or its frames.<br/>Allow the Engine to request a target through the resolver port.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
@@ -66,37 +67,69 @@ sequenceDiagram
     Note over CI,Suite: Accept this revision only if both checks pass, every required case<br/>passed and the executor suite used zero internal substitutes.
 ```
 
-### Graph entries and nested bodies
+### Graph entries and nested graphs
 
 > **User story** · As a graph author, I want manual and triggered launches to share one processing path so that either can run it without waiting for the other.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Select entries at import and keep runtime branches intact
-    accDescr: A User Input and two Triggers converge on shared work. The retained graph contains nested containers and a runtime decision. Only the other entries and their exclusive paths disappear.
+    accTitle: Select one starting node per graph at import
+    accDescr: The importer uses local incoming edges only. Manual and triggered launches can share work. Import preserves all branches reachable from the chosen start.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
-    Test->>I: Import User Input and two Triggers without a selection or default
-    I-->>Test: Ambiguous entry, even after reordering the nodes
-    Test->>I: Set a default, then repeat with a different explicit choice
-    I-->>Test: Default on the first import, explicit choice on the second
-    Note over Test,I: With neither choice, accept a sole root and reject zero roots.<br/>Reject a child entry or unknown ID even if a fallback exists.
+    Test->>I: Import User Input and two Triggers with no choice or default
+    I-->>Test: Ambiguous start, even after reordering nodes
+    Test->>I: Set a default, then override it on a second import
+    I-->>Test: Two independent Graph values with the corresponding paths
+    Note over Test,I: A sole node with no incoming edge qualifies even with a custom type.<br/>Reject zero candidates and any choice outside the local candidates.<br/>A start-like type with an incoming edge is ineligible.
     Test->>I: Select a Trigger whose path joins the manual path before IF-ELSE
-    I-->>Test: One incoming path to the join, both IF-ELSE exits intact
-    Note over Test,I: The other entries, their exclusive nodes, edges and nested<br/>bodies are absent. Fail import if a retained step or body<br/>requires a value from a removed producer.
+    I-->>Test: Only the selected path enters the join.<br/>Both IF-ELSE branches remain.
+    Note over Test,I: Remove the other starts, their exclusive paths and nested graphs.<br/>Reject a retained binding that requires a removed producer.
     loop Iteration inside Loop, then Loop inside Iteration
-        Test->>I: Import flat DSL with separate local entries
-        I-->>Test: Each container owns its local entry and all edges stay within a body
+        Test->>I: Import flat DSL with local starting nodes
+        I-->>Test: One immutable Graph per retained scope
+        Note over Test,I: Derive the sole start from each graph’s local edges.<br/>Graph has no graph ID, stored entry or entry ID.<br/>Changes to the source cannot change any imported graph.
         Test->>E: Run both IF-ELSE outcomes on separate executions
-        E-->>Test: Shared work runs once per launch, each call starts at its local entry
-        Note over Test,E: No events or skip records for paths removed at import.<br/>A type used only on those paths needs no registration.
+        E-->>Test: Run shared work once per launch and start each child at its own first node
+        Note over Test,E: Removed paths need no registrations and emit no events or skips.
     end
-    Test->>I: Try ambiguous ownership, a missing local entry or a cross-body edge
-    I-->>Test: Reject each malformed document before execution
+    Test->>I: Try unclear or cyclic ownership, ambiguous child starts and cross-graph edges
+    I-->>Test: Reject each invalid structure
 ```
 
 [Entry selection](../src/graphon/engine/README.md#entry-selection) · [Container](../src/graphon/nodes/README.md#container)
+
+### Edge endpoints
+
+> **User story** · As a graph author, I want two routes to enter the same node at different points so that each route keeps its intended connection after import.
+
+```mermaid
+sequenceDiagram
+    accTitle: Only explicit connection points survive import
+    accDescr: Compare stored endpoint pairs with imported points. Graphon rejects missing or invalid points on any edge. Only the edge ID may receive a default.
+    actor Test as Feature test
+    participant H as Downstream application
+    participant I as DSL Importer
+    Test->>H: Migrate an old graph using the editor’s connections
+    H->>H: Persist the points and reopen the graph
+    H->>I: Import the same stored edges
+    I-->>Test: [route, fast] → [process, urgent]<br/>[route, slow] → [process, normal]
+    Note over Test,I: Match both ends to the reopened editor connections.<br/>Add two outgoing edges with distinct points on process.<br/>Only the edge assigns direction to each point.
+    Test->>I: Repeat using sourceHandle and targetHandle<br/>with both node IDs
+    I-->>Test: Identical source and target points
+    Test->>I: Omit only the edge ID
+    I-->>Test: Default edge ID with both points unchanged
+    loop Each end of an edge, including nested and excluded paths
+        Test->>I: Omit a point, a node ID, an exit_id or a legacy handle
+        I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
+        Test->>I: Try empty IDs, invalid types, conflicting handles,<br/>malformed pairs and unknown nodes
+        I-->>Test: Reject without inventing or repairing an exit_id
+    end
+    Note over Test,I: Reject repeated exit_id values on one node across either role.<br/>Different nodes may use the same exit_id. Reject duplicate edge IDs<br/>and collisions between edge IDs and exit_id values in one graph.
+```
+
+[Edge migration](../examples/graphs/README.md#edge-migration) · [Edges and points](../src/graphon/nodes/README.md#edges-and-points) · [Branch Decision](../src/graphon/engine/README.md#branch-decision)
 
 ### Output compatibility
 
@@ -105,7 +138,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Legacy and native outputs have the same observable behavior
-    accDescr: Each Engine binds one definition. Compare the reply, file, named result and steps that follow both Output nodes.
+    accDescr: Each Engine binds one Graph. Compare the reply, file, named result and steps that follow both Output nodes.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
@@ -113,7 +146,7 @@ sequenceDiagram
     I-->>Test: Two Output nodes with original IDs, bindings and successors
     Test->>I: Import the equivalent native graph
     I-->>Test: Same output declarations and topology
-    loop One Engine per published definition
+    loop One Engine per Graph
         Test->>E: Run with Output as the only registered output type
         E-->>Test: One reply with the expected rendered text and file
         E-->>Test: Both successors run once and the caller receives the named result
@@ -187,47 +220,59 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: The same definition runs only on an Engine with the required node types
-    accDescr: A real downstream node runs through the public Engine registration API. The cases exercise isolated engines, inactive paths, inline bodies and graphs supplied at run time.
+    accTitle: Engine registration controls which graphs can run
+    accDescr: Structural import accepts unknown node types. Runtime checks use the registrations of the selected Engine, including all retained paths and child graphs.
     actor Test as Feature test
+    participant I as DSL Importer
     participant A as Engine A
     participant B as Engine B
-    Note over Test,B: Import and publish one structurally valid revision with a downstream<br/>node before registration. Bind each Engine to that same revision<br/>and give both the built-in nodes it uses.
-    Test->>A: Run the revision with the custom type missing
-    A-->>Test: Unregistered type key and graph, body and node IDs
-    Note over Test,A: Cover a retained IF-ELSE exit the inputs would bypass<br/>and a node in a nested inline body. No node in the root<br/>graph may start, including its entry.
-    Test->>A: Register the real factory and run the same revision with inputs selecting that node
-    A-->>Test: The custom node computes the expected value on the selected path
-    Test->>B: Run that revision with only Engine B’s registrations
+    Test->>I: Import a valid graph with a custom type before registration
+    I-->>Test: Immutable Graph with the original type key and configuration
+    Test->>I: Import a dangling edge
+    I-->>Test: Structural error without factory lookup
+    Test->>A: Try inspect(), loads() and run()<br/>with the same registrations
+    A-->>Test: Report missing type keys with call paths and node IDs
+    Note over Test,A: Include a retained branch the inputs would bypass, a nested inline<br/>graph and a referenced graph. No executable node may be built or run.
+    Test->>A: Register the real factory and run the same graph on the custom path
+    A-->>Test: The custom node computes the expected value
+    Test->>B: Run the same graph with only Engine B’s registrations
     B-->>Test: Same missing type
-    Note over Test,B: Supply a body with an unregistered type through a custom node at runtime.<br/>The call fails before its first child node starts. Separately, publishing<br/>a graph with a dangling edge must fail structural validation.
+    Note over Test,B: Supply a graph with an unregistered type through a custom node<br/>at runtime. The call fails before its first child node starts.
 ```
 
-[Engine preflight](../src/graphon/engine/README.md#engine) · [Graph Definition](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-definition)
+[Engine preflight](../src/graphon/engine/README.md#engine) · [Structural import](../src/graphon/engine/README.md#entry-selection)
 
 ### Nested and referenced graph calls
 
-> **User story** · As a graph author, I want to reuse a graph inside another graph so that one published definition serves many callers.
+> **User story** · As a graph author, I want callers to reuse a greeting graph so that a change for new runs leaves existing conversations intact.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Native calls preserve the same execution across graph boundaries
-    accDescr: Run the nested graph with the default Engine and local resolver. Check scope, call count, revision identity, recovery and failures using public outcomes.
+    accTitle: Nested calls use the graphs selected by the host
+    accDescr: Use a real host resolver to check scope, typed bindings, recovery across a version change and failure propagation.
     actor Test as Feature test
-    participant E as Default Engine
+    participant H as Host
+    participant E as Engine
     participant R as Graph Execution
-    Test->>E: Run Graph Call with recipient Ada and no custom registrations
-    E->>R: Open the inline body and its referenced greeting graph
+    Test->>H: Supply the root graph and<br/>a greeting graph
+    H->>E: Run with recipient Ada<br/>and built-in types
+    E->>R: Open separate frames for the<br/>inline and resolved graphs
     E-->>Test: Return message "Hello, Ada!"
-    Note over Test,R: Observe one child frame per call under one Graph Execution.<br/>Each frame owns its bindings. The parent sees only declared<br/>results, even when two frames reuse the same node ID.
-    Test->>E: Call a graph and save when work in the child frame requests input
-    Test->>R: Submit the child’s input after publishing a newer child revision
-    Test->>E: Save the updated execution and resume from that commit
-    E-->>Test: Same child revision and resume point, one result for the caller
-    Test->>E: Try a missing reference, an incompatible binding or an unregistered child type
-    E-->>Test: Reject the declared graph before root entry
+    Note over Test,R: One invocation per call and private bindings in each frame.<br/>Only declared outputs cross the boundary, even with reused node IDs.
+    Test->>H: Save another run when the<br/>child requests input
+    Test->>H: Change both graphs<br/>for future executions
+    Note over Test,H: Keep graph version mappings in host storage.<br/>Graph and the saved execution carry<br/>no graph version metadata.
+    H->>R: Submit the child’s input
+    H->>H: Restore the original graphs<br/>by execution ID
+    H->>E: Resume with the restored root and<br/>a resolver for this execution
+    E-->>Test: Original child continues once at its saved position
+    Test->>H: Start a new run
+    H-->>Test: New behavior with<br/>the same target
+    Test->>E: Try a missing target, incompatible calls or an unregistered child type
+    E-->>Test: Reject before root entry
+    Note over Test,R: For both root and child graphs, accept omitted optional inputs.<br/>Reject missing required inputs and incorrect types before entry.<br/>Missing required results or mistyped outputs fail the call.
     Test->>E: Run a valid graph whose child fails
-    E-->>Test: Propagate the failure to the caller without success outputs
+    E-->>Test: Propagate the failure without success outputs
 ```
 
 [Graph Call example](../examples/graphs/README.md#graph-call) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Graph resolver](../src/graphon/protocols/README.md#graph-resolver)
@@ -316,7 +361,7 @@ sequenceDiagram
     First-->>Test: Two concurrent items request input at the same step with distinct request IDs
     First-->>Test: run() returns Waiting after the independent item finishes
     Note over Test,First: Both items declare the same selector in separate frames.<br/>Save the Graph Execution and discard the Engine and in-memory run state.
-    Test->>Next: Load that execution and run the same revision with the default Engine
+    Test->>Next: Run the restored graph with the saved execution
     Next-->>Test: Return Waiting again with the same frames, invocations, declarations and request IDs
     Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
     Test->>Next: Reload the saved execution and run with the same graph
@@ -324,15 +369,17 @@ sequenceDiagram
     Note over Test,Next: Assert one request and one continuation for that item. The first still waits.<br/>Conflicting data, unknown IDs and IDs from another run leave both intact.<br/>Submit the first answer and resume. Compare ordered outputs, variables, exits and replies<br/>with an uninterrupted run. Observe one root entry and one copy of each reply prefix.
     Test->>First: Interrupt before delivery and let the delivery node declare its text input
     Note over Test,First: Submit revised text on Graph Execution and save with delivery ready.<br/>Discard the Engine and in-memory execution before delivery starts.
-    Test->>Next: Load by execution ID, bind the pinned graph and call run()
+    Test->>Next: Run the saved execution with the original graph from the host
     Next-->>Test: Delivery is the first node dispatched and returns its result under the original execution ID
     Note over Test,Next: Assert that delivery returns the submitted value under the saved ID.<br/>Across both Engines, observe one composition, one request and one delivery.
     Test->>Next: Bind a terminal execution and run()
     Next-->>Test: Same terminal outcome with zero node invocations
     Note over Test,Next: Preserve partial success with its exception count, and abort with its reason and outputs.
-    Test->>Next: Try a mismatched root, missing pinned child revision, missing factory or replacement inputs
+    Test->>Test: Remove the original root or a referenced graph from host storage
+    Note over Test,Next: The host must stop recovery before dispatch, even if a newer<br/>graph exists. The saved execution remains readable.
+    Test->>Next: With original graphs, try an invalid resume position, missing factory or new inputs
     Next-->>Test: Reject before scheduling work or changing the saved execution
-    Note over Test,Next: Run supported historical RuntimeState checkpoints through the public migration<br/>and startup path, including paired reply progress when needed. Match recovered<br/>work and outcomes. Reject an unidentified revision or continuation before dispatch.<br/>Report unavailable pre-migration history when replay is requested.
+    Note over Test,Next: Run supported historical RuntimeState checkpoints through the public migration<br/>and startup path, including paired reply progress when needed. Match recovered<br/>work and outcomes. Reject an unknown continuation before dispatch.<br/>Report unavailable pre-migration history when replay is requested.
 ```
 
 [Engine startup](../src/graphon/engine/README.md#engine) · [Saving a Graph Execution](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) · [Human input](../src/graphon/protocols/README.md#human-input)
@@ -355,7 +402,7 @@ sequenceDiagram
     Test->>Run: Load the saved execution and replay its history twice
     Run-->>Test: Both replays show 0 → 1 → 0, the accepted exit, the response and the failure
     Note over Test,Next: Replay ends with the saved variables and terminal outcome.<br/>Both reads leave the run unchanged and invoke zero nodes or external services.
-    Test->>Next: Explicitly retry the failed task using the source execution’s recorded inputs and prerequisites
+    Test->>Next: Retry with the original graphs, recorded inputs and committed prerequisites
     Next-->>Test: New run linked to the failure, committed predecessors reused
     Note over Test,Next: Assert the original failure and prior attempts remain readable.<br/>A retry within an active run adds an attempt under the same<br/>Graph Execution and Node Execution IDs.
 ```
@@ -376,7 +423,7 @@ sequenceDiagram
     Test->>E: Run the batch with an empty list, then with two different priorities
     E-->>Test: Empty output, then two dispositions in input order
     Test->>E: Run one item and stop after its decision commits
-    E->>R: Commit the selected exit and its pending successor together
+    E->>R: Commit the source point and pending work at the target point together
     Test->>E: Bind a fresh Engine to the same graph and saved execution
     E-->>Test: Run the recorded successor once and return its disposition
     Note over Test,R: Observe one decision and one selected path across both Engines.

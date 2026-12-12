@@ -14,23 +14,23 @@ Graph Language ports and host integrations · [Domain map](../../../docs/archite
 ```mermaid
 sequenceDiagram
     accTitle: Binding the decision function for one attempt
-    accDescr: The definition declares the decision binding. IF-ELSE or a custom node binds a callable to read-only inputs. The same Branch invokes it and validates the selected exit.
+    accDescr: The node declares the decision binding. IF-ELSE or a custom node binds a callable to read-only inputs. The same Branch invokes it and validates the selected exit.
     participant E as Graph Execution
     participant Binder as IF-ELSE or custom node
     participant B as Branch
     participant F as Bound decision function
-    Binder->>E: Supply decide() bound to this attempt’s read-only inputs and exits
+    Binder->>E: Bind decide() to read-only inputs<br/>and allowed exit IDs
     E->>B: selectExit(decide)
     B->>F: decide()
     alt IF-ELSE
-        F->>F: Evaluate bound conditions in order against captured predecessor values
+        F->>F: Check conditions in order<br/>against predecessor values
     else Custom policy
-        F->>F: Apply the policy to the bound inputs and permitted exits
+        F->>F: Apply the policy to the inputs<br/>and allowed exit IDs
     end
     F-->>B: Candidate exit ID or failure
-    alt Exactly one declared exit
+    alt The exit ID matches one outgoing edge
         B-->>E: Validated exit ID
-        E->>E: Commit the decision and pending successor
+        E->>E: Commit the selected source point<br/>and pending work at its target
     else Invalid result or function failure
         B-->>E: Failed attempt
     end
@@ -41,28 +41,30 @@ sequenceDiagram
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Graph resolution is a built-in capability
-    accDescr: The default resolver locates a referenced graph relative to the calling document. A custom resolver can use another catalogue. Both return a published revision for Engine preflight.
+    accTitle: The host supplies graphs and resolves references
+    accDescr: Each version is a separate Graph value. The host associates the root and all referenced graphs with the execution and restores those choices on resume.
     class Engine {
         <<Application Service>>
     }
+    class Graph {
+        <<Value Object>>
+    }
     class GraphResolver["Graph Resolver"] {
         <<Port>>
-        resolve(origin, reference) GraphDefinition
+        resolve(target) Graph
     }
-    class LocalResolver["Local Graph Resolver"] {
-        <<Infrastructure Service>>
-    }
-    class Catalogue["Custom catalogue"] {
+    class Host["Host application"] {
         <<Host Adapter>>
     }
-    Engine ..> GraphResolver : resolves references
-    LocalResolver ..|> GraphResolver
-    Catalogue ..|> GraphResolver
-    note for GraphResolver "Each reference resolves in the scope of the graph that declares it.<br/>A saved revision must resolve exactly or the Engine rejects startup."
+    Host ..> Engine : supplies root Graph
+    Host ..|> GraphResolver
+    Engine ..> GraphResolver : requests a target
+    GraphResolver ..> Graph : returns
+    note for GraphResolver "The host binds the resolver to the calling graph’s scope.<br/>A target can be a relative path or a catalogue key.<br/>An inline graph needs no lookup."
+    note for Host "Each version is a separate Graph. The host manages the versions<br/>of all root and referenced graphs. It records the chosen root and<br/>target mappings by execution ID, including later custom calls.<br/>Resume restores the same choices or fails before dispatch."
 ```
 
-[Graph Reference](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-reference) · [Engine preflight](../engine/README.md#engine)
+[Engine preflight](../engine/README.md#engine) · [Restoring the original graphs](../runtime/README.md#loading-an-execution)
 
 ### WorkflowTool
 
@@ -71,16 +73,18 @@ classDiagram
 ```mermaid
 sequenceDiagram
     accTitle: A custom node maps a tool call onto Graphon's native graph call
-    accDescr: Dify binds tool identity, permissions and arguments. Graphon resolves and executes the graph under its ordinary call contract.
+    accDescr: Dify binds tool identity, permissions and arguments. The host resolves the target. Graphon executes the graph under its ordinary call contract.
     participant T as Dify tool<br/>«Host Adapter»
     participant G as Engine
+    participant H as Host resolver
     participant C as Container
     participant Call as Container Call
     T->>T: Authorize tool access and map arguments to named inputs
-    T->>G: Supply a graph reference and inputs
-    G->>G: Resolve the target and check its contract and node types
-    alt Admitted
-        G->>C: start(pinned body, inputs)
+    T->>G: Supply a target and inputs
+    G->>H: resolve(target)
+    H-->>G: Graph or resolution error
+    alt Resolved graph passes the Engine’s contract and node type checks
+        G->>C: start(graph, inputs)
         C-->>G: One call handle
         G->>Call: awaitResult()
         Call-->>G: Container Result
@@ -118,15 +122,40 @@ classDiagram
 
 ### Graph inputs and results
 
+```mermaid
+classDiagram
+    direction LR
+    accTitle: A graph declares typed inputs and outputs
+    accDescr: A Port describes one typed variable and its constraints. The graph stores declarations. Each execution frame holds its own assignments.
+    class Graph {
+        <<Value Object>>
+        inputs
+        outputs
+    }
+    class Port {
+        <<Value Object>>
+        TypedVariable variable
+        required
+        selector
+        path
+    }
+    Graph "1" *-- "0..*" Port : inputs and outputs
+    note for Port "The variable declares a name and type.<br/>A selector locates a binding in a frame.<br/>An optional path selects part of its value."
+    note for Graph "Ports describe values crossing a graph boundary.<br/>Points connect nodes within that graph."
+```
+
+[Variable Selector](../variables/README.md#variable-selector) · [Edges and points](../nodes/README.md#edges-and-points)
+
 > **User story** · As a host developer, I want to supply values from my application and persist selected changes so that the same graph can run in another application.
 
 ```mermaid
 sequenceDiagram
     accTitle: A host binds ordinary graph inputs and observes committed results
-    accDescr: The host translates its sources to named typed inputs. The body declares each local binding. Only the saved execution supplies bindings on resume.
+    accDescr: The host translates its sources to named typed inputs. The graph declares typed variables and constraints for both inputs and outputs. Only the saved execution supplies bindings on resume.
     participant H as Host adapter
     participant E as Engine
     participant R as Graph Execution
+    Note over H,R: Each frame owns the assignments for one call.
     alt Start a new execution
         H->>H: Map application data to typed<br/>initialInputs by declared name
         H->>E: Engine(graph).run(initialInputs)
@@ -136,7 +165,7 @@ sequenceDiagram
         end
         E->>R: Bind the root inputs
         R->>R: Declare in the root frame,<br/>then assign supplied values
-        Note over H,R: Each body maps input names to local selectors and types.<br/>Reject missing required inputs and undeclared names.<br/>Children receive only their declared arguments.
+        Note over H,R: Reject missing required inputs and undeclared names.<br/>Children receive only their declared arguments.
     else Continue a saved execution
         H->>E: Engine(graph, execution).run()
         E->>R: Use the saved bindings
@@ -145,8 +174,9 @@ sequenceDiagram
         E-->>H: observe(change)
         H->>H: Apply host labels and persist selected assignments
     end
-    Note over H,R: Match input names to selectors through the body declaration.<br/>The host keeps labels across resumes by execution ID, frame ID<br/>and variable ID. It classifies derived values and controls access<br/>to stored data. Diagnostics omit raw values.
-    E-->>H: Return declared results on completion
+    Note over H,R: The host keeps labels across resumes by execution ID, frame ID<br/>and variable ID. It classifies derived values and controls access<br/>to stored data. Diagnostics omit raw values.
+    E->>E: Check output types and required values at completion
+    E-->>H: Return declared results or a binding failure
 ```
 
 [Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Execution events](../engine_events/README.md#execution-event)

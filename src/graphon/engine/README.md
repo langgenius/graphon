@@ -7,41 +7,66 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 
 ## Target design
 
+### Breaking change in edge import
+
+> **User story** · As an editor developer, I want the server to use the connection points I saved so that opening a graph again shows every edge in the same place.
+
+```mermaid
+sequenceDiagram
+    accTitle: Migrate stored graphs before importing them
+    accDescr: The downstream application supplies and persists missing connection points. Graphon requires explicit valid identifiers on both ends of every edge and never generates an exit_id.
+    actor H as Downstream application
+    participant S as Graph storage
+    participant I as DSL Importer
+    H->>S: Read existing graphs and their editor connections
+    H->>H: Recover or assign missing point IDs<br/>using the editor’s connection model
+    H->>S: Persist both points on every edge<br/>including nested and referenced graphs
+    Note over H,S: The editor and server read the same stored pairs.<br/>Keep valid IDs unchanged across saves and imports.
+    H->>I: Import the saved DSL
+    loop Every edge, before path selection
+        alt Explicit points
+            I->>I: Read source and target<br/>as [node_id, exit_id]
+        else Legacy node IDs with two valid handles
+            I->>I: Pair source with sourceHandle<br/>and target with targetHandle
+        end
+        break Either point is missing, incomplete, empty or invalid
+            I-->>H: Reject the document
+        end
+    end
+    Note over H,I: Graphon never generates an exit_id.<br/>Only the edge’s own ID may be omitted.<br/>Its existing default still applies.
+    I->>I: Continue structural import with the stored points
+```
+
+[Edges and points](../nodes/README.md#edges-and-points) · [Migration example](../../../examples/graphs/README.md#edge-migration) · [Edge acceptance](../../../docs/acceptance.md#edge-endpoints)
+
 ### Entry selection
 
 > **User story** · As a graph author, I want a manual start and several triggers to share downstream work so that each launch runs only the paths reachable from its entry.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Select one graph entry during DSL import
-    accDescr: The importer separates nested bodies before selecting entries. It preserves shared successors and every possible runtime branch. The Engine receives a published revision with one entry per body.
+    accTitle: Select a starting node during DSL import
+    accDescr: The importer partitions the source by direct ownership, then retains the paths reachable from one local start in each graph. Local edges determine where execution starts.
     actor Host
-    participant I as DSL Importer<br/>«DSL»
-    participant D as Graph Definition<br/>«Graph Language»
-    participant E as Engine<br/>«Execution»
-    Host->>I: Import a DSL document with an optional root entry ID
-    I->>I: Group nodes by direct owner before selecting entries
-    Note over I,D: Iteration and Loop can nest in either order.<br/>Each nested node belongs to its nearest enclosing container.<br/>A local entry must be a direct child of its container.<br/>Reject ambiguous or cyclic ownership and cross-body edges.
-    I->>I: Use the caller’s choice or, if absent, the declared default
-    Note over I,D: Only root entries compete, including User Input and Triggers.<br/>With no caller choice or default, require exactly one candidate.<br/>Reject an invalid choice without falling back.
-    loop Root body, then each retained inline body
-        I->>I: Start at the selected root or the body’s own declared entry
-        I->>I: Follow all local edges, including every Branch exit
-        Note over I,D: Keep shared successors and their remaining incoming edges.<br/>Remove other entries, their exclusive paths and any bodies they own.
+    participant I as DSL Importer
+    participant G as Graph<br/>«Value Object»
+    Host->>I: Import with an optional choice of starting node
+    I->>I: Group nodes by direct owner,<br/>then validate every edge in its scope
+    Note over I,G: Iteration and Loop can nest in either order.<br/>Reject ambiguous or cyclic ownership and edges across graphs.
+    loop Root, then each retained inline graph
+        I->>I: Find nodes with no incoming edge in this scope
+        Note over I,G: Node type plays no part. At the root, prefer the caller’s choice.<br/>Otherwise use the local DSL default or the sole candidate.<br/>Reject an invalid choice, no candidate or unresolved ambiguity.
+        I->>I: Follow all local edges from the chosen node
+        Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any inline graphs they own.<br/>Reject any required binding that lost its source.
     end
-    I->>D: Supply the retained nodes, local edges and declared bindings
-    alt Invalid entry or topology, or a required binding lost its source
-        D-->>I: Structural error
-        I-->>Host: Reject the import
-    else All retained bodies are valid
-        D-->>I: Published revision with one entry per body
-        I-->>Host: Graph Definition
-        Host->>E: Bind that revision
-        Note over I,E: Excluded paths create no work or skip records.<br/>Each Branch selects its exit at runtime.
-    end
+    I->>G: Build from local nodes, edges<br/>and typed inputs and outputs
+    Note over I,G: Both ends of an edge use Point(node_id, exit_id).<br/>Each graph has exactly one node with no incoming edge.<br/>Every other node is reachable from it.
+    G-->>I: Immutable Graph with inline Graph values
+    I-->>Host: Graph
+    Note over Host,G: Selection leaves no extra field on Graph and no skipped work.<br/>Import needs no node factories or running Engine.
 ```
 
-[Container boundaries](../nodes/README.md#container) · [Entry selection scenarios](../../../docs/acceptance.md#graph-entries-and-nested-bodies)
+[Container boundaries](../nodes/README.md#container) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Entry selection scenarios](../../../docs/acceptance.md#graph-entries-and-nested-graphs)
 
 ### Engine
 
@@ -49,56 +74,50 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: One startup path for a new or an existing Graph Execution
-    accDescr: The Engine binds one published graph and an optional execution at construction. Its run operation selects the next work from that execution after checking the graph revision and registered node types.
-    actor Host as Caller
-    participant Graph as Graph Definition
+    accTitle: Starting or continuing an execution with one supplied Graph
+    accDescr: The host supplies the original graphs on resume. The Engine checks node implementations, bindings and saved positions before dispatch. A terminal execution returns its recorded outcome.
+    actor Host
     participant E as Engine
-    participant Resolver as Graph Resolver
+    participant Resolver as Host resolver
     participant Registry as Node Type Registry
     participant Run as Graph Execution
-    Host->>E: Engine(graph, execution = None or an existing Graph Execution)
-    Note over Host,Graph: The Engine binds one published<br/>root revision for its lifetime.
-    Note over E,Registry: Built-ins include Graph Call and one output type, Output.
-    opt Caller installs a custom node
-        Host->>E: registerNodeType(typeKey, factory)
-        E->>Registry: Bind the factory to the key
+    opt Resume a saved execution
+        Host->>Host: Restore the original graphs<br/>by execution ID
+        Note over Host,E: If the original graphs are unavailable, stop here.<br/>The host keeps graph versions outside the execution.
     end
-    Host->>E: run(initialInputs?) for a new run, run() for an existing run
+    Host->>E: Engine(graph, execution = None)<br/>or Engine(graph, execution)
+    opt Register a custom node
+        Host->>E: registerNodeType(typeKey, factory)
+        E->>Registry: Bind the factory
+    end
+    Host->>E: run(initialInputs?) or run()
     opt An execution was supplied
-        E->>Run: Read pinned graph ID, revision and lifecycle status
-        break Different graph, different revision or replacement inputs
-            E-->>Host: Reject before changing the execution
+        E->>Run: Read state and pending work
+        break Replacement inputs
+            E-->>Host: Reject replacement inputs
         end
         break Terminal execution
             E-->>Host: Return the recorded outcome
         end
     end
-    E->>Graph: Read the bound root and its inline bodies
-    opt Resuming active child frames
-        E->>Run: Read pinned targets, including those supplied by custom nodes
+    loop Each referenced target, recursively
+        E->>Resolver: Resolve in the<br/>caller’s scope
+        Resolver-->>E: Graph or resolution error
     end
-    loop For each referenced graph, including nested and active targets
-        E->>Resolver: Resolve the target, using its recorded revision on resume
-        Resolver-->>E: Published graph with its entry body or a resolution error
-    end
-    break A target is missing or the declared inputs and outputs do not match
-        E-->>Host: Report the affected call before starting any node
-    end
-    E->>Registry: Resolve types on every retained path in all inline and referenced bodies
-    alt One or more keys are missing
-        E-->>Host: Report all missing keys and their graph, body and node IDs
-        Note over E,Run: Preflight finishes before constructing or scheduling any executable node.<br/>A rejected startup preserves the supplied execution.
+    E->>Registry: Look up every retained type in the root,<br/>inline and resolved graphs
+    E->>E: Check bindings, calls<br/>and saved positions
+    Note over Host,Registry: The Engine performs runtime checks for inspect(), loads() and run().<br/>A graph supplied later must pass the same checks before entry.
+    alt Unresolved target, missing types or incompatible state or bindings
+        E-->>Host: Report call paths, node IDs<br/>and missing keys
+        Note over E,Run: No executable node is built or scheduled. Saved state stays unchanged.
     else New execution
-        E->>Run: Pin the resolved revisions and open the root frame
-        E->>Run: Bind inputs and enqueue the entry invocation once
-    else Existing execution
-        break All remaining paths still wait for input
-            E-->>Host: Return Waiting with the same open requests
-        end
-        E->>Run: Continue ready work from the last committed state
-        Note over E,Run: Run and invocation IDs, frame variables and open requests survive<br/>Engine replacement. Each ready path continues at its saved position.
-        Note over E,Run: If an attempt was already in flight, reconcile any uncertain external effect<br/>or establish that repeating it is safe before authorizing a retry under its policy.
+        E->>Run: Open the root frame and bind the inputs
+        E->>Run: Enqueue the starting node once
+    else All remaining paths still wait for input
+        E-->>Host: Waiting with the same requests
+    else Existing execution with work to continue
+        E->>Run: Continue in the original frames
+        Note over E,Run: Preserve invocation IDs, variables and open requests.<br/>Reconcile uncertain external effects or establish that<br/>repeating them is safe before retrying an interrupted attempt.
     end
 ```
 
@@ -135,8 +154,6 @@ classDiagram
     class GraphExecution["Graph Execution"] {
         <<Aggregate Root>>
         executionId
-        rootRevision
-        referencedRevisions
         status
         pendingWork
         committedHistory
@@ -147,9 +164,6 @@ classDiagram
         abort(reason)
         finish()
     }
-    class GraphDefinition["Graph Definition"] {
-        <<Aggregate Root>>
-    }
     class NodeExecution["Node Execution"] {
         <<Entity>>
     }
@@ -159,11 +173,10 @@ classDiagram
     class InputRequest["Input Request"] {
         <<Entity>>
     }
-    GraphExecution "0..*" --> "1" GraphDefinition : pins root revision
     GraphExecution "1" *-- "1..*" NodeExecution : contains
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for GraphExecution "All mutable run state belongs to this aggregate or its children.<br/>Each step commits its outcome, writes, next work and history together.<br/>Each frame pins its body revision and holds its pool by value.<br/>One Graph Execution can span many calls to run(). Only a terminal<br/>outcome seals the execution and its history."
+    note for GraphExecution "All mutable run state belongs to this aggregate or its children.<br/>Each step commits its outcome, writes, next work and history together.<br/>Each frame holds its own Variable Pool by value.<br/>One Graph Execution can span many calls to run(). Only a terminal<br/>outcome seals the execution and its history."
 ```
 
 [Input Request](#input-request) · [Parallel input requests](#parallel-input-requests) · [Graph Execution lifecycle](#graph-execution-lifecycle)
@@ -224,7 +237,7 @@ classDiagram
     NodeExecution "0..*" --> "1" Node : executes
     NodeExecution "0..*" --> "1" ExecutionFrame : runs in
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for NodeExecution "A calling Node Execution owns its outstanding calls and progress.<br/>A Loop retains its loop variables. An Iteration retains each call’s<br/>input position. A retry keeps the Node Execution identity.<br/>Each fresh body call starts fresh invocations of its own Nodes."
+    note for NodeExecution "A calling Node Execution owns its outstanding calls and progress.<br/>A Loop retains its loop variables. An Iteration retains each call’s<br/>input position. A retry keeps the Node Execution identity.<br/>Each graph call starts new invocations in a separate frame."
 ```
 
 ### Input Request
@@ -347,10 +360,10 @@ sequenceDiagram
 classDiagram
     direction TB
     accTitle: Container Runner
-    accDescr: Execution supplies a caller-bound implementation of the Container port. Each start runs one pinned body in a fresh child frame.
+    accDescr: Execution supplies a caller-bound implementation of the Container port. Each start runs one immutable Graph in a fresh child frame.
     class ContainerRunner["Container Runner"] {
         <<Domain Service>>
-        start(body, inputs) ContainerCall
+        start(graph, inputs) ContainerCall
     }
     class Container["Container"] {
         <<Port>>
@@ -364,7 +377,7 @@ classDiagram
     ContainerRunner ..|> Container
     ContainerRunner ..> GraphExecution : opens calls through
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>A custom node that supplies a body at runtime triggers the same<br/>preflight before child entry. Binding errors and unhandled failures<br/>settle the call with their cause. Success returns declared outputs."
+    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>A custom node that supplies a graph at runtime triggers the same<br/>preflight before child entry. Binding errors and unhandled failures<br/>settle the call with their cause. Success returns declared outputs."
 ```
 
 ### Branch Decision
@@ -376,13 +389,13 @@ classDiagram
     accDescr: The immutable accepted exit for one Branch invocation.
     class BranchDecision["Branch Decision"] {
         <<Value Object>>
-        selectedExit
+        Point selectedSource
     }
     class NodeExecution["Node Execution"] {
         <<Entity>>
     }
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for BranchDecision "Branch returns one validated exit. Graph Execution records it on<br/>the Node Execution and commits the pending successor with it.<br/>Resume uses the recorded choice. A failed decision attempt<br/>enables no branch successor."
+    note for BranchDecision "Branch selects an exit ID among this node’s outgoing edges.<br/>Graph Execution commits the selected source point and the<br/>pending work at the target point together.<br/>Resume uses the recorded choice. A failed decision attempt<br/>enables no branch successor."
 ```
 
 ### Scheduler
@@ -391,10 +404,10 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Scheduler
-    accDescr: Determines ready work from the pinned definition and the outcomes of Node Executions in a frame.
+    accDescr: Determines ready work from the supplied Graph and the outcomes of Node Executions in a frame.
     class Scheduler["Scheduler"] {
         <<Domain Service>>
-        findReadyWork(frame)
+        findReadyWork(graph, frame)
     }
     class Node["Node"] {
         <<Entity>>
@@ -421,16 +434,17 @@ sequenceDiagram
     participant Graph as Graph.init
     participant Scope as Executable graph
     participant E as Engine
-    Loader->>Loader: Check default factory support and select a root
+    Loader->>Loader: loads() calls inspect() to check default factory support
+    Loader->>Loader: Use the supplied root ID or find the sole node of type start
     Loader->>Graph: Supply the root ID, graph configuration and node factory
     Graph->>Scope: Construct the nodes and edges in scope
+    Note over Graph,Scope: A missing sourceHandle currently defaults to "source".<br/>The edge keeps the target node ID without a target point.
     Graph->>Scope: Mark other roots and their exclusive paths skipped
     Graph-->>Loader: Executable graph
     Loader->>E: Construct with the graph and RuntimeState
-    Note over Loader,E: The target importer removes excluded paths and returns a Graph Definition.<br/>The caller binds that definition to an Engine.
 ```
 
-[DSL loader](../dsl/importer.py) · [Current root handling](../graph/graph.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
+[DSL loader](../dsl/importer.py) · [Importer cases](../../../tests/dsl/test_importer.py) · [Current root and edge handling](../graph/graph.py) · [Current edge](../graph/edge.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
 
 > **User story** · As a host developer, I want to register a custom node on one Engine so that other Engines keep their own registrations.
 
@@ -475,7 +489,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: An unknown category ID can currently take the first exit
-    accDescr: When a model returns an unknown category ID, the classifier uses the first configured class as the successful exit. The target Branch validates the ID returned by its decision function.
+    accDescr: When a model returns an unknown category ID, the classifier uses the first configured class as the successful exit. The target Branch validates the exit ID returned by its decision function.
     participant Model as Model adapter
     participant Classifier as Question classifier
     participant Engine as Graphon engine

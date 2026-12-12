@@ -27,14 +27,11 @@ Select a class in the domain map to open the README for its module. Each module
 owns its detailed UML. Sequences, activities and lifecycle diagrams open with
 a short English user story naming the role, goal and benefit.
 
-The DSL import and Graph definitions guides describe the revision in
-[#476](https://github.com/langgenius/graphon/pull/476), including its
-`import_definition()` API and [five example graphs](../examples/graphs/README.md).
-In this checkout, use [`graphon.dsl.inspect()` and `loads()`](../src/graphon/dsl/importer.py)
-to check DSL support and build an Engine.
+The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
+design after edge migration. See [Current gap](../src/graphon/engine/README.md#current-gap)
+for the loader in this checkout.
 
-- [DSL import](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/dsl/README.md) · [Entry selection](../src/graphon/engine/README.md#entry-selection)
-- [Graph definitions](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md)
+- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Breaking change in edge import](../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Graph resolution](../src/graphon/protocols/README.md#graph-resolver)
 - [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Legacy end and answer](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes)
 - [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)

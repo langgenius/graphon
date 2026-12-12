@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="877" viewBox="0 0 1120 877"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Resuming an interrupted Graph Execution</title>
-  <desc id="description">The Engine receives InputRequired while preparing a message. The host saves the open request and its resume point before notifying the editor. The editor submits revised text. The host loads the waiting execution, submits the response once and saves. Graph Execution assigns the declared text variable, marks the request Submitted and makes the original work ready together. A replacement Engine continues the same step, which reads the value from its frame. Delivery uses the edited message.</desc>
+  <desc id="description">The Engine receives InputRequired while preparing a message. The host saves the open request and its resume point before notifying the editor. The editor submits revised text. The host loads the waiting execution, submits the response once and saves. Graph Execution assigns the declared text variable, marks the request Submitted and makes the original work ready together. The host restores the original graphs. A replacement Engine continues the same step, which reads the value from its frame. Delivery uses the edited message.</desc>
   <defs>
     <marker id="call" viewBox="0 0 10 10" markerWidth="9" markerHeight="9" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#425c6c"/>
@@ -61,7 +61,7 @@
     </a>
   </g>
   <g class="lifeline">
-    <path d="M57 88 V281 M265 88 V861 M467 78 V241 M685 78 V861 M886 78 V861 M1010 549 V861"/>
+    <path d="M57 88 V281 M265 88 V861 M467 78 V241 M685 78 V861 M886 78 V861 M1010 572 V861"/>
   </g>
   <g>
     <text class="label" x="576" y="106">Declare [compose, text] and open the request</text>
@@ -97,10 +97,12 @@
     <path class="reply" d="M685 448 H265"/>
     <text class="label" x="575" y="474">save(updated execution)</text>
     <path class="message" d="M265 482 H886"/>
-    <text class="label" x="584" y="511">«create» Engine(pinned graph, updated execution)</text>
-    <path class="create" d="M265 519 H916"/>
+    <text class="label" x="575" y="504">Restore the original graphs by execution ID</text>
+    <path class="message" d="M265 512 H886"/>
+    <text class="label" x="584" y="534">«create» Engine(graph, updated execution)</text>
+    <path class="create" d="M265 542 H916"/>
   </g>
-  <g id="replacement-engine" class="participant">
+  <g id="replacement-engine" class="participant" transform="translate(0 23)">
     <a href="../../src/graphon/engine/README.md#engine" aria-label="Replacement Engine design">
       <rect x="916" y="490" width="188" height="59" rx="3"/>
       <text class="role" x="1010" y="512">«Application Service»</text>
@@ -110,7 +112,7 @@
   <g>
     <text class="label" x="637" y="572">run()</text>
     <path class="message" d="M265 580 H1010"/>
-    <text class="label" x="865" y="625">Check revisions and registered node types</text>
+    <text class="label" x="865" y="625">Check bindings and registered node types</text>
     <path class="message" d="M1010 613 h28 v17 h-28"/>
     <text class="label" x="847" y="651">Load the work ready to continue</text>
     <path class="message" d="M1010 659 H685"/>

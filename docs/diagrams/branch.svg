@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Branch contract and decision functions</title>
-  <desc id="description">The IF-ELSE function captures ordered conditions and predecessor values. A custom decision policy implements the same contract. Branch invokes the injected function and accepts exactly one declared exit ID. Graph Execution records the Branch Decision and pending successor together. Resume uses the committed decision.</desc>
+  <desc id="description">The IF-ELSE function captures ordered conditions and predecessor values. A custom decision policy implements the same contract. Branch matches the returned exit ID to one outgoing edge. Graph Execution commits the source point and pending work at the target together. Resume uses the committed decision.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -103,7 +103,7 @@
       <text class="name" x="140" y="43">Custom decision function</text>
       <path class="divider" d="M0 55 H280"/>
       <text class="member" x="12" y="77">binds inputs and allowed exits</text>
-      <text class="member" x="12" y="96">applies a policy and returns an exit ID</text>
+      <text class="member" x="12" y="96">returns the chosen exit ID</text>
     </a>
   </g>
   <g id="branch" class="classifier" transform="translate(397 243)">
@@ -113,14 +113,14 @@
       <text class="role" x="193" y="20">«Entity»</text>
       <text class="name" x="193" y="43">Branch</text>
       <path class="divider" d="M0 55 H386"/>
-      <text class="member" x="12" y="77">decision binding, declared exits [2..*] {unique}</text>
+      <text class="member" x="12" y="77">decision binding, allowed exit IDs [2..*]</text>
       <text class="member" x="12" y="96">selectExit(decide : Decision Function) : ExitId</text>
     </a>
   </g>
   <g class="uml-note">
     <path class="note-paper" d="M834 234 h308 l12 12 v90 h-320 Z"/>
     <path class="fold" d="M1142 234 v12 h12"/>
-    <text class="note-text" x="846" y="257">Accept exactly one declared exit ID.</text>
+    <text class="note-text" x="846" y="257">Match the exit ID to one outgoing edge.</text>
     <text class="note-text" x="846" y="277">A missing, unknown or ambiguous ID</text>
     <text class="note-text" x="846" y="297">or a function error fails the attempt before</text>
     <text class="note-text" x="846" y="317">any branch successor starts.</text>
@@ -152,13 +152,13 @@
       <text class="role" x="140" y="20">«Value Object»</text>
       <text class="name" x="140" y="43">Branch Decision</text>
       <path class="divider" d="M0 55 H280"/>
-      <text class="member" x="12" y="77">selected exit</text>
+      <text class="member" x="12" y="77">selected source : Point</text>
     </a>
   </g>
   <g class="uml-note">
     <path class="note-paper" d="M29 546 h1113 l12 12 v50 h-1125 Z"/>
     <path class="fold" d="M1142 546 v12 h12"/>
-    <text class="note-text" x="41" y="569">Graph Execution commits the accepted exit and its pending successor together. Resume uses the recorded exit for any pending work.</text>
+    <text class="note-text" x="41" y="569">Graph Execution commits the selected source point and pending work at the target point together. Resume uses the recorded choice.</text>
     <text class="note-text" x="41" y="589">A retry of an uncommitted attempt may invoke a fresh function bound to that attempt’s inputs.</text>
   </g>
 </svg>
