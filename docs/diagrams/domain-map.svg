@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1270" height="946" viewBox="0 0 1270 946"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Each Engine is bound to one Graph Definition and can receive an existing Graph Execution. On InputRequired, Graph Execution declares variables in the requesting frame and the Engine asks for input. A submission assigns the variables and marks the request Submitted. Parallel paths continue independently. If all remaining paths wait, run returns and the same execution can resume. Preflight resolves nested and referenced bodies and checks their node types. A new execution begins at the root. A supplied execution continues from its recorded state. Graph Execution owns the entire run from its first step to its terminal outcome, including frames, variables, input requests and their outcomes, decisions and pending work. Select a class to open its guide.</desc>
+  <desc id="description">The Workflow Importer selects one entry per body and retains all reachable branches and shared successors. Iteration and Loop can nest in either order. Graph Call runs an inline body or a referenced graph. Output can publish values or a reply before a successor runs. Each Engine checks the types in the published graph and its nested and referenced bodies before starting or continuing a Graph Execution. The execution owns its frames, Node Executions, variables, input requests, decisions and pending work. A submission assigns input variables and releases the requesting path. Other paths can proceed independently. If all remaining paths wait, the same execution can resume later. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -53,7 +53,7 @@
     <text class="package-role" x="683" y="79">«Bounded Context»</text>
   </g>
   <g class="relation association" data-source="engine" data-target="graph-definition">
-    <title>An Engine is bound to one published root graph revision. It checks all declared paths, inline bodies and referenced graphs before dispatch.</title>
+    <title>An Engine is bound to one published root graph revision. It checks every retained type in the root, inline bodies and referenced graphs before dispatch.</title>
     <path d="M713 148 H579 V235"/>
     <text class="verb" x="646" y="136">binds one graph</text>
     <text class="count" x="568" y="227">1</text>
@@ -96,11 +96,16 @@
   <g class="uml-note">
     <path class="note-paper" d="M44 102 h443 l12 12 v67 h-455 Z"/>
     <path class="fold" d="M487 102 v12 h12"/>
-    <text class="note-text" x="56" y="126">Graph Definition checks entries, edges and body boundaries.</text>
-    <text class="note-text" x="56" y="146">A Graph Call runs an inline body or a referenced graph.</text>
-    <text class="note-text" x="56" y="166">The Engine checks node types before execution.</text>
+    <text class="note-text" x="56" y="126">User Input and Triggers can coexist. Import selects one root.</text>
+    <text class="note-text" x="56" y="146">Each nested body has its own entry and local edges.</text>
+    <text class="note-text" x="56" y="166">The Engine checks all retained node types before execution.</text>
   </g>
   <g transform="translate(0 138)">
+  <g class="relation dependency" data-source="workflow-importer" data-target="graph-definition">
+    <title>The importer produces a revision containing all paths reachable from the selected entry in each body.</title>
+    <path d="M268 141 H377"/>
+    <text class="verb" x="322" y="129">produces</text>
+  </g>
   <g class="relation association" data-source="graph-execution" data-target="graph-definition">
     <title>Pins the root Graph Definition revision.</title>
     <path d="M737 139 H615"/>
@@ -129,6 +134,10 @@
   <g class="relation generalization" data-source="graph-call" data-target="node">
     <title>Graph Call is a built-in Node.</title>
     <path d="M548 507 V473 H389 V450"/>
+  </g>
+  <g class="relation generalization" data-source="output" data-target="node">
+    <title>Output is the single node type for publishing results and replies. It can have successors.</title>
+    <path d="M466 409 H412"/>
   </g>
   <g class="relation generalization" data-source="branch" data-target="node">
     <title>Branch is a Node.</title>
@@ -214,6 +223,16 @@
     <path d="M794 673 V615 H704 V164 H737"/>
     <text class="verb" x="748" y="606">opens calls</text>
   </g>
+  <g id="workflow-importer" class="classifier" transform="translate(44 97)">
+    <title>Workflow Importer — «Application Service»</title>
+    <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Workflow import and entry selection">
+      <rect width="224" height="88"/>
+      <text class="role" x="112" y="20">«Application Service»</text>
+      <text class="name" x="112" y="43">Workflow Importer</text>
+      <path class="divider" d="M0 55 H224"/>
+      <text class="member" x="12" y="77">retain all reachable paths</text>
+    </a>
+  </g>
   <g id="graph-definition" class="classifier aggregate" transform="translate(377 97)">
     <title>Graph Definition — «Aggregate Root»</title>
     <a href="https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-definition" aria-label="Graph Definition design">
@@ -231,7 +250,7 @@
       <text class="role" x="119" y="20">«Entity»</text>
       <text class="name" x="119" y="43">Graph Body</text>
       <path class="divider" d="M0 55 H238"/>
-      <text class="member" x="12" y="77">entry, inputs, outputs</text>
+      <text class="member" x="12" y="77">one local entry, inputs, outputs</text>
     </a>
   </g>
   <g id="edge" class="classifier" transform="translate(44 222)">
@@ -252,6 +271,16 @@
       <text class="name" x="86" y="43">Node</text>
       <path class="divider" d="M0 55 H172"/>
       <text class="member" x="12" y="77">type key, declared exits</text>
+    </a>
+  </g>
+  <g id="output" class="classifier" transform="translate(466 368)">
+    <title>Output — «Entity»</title>
+    <a href="../../src/graphon/nodes/README.md#output" aria-label="Output design">
+      <rect width="149" height="82"/>
+      <text class="role" x="74.5" y="20">«Entity»</text>
+      <text class="name" x="74.5" y="43">Output</text>
+      <path class="divider" d="M0 55 H149"/>
+      <text class="member" x="12" y="77">values and replies</text>
     </a>
   </g>
   <g id="branch" class="classifier" transform="translate(35 507)">

@@ -13,7 +13,7 @@ Supporting subdomain · [Domain map](../../../../../../docs/architecture.md#doma
 classDiagram
     direction TB
     accTitle: Reply stream
-    accDescr: Projects one run’s selected branches, committed values and node output into an ordered reply for a reader.
+    accDescr: Projects the reply bindings of Output nodes on selected paths into an ordered stream for a reader.
     class ReplyStream["Reply stream"] {
         <<Projection>>
         observe(event)
@@ -23,8 +23,10 @@ classDiagram
         <<Domain Event>>
     }
     ReplyStream ..> ExecutionEvent : derives replies from
-    note for ReplyStream "Only selected paths contribute replies. Parallel work can finish in any<br/>order while an ordered Iteration presents replies in input order.<br/>Each reply stays contiguous. Waiting to present a reply never blocks<br/>other work or the delivery of an input request."
+    note for ReplyStream "Output nodes on selected paths supply the replies.<br/>Parallel work can finish in any order while an ordered Iteration<br/>presents replies in input order. Each reply stays contiguous.<br/>Waiting to release a reply never blocks work or an input request."
 ```
+
+[Output](../../../../nodes/README.md#output) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
 
 ### Reply lifecycle
 
@@ -55,3 +57,27 @@ sequenceDiagram
 ```
 
 [Reply delivery](../../../../protocols/README.md#reply-delivery) · [Saving progress](../../../../runtime/README.md#saving-a-graph-execution) · [Ordering scenarios](../../../../../../tests/engine/test_response_reply_ordering.py) · [Nested reply recovery](../../../../../../tests/engine/test_response_stream_resume.py)
+
+---
+
+## Current gap
+
+```mermaid
+classDiagram
+    direction LR
+    accTitle: The reply stream still interprets two legacy formats
+    accDescr: The current response filter reads distinct Answer and End configurations when preparing reply templates for child frames.
+    class FrameGraph["Child frame graph"] {
+        <<Projection>>
+    }
+    class AnswerNodeData {
+        <<Node Configuration>>
+    }
+    class EndNodeData {
+        <<Node Configuration>>
+    }
+    FrameGraph ..> AnswerNodeData : reads a reply template
+    FrameGraph ..> EndNodeData : reads named outputs
+```
+
+[Current template selection](frame_graph.py) · [Legacy node construction](../../../../dsl/node_factory.py)

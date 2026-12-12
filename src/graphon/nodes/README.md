@@ -25,15 +25,59 @@ classDiagram
         <<Entity>>
     }
     NodeExecution "0..*" --> "1" Node : executes
-    note for Node "The declaration keeps the requested type key and configuration.<br/>An ordinary step has one exit. A terminal has none and returns<br/>the body’s declared results. Each invocation has its own Node<br/>Execution. Retries belong to that invocation."
+    note for Node "The declaration keeps the requested type key and configuration.<br/>Outgoing edges determine which steps can follow. A path ends<br/>when it has no successor. Each invocation has its own Node<br/>Execution. Retries belong to that invocation."
     note for NodeExecution "At an interruption, the node declares each input’s name and type.<br/>On resume, the same invocation reads [nodeId, variableName]<br/>from its frame and continues from the saved position."
 ```
 
-[Graph Call](#graph-call) · [Branch](#branch) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Output](#output) · [Graph Call](#graph-call) · [Branch](#branch) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+
+### Output
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: One Output node type for named results and replies
+    accDescr: Output publishes bound values. A reply uses a template and optional attachments. The execution can continue along the node’s outgoing edges.
+    class Node {
+        <<Entity>>
+    }
+    class Output {
+        <<Entity>>
+        bindings
+        publish(values)
+    }
+    Node <|-- Output
+    note for Output "An Output publishes named values. A reply is a binding for<br/>rendered text and optional attachments. A body can contain<br/>several Outputs. Each may have successors."
+    note for Node "The execution follows the declared edges after each step.<br/>Only completion of the body returns its declared results to the caller."
+```
+
+> **User story** · As a workflow author, I want my imported workflow to emit a reply and keep running so that users can follow its progress.
+
+```mermaid
+sequenceDiagram
+    accTitle: Translate legacy outputs at the DSL boundary
+    accDescr: The importer preserves the node identity, output bindings and edges. The Engine sees the same output type for legacy and native workflows.
+    participant I as Workflow Importer
+    participant D as Graph Definition
+    participant E as Engine
+    alt Legacy end
+        I->>D: Declare output with the original names and value selectors
+    else Legacy answer
+        I->>D: Declare output with the reply text template and its file bindings
+    end
+    Note over I,D: Keep the node ID, downstream bindings and retained edges.<br/>Only the importer handles legacy type keys.
+    E->>D: Read the published node
+    D-->>E: output with its bindings and exits
+    E->>E: Publish and follow<br/>outgoing edges
+```
+
+[Reply stream](../engine/filter/builtin/response_stream/README.md#reply-stream) · [Output scenarios](../../../docs/acceptance.md#output-compatibility)
 
 ### Container
 
-[![UML class diagram. Graph Call starts an inline or referenced body once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. Container accepts the resolved Graph Body and typed inputs at start and returns a handle to the declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. Graph Call starts an inline or referenced body once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call starts at its own body’s local entry with typed inputs and returns a handle to its declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+
+[Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
 ### Graph Call
 
