@@ -157,17 +157,17 @@ sequenceDiagram
 classDiagram
     direction TB
     accTitle: Nodes request only the file operations they use
-    accDescr: The host supplies files as values and binds byte access for nodes that need it. Only the host interprets references, manages storage and publishes links.
+    accDescr: The host supplies file references and binds byte access for nodes that need it. Only the host interprets content IDs, manages storage and publishes links.
     class Node {
         <<Entity>>
     }
     class Reader["File Reader"] {
         <<Port>>
-        open(reference) ByteStream
+        open(reference: FileReference) ByteStream
     }
     class Writer["File Writer"] {
         <<Port>>
-        store(content, metadata) FileValue
+        store(content, metadata) FileReference
     }
     class FileStore["Host File Store"] {
         <<Host Adapter>>
@@ -176,11 +176,11 @@ classDiagram
     Node ..> Writer : produces a file
     FileStore ..|> Reader
     FileStore ..|> Writer
-    note for FileStore "The host turns each source into a File Value before run or submitInput.<br/>It owns classification, access checks, storage and link generation.<br/>A write returns a File Value referencing the exact content stored."
-    note for Reader "Open returns the referenced bytes or fails if they are unavailable.<br/>Passing a file, inspecting metadata and replaying history<br/>require no reader."
+    note for FileStore "The host supplies a FileReference to run or submitInput.<br/>It owns classification, access checks, storage and link generation.<br/>A write returns a reference to the exact content stored."
+    note for Reader "Open returns the referenced bytes or fails if they are unavailable.<br/>Passing a reference, inspecting metadata and replaying history<br/>require no reader."
 ```
 
-[File value](../variables/README.md#file-value) · [Human input](#human-input) · [Model calls](../model_runtime/README.md#model-capabilities)
+[File reference](../variables/README.md#file-reference) · [Human input](#human-input) · [Model calls](../model_runtime/README.md#model-capabilities)
 
 ### Reply delivery
 

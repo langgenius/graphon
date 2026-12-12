@@ -136,16 +136,16 @@ sequenceDiagram
     participant E as Engine
     participant R as Graph Execution
     Test->>H: Store a document with a known MIME type
-    H->>E: Supply an Integer for a Number input,<br/>nested arrays and an empty file array
+    H->>E: Supply an Integer for a Number input,<br/>nested arrays and an empty array of FileReference
     E-->>H: Report committed changes<br/>and request a file
     Note over Test,E: Match assignments to host labels by binding identity.<br/>Rejected writes emit no changes. Diagnostics omit raw values.
     Note over Test,R: Check Integer then Float under the same Number binding ID.<br/>Reject Boolean as Number, Float as Integer and a wrong nested item.<br/>Each rejected assignment preserves the prior binding and pool.
-    H->>R: Submit the file and save the execution
+    H->>R: Submit the FileReference and save the execution
     Test->>R: Reload and inspect without file access
     R-->>Test: Same binding IDs, concrete types, empty array type,<br/>file reference and MIME type
     H->>E: Resume with a reader<br/>and no replacement inputs
-    E-->>H: Rendered reply and the<br/>original file as an attachment
-    Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or unassigned placeholder without changing its binding.<br/>Pass the file through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
+    E-->>H: Rendered reply with the<br/>original attachment reference
+    Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or unassigned placeholder without changing its binding.<br/>Pass the reference through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
 ```
 
 [Typed values](../src/graphon/variables/README.md#typed-value) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
