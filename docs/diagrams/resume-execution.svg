@@ -87,11 +87,11 @@
     <path class="message" d="M57 277 H265"/>
     <text class="label" x="575" y="303">load(executionId)</text>
     <path class="message" d="M265 311 H886"/>
-    <text class="label" x="575" y="337">Open request, resume point and unassigned text variable</text>
+    <text class="label" x="575" y="337">Open request, resume point and text declared with None</text>
     <path class="reply" d="M886 345 H265"/>
     <text class="label command" x="475" y="374">submitInput(inputRequestId, {text: revisedText})</text>
     <path class="message" d="M265 382 H685"/>
-    <text class="label" x="478" y="409">Assign [compose, text] and mark the request Submitted</text>
+    <text class="label" x="478" y="409">Assign Some(revisedText) and mark the request Submitted</text>
     <path class="message" d="M685 396 h28 v17 h-28"/>
     <text class="label" x="475" y="440">Only the interrupted work becomes ready</text>
     <path class="reply" d="M685 448 H265"/>

@@ -150,7 +150,7 @@ classDiagram
     Part <|-- Placeholder
     Placeholder --> "1" Selector : binding
     Placeholder --> "0..1" Path : within value
-    note for Template "Render against the invocation’s read-only inputs.<br/>Keep literal text and repeated placeholders in order.<br/>A missing or unassigned binding or an invalid path fails rendering."
+    note for Template "Render against the invocation’s read-only inputs.<br/>Keep literal text and repeated placeholders in order.<br/>A missing selector, a value of None or an invalid path fails rendering."
     note for Placeholder "Interpolate text and scalar values once.<br/>Bind structured values and file attachments directly<br/>to preserve their types."
 ```
 

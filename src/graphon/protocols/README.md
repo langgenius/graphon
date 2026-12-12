@@ -124,31 +124,29 @@ classDiagram
 ```mermaid
 classDiagram
     direction LR
-    accTitle: Graph inputs and outputs are lists of typed variables
-    accDescr: Each input and output of a Graph declares only a name and a type. Callers map arguments to input names. Output nodes map local values to result names.
+    accTitle: Graph inputs and outputs use Variable
+    accDescr: Graph inputs and outputs declare the same Variable type used in the pool. Callers and Output nodes map values by name.
     class Graph {
         <<Value Object>>
         id
-        TypedVariable[] inputs
-        TypedVariable[] outputs
+        Variable[] inputs
+        Variable[] outputs
     }
-    class TypedVariable["Typed Variable"] {
+    class Variable {
         <<Value Object>>
-        name
-        ValueType type
     }
-    Graph ..> TypedVariable : declares
-    note for Graph "The entry graph and every referenced graph share this contract.<br/>Callers and Output nodes keep selectors and value paths<br/>in their own mappings."
+    Graph ..> Variable : declares
+    note for Graph "Each declaration is a Variable(name, type, None).<br/>Callers and Output nodes keep selectors and paths in their mappings."
 ```
 
-[Typed declarations and bindings](../variables/README.md#variable) · [Variable Selector](../variables/README.md#variable-selector) · [Output](../nodes/README.md#output)
+[Variable](../variables/README.md#variable) · [Variable Selector](../variables/README.md#variable-selector) · [Output](../nodes/README.md#output)
 
 > **User story** · As a host developer, I want two applications to use the same graph even when only one requires a particular field.
 
 ```mermaid
 sequenceDiagram
     accTitle: The host applies its own rules for required fields
-    accDescr: The host decides which inputs to require and which results it needs. The Engine checks the names and types of supplied values. The frame preserves the distinction between omission and explicit Null.
+    accDescr: The host decides which inputs to require and which results it needs. The Engine checks the names and types of supplied values. An omitted input causes no assignment. An explicit None clears the value while keeping its declaration.
     participant H as Host adapter
     participant E as Engine
     participant R as Graph Execution
@@ -161,7 +159,7 @@ sequenceDiagram
         end
         E->>R: Bind inputs in the root frame
         R->>R: Declare each input and assign<br/>only the supplied values
-        Note over H,R: An omitted input stays unassigned. An explicit Null is a value.<br/>Child frames follow the same rules.
+        Note over H,R: Omission leaves the frame variable at None with no assignment.<br/>For a supplied field, record an assignment of None to clear it<br/>or Some(value) to set it. Child frames follow the same rules.
     else Continue a saved execution
         H->>E: Engine(graphs, entry, execution).run()
         E->>R: Use the saved bindings
@@ -172,7 +170,7 @@ sequenceDiagram
     end
     E->>E: At completion, check names and types<br/>of published results against graph outputs
     alt Valid results
-        E-->>H: Return only published results, including explicit Nulls
+        E-->>H: Return published names, including those explicitly set to None
         H->>H: Apply application rules to the results
     else Invalid result binding
         E-->>H: Report the binding failure
@@ -242,7 +240,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: One submission fills the declared inputs and settles the request
+    accTitle: One valid submission settles the request
     accDescr: The caller presents fields from InputRequested. Graph Execution derives the target frame and selectors from the request. The same command accepts input while the Engine is active or after run has returned.
     participant E as Engine
     participant R as Graph Execution
@@ -261,7 +259,7 @@ sequenceDiagram
     else Already closed
         R-->>H: Acknowledge an identical answer or reject a conflict
     else Valid response to an open request
-        R->>R: Assign the declared variables, mark Submitted and enable this work once
+        R->>R: Assign only supplied fields, mark Submitted and enable this work once
         R-->>H: Accepted
         Note over R,H: Save the updated execution before dispatch in a durable run.<br/>The caller supplies field values only. Graph Execution owns<br/>the selector mapping, request status and scheduling state.
         alt A run is active

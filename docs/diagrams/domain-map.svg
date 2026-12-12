@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer extracts each retained scope as a Graph with a unique ID, local nodes and edges, and typed inputs and outputs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. Graph references carry only a graph ID. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one Node Execution to its history. Variables defines pools, selectors and typed bindings. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts each retained scope as a Graph with a unique ID, local nodes and edges, and typed inputs and outputs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. Graph references carry only a graph ID. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. A selector keys each variable within a pool. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -91,8 +91,8 @@
         <text class="name" x="119" y="43">Graph</text>
         <path class="divider" d="M0 55 H238"/>
         <text class="member" x="12" y="76">id</text>
-        <text class="member" x="12" y="95">inputs : TypedVariable [0..*]</text>
-        <text class="member" x="12" y="114">outputs : TypedVariable [0..*]</text>
+        <text class="member" x="12" y="95">inputs : Variable [0..*]</text>
+        <text class="member" x="12" y="114">outputs : Variable [0..*]</text>
       </a>
     </g>
     <g id="edge" class="classifier" transform="translate(42 411)">
@@ -225,15 +225,15 @@
         <text class="role" x="102.5" y="20">«Entity»</text>
         <text class="name" x="102.5" y="43">Input Request</text>
         <path class="divider" d="M0 55 H205"/>
-        <text class="member" x="12" y="77">status, inputs, resume point</text>
+        <text class="member" x="12" y="77">status, fields, resume point</text>
       </a>
     </g>
     <path d="M1195 368 V375 M1195 386 V394" stroke="#82959e" stroke-dasharray="4 4"/>
     <g class="uml-note">
       <path class="note-paper" d="M1086 394 h218 l12 12 v49 h-230 Z"/>
       <path class="fold" d="M1304 394 v12 h12"/>
-      <text class="note-text" x="1098" y="419">The requesting node declares</text>
-      <text class="note-text" x="1098" y="439">the names and types it needs.</text>
+      <text class="note-text" x="1098" y="419">The request keeps field rules.</text>
+      <text class="note-text" x="1098" y="439">The frame’s pool holds values.</text>
     </g>
     <g id="node-execution" class="classifier" transform="translate(751 493)">
       <title>Node Execution — «Value Object»</title>
@@ -340,17 +340,7 @@
         <text class="role" x="108.5" y="20">«Value Object»</text>
         <text class="name" x="108.5" y="43">Typed Value</text>
         <path class="divider" d="M0 55 H217"/>
-        <text class="member" x="12" y="77">type and contents</text>
-      </a>
-    </g>
-    <g id="variable" class="classifier" transform="translate(797 1051)">
-      <title>Variable — «Entity»</title>
-      <a href="../../src/graphon/variables/README.md#variable" aria-label="Variable design">
-        <rect width="202" height="86"/>
-        <text class="role" x="101" y="20">«Entity»</text>
-        <text class="name" x="101" y="43">Variable</text>
-        <path class="divider" d="M0 55 H202"/>
-        <text class="member" x="12" y="77">identity and assignment</text>
+        <text class="member" x="12" y="77">concrete type and contents</text>
       </a>
     </g>
     <g id="variable-pool" class="classifier" transform="translate(1084 996)">
@@ -360,17 +350,17 @@
         <text class="role" x="116.5" y="20">«Value Object»</text>
         <text class="name" x="116.5" y="43">Variable Pool</text>
         <path class="divider" d="M0 55 H233"/>
-        <text class="member" x="12" y="77">a write returns a new pool</text>
+        <text class="member" x="12" y="77">replace a variable by selector</text>
       </a>
     </g>
-    <g id="typed-variable" class="classifier" transform="translate(1084 1111)">
-      <title>Typed Variable — «Value Object»</title>
-      <a href="../../src/graphon/variables/README.md#variable" aria-label="Typed variable declaration and runtime binding">
+    <g id="variable" class="classifier" transform="translate(1084 1111)">
+      <title>Variable — «Value Object»</title>
+      <a href="../../src/graphon/variables/README.md#variable" aria-label="Variable design">
         <rect width="233" height="86"/>
         <text class="role" x="116.5" y="20">«Value Object»</text>
-        <text class="name" x="116.5" y="43">Typed Variable</text>
+        <text class="name" x="116.5" y="43">Variable</text>
         <path class="divider" d="M0 55 H233"/>
-        <text class="member" x="12" y="77">name and type</text>
+        <text class="member" x="12" y="77">name, type T, value : Option&lt;T&gt;</text>
       </a>
     </g>
   </g>
@@ -513,28 +503,20 @@
     <path d="M355 627 V655 H426 V774 H344 V921 H646 V996"/>
     <text class="verb" x="497" y="916">uses selectors</text>
   </g>
+  <g class="relation dependency" data-source="variable-pool" data-target="variable-selector">
+    <title>A selector is unique within one pool. Separate frames can reuse the same selector.</title>
+    <path d="M1084 1039 H713"/>
+    <text class="verb" x="898" y="1027">looks up variables by</text>
+  </g>
   <g class="relation association" data-source="variable-pool" data-target="variable">
-    <title>A pool binds each local selector to at most one variable.</title>
-    <path d="M1084 1057 H1044 V1094 H999"/>
-    <text class="verb" x="1054" y="1046">binds</text>
-    <text class="count" x="1014" y="1084">0..*</text>
-  </g>
-  <g class="relation association" data-source="variable" data-target="variable-selector">
-    <title>A variable has one selector within its scope.</title>
-    <path d="M797 1076 H753 V1039 H713"/>
-    <text class="verb" x="754" y="1026">uses</text>
-    <text class="count" x="726" y="1058">1</text>
-  </g>
-  <g class="relation association" data-source="variable" data-target="typed-variable">
-    <title>A variable has a name and a declared type before any assignment.</title>
-    <path d="M999 1112 H1044 V1154 H1084"/>
-    <text class="verb" x="1043" y="1174">declared as</text>
-    <text class="count" x="1071" y="1145">1</text>
+    <title>Each pool holds at most one variable per selector.</title>
+    <path d="M1200 1082 V1111"/>
+    <text class="count" x="1221" y="1104">0..*</text>
   </g>
   <g class="relation association" data-source="variable" data-target="typed-value">
-    <title>An unassigned variable has no value. An assigned null is a value.</title>
-    <path d="M797 1112 H753 V1154 H713"/>
-    <text class="verb" x="755" y="1174">holds</text>
-    <text class="count" x="730" y="1145">0..1</text>
+    <title>Some carries a value accepted by the declared type. None leaves the variable declared without a value.</title>
+    <path d="M1084 1154 H713"/>
+    <text class="verb" x="898" y="1142">Some(value) or None</text>
+    <text class="count" x="734" y="1172">0..1</text>
   </g>
 </svg>

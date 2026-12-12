@@ -63,7 +63,7 @@ sequenceDiagram
     loop Each retained scope
         I->>I: Replace each nested body with graph_ref.graph_id
         Note over I,G: Each Container Node must reference one graph by ID alone.<br/>Validate the reference shape here. The Engine binds the target.
-        I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of TypedVariable(name, type)
+        I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of Variable(name, type, None)
         G-->>I: One Graph
     end
     Note over Host,I: Only the host interprets legacy required flags on graph inputs.
@@ -287,22 +287,19 @@ classDiagram
     }
     class InputDeclaration["Input Declaration"] {
         <<Value Object>>
-        variableName
-        declaredType
         required
         allowedChoices
     }
     class Variable {
-        <<Entity>>
-        selector
+        <<Value Object>>
     }
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     InputRequest "1" *-- "1" ResumePoint : resumes here
     InputRequest "1" *-- "1..*" InputDeclaration : captures
-    InputRequest --> "1..*" Variable : binds in the recorded frame
+    InputDeclaration --> "1" Variable : declares
     note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Compare retries with the submission recorded in history for that ID,<br/>even if the node has reused the variable name."
-    note for InputDeclaration "An action is a choice for a named input such as decision.<br/>Text and structured values can share the same submission.<br/>Required fields and allowed choices apply to this request."
-    note for ResumePoint "The frame and work ID locate unfinished work.<br/>Save local state inside a node or the next step at a transition.<br/>The declaring node supplies the variable namespace."
+    note for InputDeclaration "The request keeps the original Variable declaration at None<br/>alongside its field rules. A submission replaces only the supplied<br/>variables in the frame’s pool."
+    note for ResumePoint "The frame and work ID locate unfinished work.<br/>Save local state inside a node or the next step at a transition.<br/>The frame resolves each input by node ID and variable name."
 ```
 
 > **User story** · As a respondent, I want to submit my edits and decision together so that the graph uses them only when the entire response is valid.
@@ -325,7 +322,7 @@ stateDiagram-v2
     end note
 ```
 
-[Input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events) · [Submitting input](../protocols/README.md#human-input)
+[Variable](../variables/README.md#variable) · [Input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events) · [Submitting input](../protocols/README.md#human-input)
 
 ### Parallel input requests
 

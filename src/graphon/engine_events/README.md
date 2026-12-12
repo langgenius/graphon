@@ -22,11 +22,9 @@ classDiagram
     class VariableChange["Variable Change"] {
         <<Domain Event>>
         frameId
-        variableId
         selector
         operation
-        declaredType
-        assignedValue [0..1]
+        Variable variable [0..1]
     }
     class GraphExecution["Graph Execution"] {
         <<Entity, Aggregate Root>>
@@ -39,7 +37,7 @@ classDiagram
     ExecutionEvent <|-- VariableChange
     Observer ..> ExecutionEvent : reads
     note for ExecutionEvent "Use the frame and work ID for pending work. A committed result<br/>can refer to its position in execution history.<br/>A decision follows its cause. Independent frames can finish in either order."
-    note for VariableChange "Report only committed declarations, assignments and removals.<br/>Only an assignment carries a typed value, which can be Null.<br/>The event remains readable after its frame closes."
+    note for VariableChange "Report only committed operations, scoped by execution ID, frame ID<br/>and selector. Declarations and assignments carry the resulting Variable,<br/>even when its value is None. A removal carries no Variable.<br/>Earlier events retain their values."
     note for Observer "Adding or removing an observer leaves the execution outcome unchanged.<br/>Observers have read-only access. To change the run, an observer<br/>must submit an explicit command through the execution interface."
 ```
 
