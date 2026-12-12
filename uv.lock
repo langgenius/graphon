@@ -401,7 +401,7 @@ wheels = [
 
 [[package]]
 name = "graphon"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "charset-normalizer" },
