@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="565" viewBox="0 0 1180 565"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Container contract and its callers</title>
-  <desc id="description">All Container Nodes use graph_ref.graph_id. The Engine binds all targets at construction. Graph Call runs its target once. Iteration starts one call per item, in sequence or concurrently. Loop waits for each pass and tests its guard again. Either can contain the other. Each call takes a Graph and named inputs. Awaiting its handle yields published results or a failure.</desc>
+  <desc id="description">Each Container Node names its target directly in target_graph_id. The Engine binds all targets at construction. Graph Call runs its target once. Iteration starts one call per item, in sequence or concurrently. Loop waits for each pass and tests its guard again. Either can contain the other. Each call takes a Graph and named inputs. Awaiting its handle yields published results or a failure.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -98,7 +98,7 @@
       <text class="role" x="158" y="20">«Value Object»</text>
       <text class="name" x="158" y="43">Graph Call</text>
       <path class="divider" d="M0 55 H316"/>
-      <text class="member" x="12" y="77">graph_ref.graph_id</text>
+      <text class="member" x="12" y="77">input mappings by name</text>
       <text class="member" x="12" y="96">bindInputs(values) : Bindings</text>
     </a>
   </g>
@@ -149,7 +149,7 @@
   <g class="uml-note">
     <path class="note-paper" d="M28 419 h756 l12 12 v90 h-768 Z"/>
     <path class="fold" d="M784 419 v12 h12"/>
-    <text class="note-text" x="40" y="442">All three nodes use graph_ref.graph_id. Each call gets a private frame.</text>
+    <text class="note-text" x="40" y="442">Each Container Node names one Graph in target_graph_id. Each call gets a private frame.</text>
     <text class="note-text" x="40" y="462">The Engine binds all targets up front. The runner checks the inputs for each call.</text>
     <text class="note-text" x="40" y="482">Success returns published values by name. A binding error or an unhandled error returns its cause.</text>
     <text class="note-text" x="40" y="502">Iteration and Loop can nest in either order. Awaiting a completed call returns its recorded result.</text>

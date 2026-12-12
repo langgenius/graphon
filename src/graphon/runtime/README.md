@@ -19,6 +19,7 @@ classDiagram
         frameId
         graphId
         parentFrameId [0..1]
+        callerNodeId [0..1]
         callerWorkId [0..1]
         pendingWork
         bindInputs()
@@ -36,11 +37,38 @@ classDiagram
     GraphExecution "1" *-- "1..*" ExecutionFrame : tracks work
     GraphExecution "1" *-- "1..*" VariablePool : one per frame
     VariablePool "1" <-- "1" ExecutionFrame : uses
-    note for ExecutionFrame "Each child refers to its caller’s work in the parent frame.<br/>The caller retains loop state, item positions and outstanding<br/>calls while it waits."
+    note for ExecutionFrame "A child records its parent frame ID and the caller’s local node ID<br/>and work ID. These links survive completion and recovery.<br/>The caller tracks loop state, item positions and outstanding calls."
     note for GraphExecution "The root commits changes to each frame’s private pool<br/>with its progress. A child result and the caller’s next work<br/>also commit together."
 ```
 
 [Variable Pool](../variables/README.md#variable-pool) · [Input variables](../variables/README.md#input-variables)
+
+### Node paths
+
+> **User story** · As an operator, I want to tell which call reached a shared node so that I can trace a failure after the run resumes.
+
+```mermaid
+sequenceDiagram
+    accTitle: Identify a node by its callers and an invocation by its frame
+    accDescr: A node path starts with the entry graph ID, then follows the calling nodes to the local node. Repeated calls at the same path have different frames.
+    participant E as Engine
+    participant R as Graph Execution
+    participant F as Execution Frames
+    E->>R: Locate a node by frame ID and local node ID
+    R->>F: Follow parent frames back to the root
+    F-->>R: Entry graph ID and calling node IDs in root-to-child order
+    R->>R: Join the entry ID, callers and local node ID with /
+    Note over R,F: The target ID selects a Graph. The path follows the calling<br/>nodes, even when several nodes call that same Graph.
+    alt Nested calls in orders
+        R-->>E: orders/iteration/loop/check
+        Note over E,F: Every pass has this path and a distinct frame ID.
+    else home and work both call the greeting graph
+        R-->>E: orders/home/render or orders/work/render
+        Note over E,F: Both frames use the local selector [render, text].<br/>Each reads its own pool, including after recovery.
+    end
+```
+
+[Graph targets](../protocols/README.md#graph-targets) · [Node Execution](../engine/README.md#node-execution) · [Node path acceptance](../../../docs/acceptance.md#node-paths-and-repeated-calls)
 
 ### Saving a Graph Execution
 
@@ -94,7 +122,7 @@ sequenceDiagram
     end
 ```
 
-[Graph references](../protocols/README.md#graph-references) · [Host services](../protocols/README.md#host-service) · [Independent loading](../../../docs/acceptance.md#domain-and-entity-dependencies)
+[Graph targets](../protocols/README.md#graph-targets) · [Host services](../protocols/README.md#host-service) · [Independent loading](../../../docs/acceptance.md#domain-and-entity-dependencies)
 
 ### Resuming an interrupted Graph Execution
 

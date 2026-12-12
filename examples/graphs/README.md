@@ -93,15 +93,18 @@ sequenceDiagram
     actor Host
     participant I as DSL Importer
     participant E as Engine
-    Host->>I: Import containers.yml
-    I-->>Host: Three graphs with distinct IDs<br/>Iteration in batchGraph uses graph_ref.graph_id = iterationBody.id<br/>Loop in iterationBody uses graph_ref.graph_id = loopBody.id
+    Host->>I: Import containers.yml with root ID "batch"
+    I-->>Host: batchGraph.id = "batch"<br/>iterationGraph.id = "batch/iteration"<br/>loopGraph.id = "batch/iteration/loop"
+    Note over Host,I: iteration.target_graph_id = iterationGraph.id<br/>loop.target_graph_id = loopGraph.id
+    Note over Host,I: increment calls no graph: increment.target_graph_id = "".<br/>Its implementation version is "2". The loop node’s version is "".
     Note over I,E: In each graph, only the node on the left has no incoming edge.<br/>[start, next] → [iteration, in]<br/>[iteration-start, next] → [loop, in]<br/>[loop-start, next] → [increment, in]
-    Host->>E: Engine(graphs=[batchGraph, iterationBody, loopBody], entry=batchGraph.id)<br/>Run with batch.items = ["A", "B"]
+    Host->>E: Engine(graphs=[batchGraph, iterationGraph, loopGraph], entry=batchGraph.id)<br/>Run with batch.items = ["A", "B"]
     par Item A
         E->>E: Count two passes for A
     and Item B
         E->>E: Count two passes for B
     end
+    Note over Host,E: All four passes reach batch/iteration/loop/increment.<br/>Each pass runs in a different frame.
     E-->>Host: labels = ["A x 2", "B x 2"]
     Host->>E: Run with batch.items = []
     E-->>Host: labels = [] with no child calls
@@ -109,7 +112,7 @@ sequenceDiagram
 
 ## Graph Call
 
-[Original Graph Call DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/graph_call.yml) · [Sequence](#sequence) · [Graph references](../../src/graphon/protocols/README.md#graph-references) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
+[Original Graph Call DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/graph_call.yml) · [Sequence](#sequence) · [Graph targets](../../src/graphon/protocols/README.md#graph-targets) · [Node paths](../../src/graphon/runtime/README.md#node-paths) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
 
 > **User story** · As a graph author, I want a nested call to reuse my greeting graph so that the caller can supply a recipient and receive a finished message.
 
@@ -123,20 +126,21 @@ sequenceDiagram
     participant N as Graph Call nodes
     participant C as Container
     Host->>I: Import the migrated sequence.yml
-    I-->>Host: Greeting graph sequence
-    Host->>Host: Replace the greet node’s file reference in graph_call.yml<br/>with graph_ref.graph_id = sequence.id
-    Host->>I: Import the migrated graph_call.yml
-    I-->>Host: Separate graphs root and compose
-    Note over Host,I: The compose node in root has graph_ref.graph_id = compose.id.<br/>The extracted compose graph starts at compose-start.<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
-    Host->>E: Engine(graphs=[root, compose, sequence], entry=root.id)
-    E->>E: Bind root → compose → sequence by graph ID
+    I-->>Host: sequence.id = "sequence"
+    Host->>Host: Replace the greet node’s file field in graph_call.yml<br/>with data.target_graph_id = "sequence"
+    Host->>I: Import the migrated graph_call.yml with root ID "root"
+    I-->>Host: root.id = "root" and composeGraph.id = "root/compose"
+    Note over Host,I: In root, compose targets "root/compose".<br/>In root/compose, greet targets "sequence".<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
+    Host->>E: Engine(graphs=[root, composeGraph, sequence], entry=root.id)
+    E->>E: Bind both calls by target_graph_id
     Host->>E: Run with recipient = Ada
     E->>N: Invoke compose in root
-    N->>C: start(compose, name from [start, recipient])
+    N->>C: start(composeGraph, name from [start, recipient])
     C-->>N: composeCall
-    E->>N: Invoke greet in compose
+    E->>N: Invoke greet in composeGraph
     N->>C: start(sequence, name from [compose-start, name])
     C-->>N: greetCall
+    Note over E,C: Both root and sequence have a node named start.<br/>Their paths are root/start and root/compose/greet/start.<br/>The greeting frame reads [start, name] locally.
     Note over N,C: greetCall.awaitResult() returns greeting = "Hello, Ada!"<br/>composeCall.awaitResult() returns message = "Hello, Ada!"
     E-->>Host: message = "Hello, Ada!"
 ```
