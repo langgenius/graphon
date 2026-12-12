@@ -248,6 +248,7 @@ class _TemplateStream:
     frame_id: str = ROOT_FRAME_ID
     container_id: str = ""
     skipped_node_ids: set[str] | None = None
+    skipped_outer_node_ids: frozenset[str] = frozenset()
     source_streams: dict[tuple[str, int, Selector], _SourceStream] = field(
         default_factory=dict
     )
@@ -436,6 +437,12 @@ class _TemplateStream:
                         [],
                         self.frame_finished or source_node_id in self.finished_node_ids,
                     )
+                if (
+                    source_node_id in self.skipped_outer_node_ids
+                    and graph.nodes[session.node_id].node_type
+                    == BuiltinNodeTypes.ANSWER
+                ):
+                    return [], True
                 return [], session.node_id in self.finished_node_ids or (
                     self.frame_finished and session.answer_text is not None
                 )

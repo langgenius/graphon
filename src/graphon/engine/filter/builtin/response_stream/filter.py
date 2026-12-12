@@ -275,12 +275,16 @@ class ResponseStreamFilter:
         graph = build_child_graph(self._graph_config, event)
         if graph is None:
             return []
+        parent = self._frame_sessions.get(event.parent_frame_id or ROOT_FRAME_ID)
         session = _FrameSession(
             graph,
             None,
             reply_order=self._reply_order,
             frame_id=event.frame_id,
             container_id=event.container_id,
+            skipped_outer_node_ids=parent.get_skipped_node_ids_for_child()
+            if parent
+            else frozenset(),
             pass_unmatched_chunks=self._pass_unmatched_chunks,
         )
         session.register_responses()

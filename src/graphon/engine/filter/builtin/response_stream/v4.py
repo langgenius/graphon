@@ -109,6 +109,7 @@ class FrameSessionState(BaseModel):
     taken_edges: list[EdgeID] = Field(default_factory=list)
     rejected_edges: list[EdgeID] = Field(default_factory=list)
     skipped_edges: list[EdgeID] | None
+    skipped_outer_nodes: list[str] = Field(default_factory=list)
     node_execution_ids: dict[str, str]
     stream_buffers: list[StreamBufferState]
     stream_positions: list[StreamPositionState]
@@ -337,6 +338,7 @@ def _capture_frame_session(
         skipped_edges=sorted(session._skipped_edge_ids)
         if session._skipped_edge_ids is not None
         else None,
+        skipped_outer_nodes=sorted(stream.skipped_outer_node_ids),
         node_execution_ids=stream.node_execution_ids,
         stream_buffers=stream.stream_buffers.dump_buffers(),
         stream_positions=stream.stream_buffers.dump_positions(),
@@ -535,6 +537,7 @@ def _restore_frame_session(
         frame_id=session.frame_id,
         container_id=saved.start.container_id if saved.start else "",
         skipped_node_ids=session._find_skipped_node_ids(),
+        skipped_outer_node_ids=frozenset(saved.skipped_outer_nodes),
         source_streams={
             (
                 source_key.execution_id,
