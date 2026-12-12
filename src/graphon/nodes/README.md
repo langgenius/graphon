@@ -116,10 +116,9 @@ classDiagram
     Placeholder --> "0..1" Path : within value
     note for Template "Render against the invocation’s read-only inputs.<br/>Keep literal text and repeated placeholders in order.<br/>A missing or unassigned binding or an invalid path fails rendering."
     note for Placeholder "Interpolate text and scalar values once.<br/>Bind structured values and file attachments directly<br/>to preserve their types."
-    note for Path "The selector [lookup, order] finds the order.<br/>The path items[0].name reads the first item’s name.<br/>A numeric total at [lookup, total] needs no path."
 ```
 
-[Selectors and paths](../variables/README.md#variable-selector) · [Output](#output) · [File access](../protocols/README.md#file-access)
+[Reading values for a template](../variables/README.md#reading-values-for-a-template) · [Output](#output) · [File access](../protocols/README.md#file-access)
 
 ### Output
 
