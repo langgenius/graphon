@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T05:44:32Z"
+last_checked: "2026-12-12T16:53:09Z"
 -->
 # Architecture
 
@@ -147,6 +147,15 @@ references and template completion.
 
 Answer renders missing references as empty text and preserves surrounding text.
 See the [skipped branch workflow test](tests/workflows/test_full_engine_events.py).
+
+When a child frame starts, its
+[response session](src/graphon/engine/filter/builtin/response_stream/frame_session.py)
+records which outer sources the filter already knows were skipped. The filter
+saves this set with the frame's reply progress. A
+[child Answer template](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
+uses an available value first. If a skipped source has no value, the next
+segment can stream immediately. If another path can still reach the source,
+the template waits for the value or the completed Answer.
 
 The filter emits child Answer chunks under the node's reserved execution ID
 and the `[answer_node_id, "answer"]` selector, with one final marker even for an

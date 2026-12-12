@@ -92,6 +92,7 @@ class _FrameSession:
         reply_order: _ReplyOrder,
         frame_id: str = ROOT_FRAME_ID,
         container_id: str = "",
+        skipped_outer_node_ids: frozenset[str] = frozenset(),
         pass_unmatched_chunks: bool = False,
     ) -> None:
         self.start_event: FrameStartedEvent | None = None
@@ -107,7 +108,9 @@ class _FrameSession:
         self._active_session: _ResponseSession | None = None
         self._waiting_sessions: deque[_ResponseSession] = deque()
         self._template_stream = _TemplateStream(
-            frame_id=frame_id, container_id=container_id
+            frame_id=frame_id,
+            container_id=container_id,
+            skipped_outer_node_ids=skipped_outer_node_ids,
         )
         self._response_node_ids: set[NodeID] = set()
         self._gating_state: _ReachabilityState | _LegacyPathState = _ReachabilityState()
@@ -355,6 +358,23 @@ class _FrameSession:
         self._observed_values = None
         self._template_stream.clear()
         return events
+
+    def get_skipped_node_ids_for_child(self) -> frozenset[str]:
+        # Frame baselines don't carry branch decisions. Freeze only skips the
+        # filter has observed by child entry. Later decisions cannot advance
+        # this child's cursor. Once #477 exposes Graph Execution's committed
+        # branch choices, derive skipped inputs from them and drop this copy
+        # and its v4 checkpoint field.
+        stream = self._template_stream
+        if not self._skipped_edge_ids or not stream.skipped_node_ids:
+            return stream.skipped_outer_node_ids
+        # At a join another incoming path may still reach the source.
+        return stream.skipped_outer_node_ids.union(
+            edge.head
+            for edge_id in self._skipped_edge_ids
+            if (edge := self.graph.edges.get(edge_id))
+            and edge.head in stream.skipped_node_ids
+        )
 
     def _find_skipped_node_ids(self) -> set[str] | None:
         if self._skipped_edge_ids is None:

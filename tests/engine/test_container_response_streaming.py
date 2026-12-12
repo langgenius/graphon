@@ -51,6 +51,7 @@ from graphon.enums import (
 from graphon.file.enums import FileTransferMethod, FileType
 from graphon.file.models import File
 from graphon.file.runtime import use_workflow_file_runtime
+from graphon.model_runtime.entities.llm_entities import LLMResultChunk
 from graphon.node_events.base import NodeEventPayload, NodeRunResult
 from graphon.node_events.node import StreamChunkEvent, StreamCompletedEvent
 from graphon.nodes.base.template import Template
@@ -65,6 +66,12 @@ from tests.engine.test_response_stream_filter import (
     _TestEdge,
     _TestGraph,
     _TestNode,
+)
+from tests.helpers.workflow_events import fake_slim_llm
+from tests.nodes.llm.test_node import _stream_chunk
+from tests.workflows.test_full_engine_events import (
+    _openai_credentials,
+    _openai_dependency,
 )
 
 
@@ -123,22 +130,15 @@ def _join_stream_text(events: Iterable[EngineEvent]) -> str:
     return "".join(event.chunk for event in _select_stream_chunks(events))
 
 
-@pytest.mark.parametrize("container_type", ["loop", "iteration"])
-@pytest.mark.parametrize(
-    ("choice", "expected_answer"), [("skip", "()"), ("take", "(ok)")]
-)
-def test_child_reply_finishes_when_outer_source_is_skipped(
-    container_type: str, choice: str, expected_answer: str
-) -> None:
+def _make_outer_branch_config(
+    container_type: str, answer: str, *, second_answer: str | None = None
+) -> dict[str, Any]:
     config = json.loads(
-        _make_body_dsl(
-            container_type,
-            answer="({{#source.output#}})",
-            second_answer="|second",
-        )
+        _make_body_dsl(container_type, answer=answer, second_answer=second_answer)
     )
     nodes = config["graph"]["nodes"]
     source = next(node for node in nodes if node["id"] == "source")
+    source["id"] = "outer-value"
     del source["data"]["container_id"]
     source["data"]["template"] = "ok"
     nodes.append(
@@ -162,13 +162,28 @@ def test_child_reply_finishes_when_outer_source_is_skipped(
     )
     config["graph"]["edges"] = [
         {"source": "start", "target": "branch"},
-        {"source": "branch", "target": "source", "sourceHandle": "true"},
+        {"source": "branch", "target": "outer-value", "sourceHandle": "true"},
         {"source": "branch", "target": "container", "sourceHandle": "false"},
-        {"source": "source", "target": "container"},
+        {"source": "outer-value", "target": "container"},
         {"source": "container", "target": "done"},
+    ]
+    return config
+
+
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+@pytest.mark.parametrize(
+    ("choice", "expected_answer"), [("skip", "()"), ("take", "(ok)")]
+)
+def test_child_reply_finishes_when_outer_source_is_skipped(
+    container_type: str, choice: str, expected_answer: str
+) -> None:
+    config = _make_outer_branch_config(
+        container_type, "({{#outer-value.output#}})", second_answer="|second"
+    )
+    config["graph"]["edges"].extend([
         {"source": "body-start", "target": "answer"},
         {"source": "answer", "target": "second"},
-    ]
+    ])
     engine = loads(
         json.dumps(config), start_inputs={"items": [1, 2], "choice": choice}, workers=1
     )
@@ -200,6 +215,100 @@ def test_child_reply_finishes_when_outer_source_is_skipped(
         assert sum(event.is_final for event in chunks) == 1
         assert chunks[-1].is_final
     assert _join_stream_text(events) == f"{expected_answer}|second" * 2 + "done"
+
+
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+@pytest.mark.parametrize(
+    ("choice", "answer", "prefix"),
+    [
+        ("skip", "result: {{#outer-value.output#}}{{#producer.text#}};\n", "result: "),
+        ("skip", "{{#outer-value.output#}}result: {{#producer.text#}};\n", "result: "),
+        ("skip", "result: {{#producer.text#}}{{#outer-value.output#}};\n", "result: "),
+        (
+            "take",
+            "result: {{#outer-value.output#}}{{#producer.text#}};\n",
+            "result: ok",
+        ),
+    ],
+    ids=["before-model", "first", "after-model", "present"],
+)
+def test_child_answer_streams_first_token_after_outer_branch(
+    container_type: str,
+    choice: str,
+    answer: str,
+    prefix: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _make_outer_branch_config(container_type, answer)
+    config["dependencies"] = [_openai_dependency()]
+    config["graph"]["nodes"].append(
+        _node(
+            "producer",
+            "llm",
+            container_id="container",
+            model={
+                "provider": "openai",
+                "name": "gpt-4o",
+                "mode": "chat",
+                "completion_params": {},
+            },
+            prompt_template=[{"role": "user", "text": "Reply"}],
+            context={"enabled": False},
+        )
+    )
+    config["graph"]["edges"].extend([
+        {"source": "body-start", "target": "producer"},
+        {"source": "producer", "target": "answer"},
+    ])
+    tail_gates = [Event(), Event()]
+    rounds = iter(enumerate(tail_gates))
+
+    def stream_model(_model: object, **_kwargs: Any) -> Generator[LLMResultChunk]:
+        index, tail_gate = next(rounds)
+        yield _stream_chunk(f"round-{index}")
+        assert tail_gate.wait(10)
+        yield _stream_chunk(" tail")
+
+    model = fake_slim_llm(monkeypatch, responses={})
+    monkeypatch.setattr(model, "invoke_llm", stream_model)
+    engine = loads(
+        json.dumps(config),
+        credentials=dict(_openai_credentials()),
+        start_inputs={"items": [0, 1], "choice": choice},
+        workers=1,
+    )
+    output: list[EngineEvent] = []
+    text_at_first_token: list[str] = []
+
+    def observe_tokens() -> Generator[EngineEvent]:
+        for event in engine.run():
+            yield event
+            # The consumer has drained this raw token. The model still holds the tail.
+            if (
+                isinstance(event, NodeRunStreamChunkEvent)
+                and event.node_id == "producer"
+                and event.chunk.startswith("round-")
+            ):
+                text_at_first_token.append(_join_stream_text(output))
+                tail_gates[len(text_at_first_token) - 1].set()
+
+    output.extend(
+        filter_engine_events(
+            observe_tokens(),
+            filters=[ResponseStreamFilter()],
+            context=EngineEventFilterContext.from_engine(engine),
+        )
+    )
+    assert isinstance(output[-1], GraphRunSucceededEvent)
+    first_reply = f"{prefix}round-0 tail;\n"
+    assert _join_stream_text(output) == f"{first_reply}{prefix}round-1 tail;\ndone"
+    assert text_at_first_token == [f"{prefix}round-0", f"{first_reply}{prefix}round-1"]
+    chunks = _select_stream_chunks(output)
+    assert [chunk.node_id for chunk in chunks if chunk.is_final] == [
+        "answer",
+        "answer",
+        "done",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -751,6 +860,66 @@ def test_each_template_occurrence_and_response_reads_its_own_source() -> None:
             event for event in _select_stream_chunks(output) if event.node_id == node_id
         ]
         assert sum(event.is_final for event in chunks) == 1
+
+
+@pytest.mark.parametrize("has_other_path", [False, True], ids=["skipped", "pending"])
+def test_child_answer_resumes_with_skipped_or_pending_outer_value(
+    has_other_path: bool,
+) -> None:
+    config = json.loads(
+        _make_body_dsl(
+            answer="{{#container.prefix#}}{{#outer-value.output#}}{{#source.output#}}!"
+        )
+    )
+    graph = config["graph"]
+    graph["nodes"].extend([
+        _node("branch", "if-else", cases=[]),
+        _node("outer-value", "template-transform", template="ready", variables=[]),
+    ])
+    graph["edges"].extend([
+        {"source": "start", "target": "branch"},
+        {
+            "id": "unused",
+            "source": "branch",
+            "target": "outer-value",
+            "sourceHandle": "true",
+        },
+    ])
+    if has_other_path:
+        graph["edges"].append({"source": "start", "target": "outer-value"})
+    context = EngineEventFilterContext.from_engine(loads(json.dumps(config)))
+    stream_filter, start = _make_filter_and_start(context=context)
+    skipped = GraphEdgeSkippedEvent(
+        frame_id="root",
+        edge_id="unused",
+        source_node_id="branch",
+        target_node_id="outer-value",
+    )
+    output = [
+        *stream_filter.on_event(FrameStartedEvent(frame_id="root")),
+        *stream_filter.on_event(skipped),
+        *stream_filter.on_event(start),
+    ]
+    restored = ResponseStreamFilter()
+    restored.loads(stream_filter.dumps())
+    restored.initialize(context)
+    output.extend(
+        restored.on_event(
+            _make_variable_commit("result: ", selector=("container", "prefix"))
+        )
+    )
+    output.extend(restored.on_event(_make_source_chunk("first")))
+    if has_other_path:
+        assert _join_stream_text(output) == "result: "
+        output.extend(
+            restored.on_event(
+                _make_variable_commit("ready ", selector=("outer-value", "output"))
+            )
+        )
+    prefix = "result: ready " if has_other_path else "result: "
+    assert _join_stream_text(output) == f"{prefix}first"
+    output.extend(restored.on_event(_make_source_chunk(" tail", final=True)))
+    assert _join_stream_text(output) == f"{prefix}first tail!"
 
 
 def test_reverse_arrival_waits_for_template_order_without_replaying_final_value() -> (
