@@ -82,6 +82,44 @@ classDiagram
 
 [Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../variables/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
 
+### Templates
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: A text template is part of a node declaration
+    accDescr: The template keeps literal text and placeholders in order. A placeholder uses a variable selector and an optional path. Rendering consumes only the current invocation's read-only inputs.
+    class Template {
+        <<Value Object>>
+        render(inputs) String
+    }
+    class Part["Template Part"] {
+        <<Value Object>>
+    }
+    class Literal["Literal Text"] {
+        <<Value Object>>
+        text
+    }
+    class Placeholder {
+        <<Value Object>>
+    }
+    class Selector["Variable Selector"] {
+        <<Value Object>>
+    }
+    class Path["Value Path"] {
+        <<Value Object>>
+    }
+    Template *-- "0..*" Part : in order
+    Part <|-- Literal
+    Part <|-- Placeholder
+    Placeholder --> "1" Selector : binding
+    Placeholder --> "0..1" Path : within value
+    note for Template "Render against the invocation’s read-only inputs.<br/>Keep literal text and repeated placeholders in order.<br/>A missing or unassigned binding or an invalid path fails rendering."
+    note for Placeholder "Interpolate text and scalar values once.<br/>Bind structured values and file attachments directly<br/>to preserve their types."
+```
+
+[Selectors and paths](../variables/README.md#variable-selector) · [Output](#output) · [File access](../protocols/README.md#file-access)
+
 ### Output
 
 ```mermaid
@@ -237,6 +275,30 @@ sequenceDiagram
 ---
 
 ## Current gap
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Two representations currently handle mixed text and references
+    accDescr: Response nodes can keep a template with unbound selectors. Other consumers resolve strings into a SegmentGroup that mixes formatting with the variable type system.
+    class Template["nodes.base.template.Template"] {
+        <<Implementation>>
+    }
+    class Convert["convert_template"] {
+        <<Function>>
+    }
+    class Group["SegmentGroup"] {
+        <<Implementation>>
+        text
+        log
+        markdown
+    }
+    Convert ..> Group : returns resolved segments
+    note for Template "Answer resolves references at render time.<br/>A missing value produces empty text."
+    note for Group "HTTP uses text for requests and log for masked diagnostics.<br/>LLM prompts extract files from the resolved segments.<br/>Preserve masking and bind attachments separately during migration."
+```
+
+[Response template](base/template.py) · [Answer rendering](answer/answer_node.py) · [Current resolution](../variables/template_resolution.py) · [Segment Group](../variables/segment_group.py) · [HTTP rendering](http_request/executor.py) · [Prompt attachments](llm/llm_utils.py) · [Template examples](../../../tests/variables/test_template_resolution.py)
 
 ```mermaid
 classDiagram
