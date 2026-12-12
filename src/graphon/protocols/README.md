@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-08T19:22:56Z"
+last_checked: "2026-12-12T19:00:32Z"
 -->
 # Graph resolution and host integrations
 

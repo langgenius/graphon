@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-08T19:43:58Z"
+last_checked: "2026-12-12T19:00:32Z"
 -->
 # Target architecture acceptance criteria
 
