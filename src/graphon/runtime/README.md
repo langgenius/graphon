@@ -154,7 +154,7 @@ classDiagram
 
 [GraphExecution serialization](execution.py) · [RuntimeState](runtime_state/state.py) · [Runtime snapshot formats](runtime_state/snapshot.py) · [Paired checkpoint restoration](../../../tests/engine/test_response_stream_pause.py)
 
-> **User story** · As a workflow author, I want each Container call to keep variable changes in its frame so that sibling calls can run independently.
+> **User story** · As a graph author, I want each Container call to keep variable changes in its frame so that sibling calls can run independently.
 
 ```mermaid
 sequenceDiagram

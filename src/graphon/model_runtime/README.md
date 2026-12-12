@@ -13,7 +13,7 @@ Supporting subdomain Â· [Domain map](../../../docs/architecture.md#domain-map) Â
 classDiagram
     direction TB
     accTitle: Language model
-    accDescr: Receives messages and returns a model turn in the form requested by a workflow step.
+    accDescr: Receives messages and returns a model turn in the form requested by a graph node.
     class LanguageModel["Language model"] {
         <<Port>>
         listCapabilities()

@@ -29,7 +29,58 @@ classDiagram
     note for NodeExecution "At an interruption, the node declares each input’s name and type.<br/>On resume, the same invocation reads [nodeId, variableName]<br/>from its frame and continues from the saved position."
 ```
 
-[Output](#output) · [Graph Call](#graph-call) · [Branch](#branch) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Node roles](#node-roles) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+
+### Node roles
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Three roles for built-in and custom nodes
+    accDescr: An ordinary node performs a step and may choose an exit. A container node controls calls to other graph bodies. An output node publishes results or replies. The Engine resolves each concrete type key.
+    class Node {
+        <<Entity>>
+        typeKey
+    }
+    class OrdinaryNode["Ordinary Node"] {
+        <<Entity>>
+    }
+    class ContainerNode["Container Node"] {
+        <<Entity>>
+    }
+    class OutputNode["Output Node"] {
+        <<Entity>>
+        bindings
+    }
+    class Branch {
+        <<Entity>>
+        selectExit(decide)
+    }
+    class GraphCall["Graph Call"] {
+        <<Entity>>
+        target
+    }
+    class Iteration {
+        <<Entity>>
+        items
+        mode
+    }
+    class Loop {
+        <<Entity>>
+        guard
+        state
+    }
+    Node <|-- OrdinaryNode
+    Node <|-- ContainerNode
+    Node <|-- OutputNode
+    OrdinaryNode <|-- Branch
+    ContainerNode <|-- GraphCall
+    ContainerNode <|-- Iteration
+    ContainerNode <|-- Loop
+    note for Node "Roles describe behavior. The Engine resolves built-in and<br/>custom type keys through its registry. Each body identifies<br/>its entry by node ID."
+```
+
+[Branch](#branch) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
 
 ### Output
 
@@ -41,7 +92,7 @@ classDiagram
     class Node {
         <<Entity>>
     }
-    class Output {
+    class Output["Output Node"] {
         <<Entity>>
         bindings
         publish(values)
@@ -51,13 +102,15 @@ classDiagram
     note for Node "The execution follows the declared edges after each step.<br/>Only completion of the body returns its declared results to the caller."
 ```
 
-> **User story** · As a workflow author, I want my imported workflow to emit a reply and keep running so that users can follow its progress.
+#### Migrating legacy end and answer nodes
+
+> **User story** · As a graph author, I want my imported graph to emit a reply and keep running so that users can follow its progress.
 
 ```mermaid
 sequenceDiagram
     accTitle: Translate legacy outputs at the DSL boundary
-    accDescr: The importer preserves the node identity, output bindings and edges. The Engine sees the same output type for legacy and native workflows.
-    participant I as Workflow Importer
+    accDescr: The DSL Importer preserves node identity, output bindings and edges. The Engine sees the same output type for legacy and native graphs.
+    participant I as DSL Importer
     participant D as Graph Definition
     participant E as Engine
     alt Legacy end
@@ -71,7 +124,7 @@ sequenceDiagram
     E->>E: Publish and follow<br/>outgoing edges
 ```
 
-[Reply stream](../engine/filter/builtin/response_stream/README.md#reply-stream) · [Output scenarios](../../../docs/acceptance.md#output-compatibility)
+[Reply stream](../engine/filter/builtin/response_stream/README.md#reply-stream) · [Current legacy formats](../engine/filter/builtin/response_stream/README.md#current-gap) · [Output scenarios](../../../docs/acceptance.md#output-compatibility)
 
 ### Container
 
@@ -81,7 +134,7 @@ sequenceDiagram
 
 ### Graph Call
 
-> **User story** · As a workflow author, I want to call a shared graph from a nested step so that several workflows can reuse the same logic.
+> **User story** · As a graph author, I want to call a shared graph from a nested step so that several graphs can reuse the same logic.
 
 ```mermaid
 sequenceDiagram
@@ -147,7 +200,7 @@ sequenceDiagram
 
 ### Loop
 
-> **User story** · As a workflow author, I want another pass while the review is incomplete so that I can refine the result until the exit condition holds.
+> **User story** · As a graph author, I want another pass while the review is incomplete so that I can refine the result until the exit condition holds.
 
 ```mermaid
 sequenceDiagram
@@ -184,6 +237,28 @@ sequenceDiagram
 ---
 
 ## Current gap
+
+```mermaid
+classDiagram
+    direction LR
+    accTitle: The runtime still classifies entry and branching separately
+    accDescr: Current node implementations declare execution categories. The target model describes entry on a body and branching as a way for an ordinary node to choose an exit.
+    class Node {
+        <<Entity>>
+    }
+    class NodeExecutionType {
+        <<enumeration>>
+        EXECUTABLE
+        ROOT
+        BRANCH
+        CONTAINER
+        RESPONSE
+    }
+    Node --> NodeExecutionType : execution type
+    note for NodeExecutionType "Valid entries include ROOT nodes and the iteration-start<br/>and loop-start types. The Scheduler routes BRANCH nodes<br/>by the selected exit. Legacy end and answer use RESPONSE."
+```
+
+[Execution categories](../enums.py) · [Entry validation](../graph/validation.py) · [Branch scheduling](../engine/scheduler.py) · [Legacy output handling](../engine/filter/builtin/response_stream/README.md#current-gap)
 
 > **User story** · As a node developer, I want to return a step outcome so that the execution layer can identify its invocation when it publishes events.
 
