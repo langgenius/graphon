@@ -14,8 +14,8 @@ classDiagram
     direction TB
     accTitle: Nodes invoke the model capabilities they need
     accDescr: Model Runtime defines capability contracts and results. The host binds a provider adapter. The calling node maps inputs to a model request and interprets the result.
-    class Node["Ordinary Node"] {
-        <<Entity>>
+    class NodeImplementation["Node implementation"] {
+        <<Domain Service>>
     }
     class Capability["Model Capability"] {
         <<Port>>
@@ -28,11 +28,11 @@ classDiagram
         content
         usage [0..1]
     }
-    Node ..> Capability : invokes
+    NodeImplementation ..> Capability : invokes
     Adapter ..|> Capability : implements
     Capability ..> Result : returns
     note for Capability "Each capability defines its own request, result and failure.<br/>A caller can use language generation, embeddings, reranking,<br/>moderation or speech capabilities independently."
-    note for Node "The node prepares model inputs and interprets results.<br/>Model Runtime receives model requests only. Graph Execution<br/>commits the resulting writes and routing decisions."
+    note for NodeImplementation "The node implementation prepares inputs and interprets results.<br/>Model Runtime receives model requests only. Graph Execution<br/>commits the resulting writes and routing decisions."
 ```
 
 [Capability contracts](protocols/) · [Model adapters](../../../docs/development.md#model-adapters) · [Dependency rules](../../../docs/acceptance.md#domain-and-entity-dependencies)

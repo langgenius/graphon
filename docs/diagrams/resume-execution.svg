@@ -49,7 +49,7 @@
   <g id="graph-execution" class="participant aggregate">
     <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
       <rect x="593" y="19" width="184" height="58" rx="3"/>
-      <text class="role" x="685" y="41">«Aggregate Root»</text>
+      <text class="role" x="685" y="41">«Entity, Aggregate Root»</text>
       <text class="name" x="685" y="64">Graph Execution</text>
     </a>
   </g>

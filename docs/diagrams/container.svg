@@ -70,32 +70,32 @@
     <text class="verb" x="1062" y="384">yields</text>
   </g>
   <g id="iteration" class="classifier" transform="translate(32 22)">
-    <title>Iteration — «Entity»</title>
+    <title>Iteration — «Value Object»</title>
     <a href="../../src/graphon/nodes/README.md#iteration" aria-label="Iteration design">
       <rect width="304" height="102"/>
-      <text class="role" x="152" y="20">«Entity»</text>
+      <text class="role" x="152" y="20">«Value Object»</text>
       <text class="name" x="152" y="43">Iteration</text>
       <path class="divider" d="M0 55 H304"/>
       <text class="member" x="12" y="77">bindItem(item) : Bindings</text>
-      <text class="member" x="12" y="96">collect results by input position</text>
+      <text class="member" x="12" y="96">result order follows input position</text>
     </a>
   </g>
   <g id="loop" class="classifier" transform="translate(434 22)">
-    <title>Loop — «Entity»</title>
+    <title>Loop — «Value Object»</title>
     <a href="../../src/graphon/nodes/README.md#loop" aria-label="Loop design">
       <rect width="298" height="102"/>
-      <text class="role" x="149" y="20">«Entity»</text>
+      <text class="role" x="149" y="20">«Value Object»</text>
       <text class="name" x="149" y="43">Loop</text>
       <path class="divider" d="M0 55 H298"/>
-      <text class="member" x="12" y="77">test guard against loop state</text>
+      <text class="member" x="12" y="77">guard and initial state</text>
       <text class="member" x="12" y="96">bindPass(state) : Bindings</text>
     </a>
   </g>
   <g id="graph-call" class="classifier" transform="translate(838 22)">
-    <title>Graph Call — «Entity»</title>
+    <title>Graph Call — «Value Object»</title>
     <a href="../../src/graphon/nodes/README.md#graph-call" aria-label="Graph Call design">
       <rect width="316" height="102"/>
-      <text class="role" x="158" y="20">«Entity»</text>
+      <text class="role" x="158" y="20">«Value Object»</text>
       <text class="name" x="158" y="43">Graph Call</text>
       <path class="divider" d="M0 55 H316"/>
       <text class="member" x="12" y="77">inline graph or target</text>

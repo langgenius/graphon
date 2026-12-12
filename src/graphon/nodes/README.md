@@ -12,24 +12,24 @@ Graph Language bounded context · [Domain map](../../../docs/architecture.md#dom
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Node
-    accDescr: A node has a local ID, a type key and configured inputs. The local edges determine the starting node and the possible successors.
+    accTitle: A Node is an immutable declaration in a Graph
+    accDescr: The local ID connects a declaration to edges and variable selectors. The Engine binds the declared type to an implementation for execution.
     class Node["Node"] {
-        <<Entity>>
+        <<Value Object>>
         node_id
         typeKey
-        inputs
-        outputs
+        configuration
+        points
     }
-    class NodeExecution["Node Execution"] {
-        <<Entity>>
+    class NodeImplementation["Node implementation"] {
+        <<Domain Service>>
     }
-    NodeExecution "0..*" --> "1" Node : executes
-    note for Node "The node keeps its requested type key and configuration.<br/>Outgoing edges determine which steps can follow.<br/>Each invocation has one Node Execution across retries."
-    note for NodeExecution "At an interruption, the node declares each input’s name and type.<br/>On resume, the same invocation reads [nodeId, variableName]<br/>from its frame and continues from the saved position."
+    NodeImplementation ..> Node : reads
+    note for Node "The ID locates a node within its graph.<br/>Changing the configuration produces a different Node<br/>and Graph even if the local ID stays the same."
+    note for NodeImplementation "The Engine resolves the declared type through its registry.<br/>The implementation uses the current inputs and reports an outcome.<br/>Graph Execution retains progress and records the result."
 ```
 
-[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Node Execution](../engine/README.md#node-execution) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
 
 ### Edges and points
 
@@ -53,7 +53,7 @@ classDiagram
         exit_id
     }
     class Node {
-        <<Entity>>
+        <<Value Object>>
         node_id
         points
     }
@@ -74,36 +74,36 @@ classDiagram
     accTitle: Three roles for built-in and custom nodes
     accDescr: An ordinary node performs a step and may choose an exit. A container node controls calls to other graphs. An output node publishes results or replies. The Engine resolves each concrete type key.
     class Node {
-        <<Entity>>
+        <<Value Object>>
         typeKey
     }
     class OrdinaryNode["Ordinary Node"] {
-        <<Entity>>
+        <<Value Object>>
     }
     class ContainerNode["Container Node"] {
-        <<Entity>>
+        <<Value Object>>
     }
     class OutputNode["Output Node"] {
-        <<Entity>>
+        <<Value Object>>
         bindings
     }
     class Branch {
-        <<Entity>>
+        <<Value Object>>
         selectExit(decide)
     }
     class GraphCall["Graph Call"] {
-        <<Entity>>
+        <<Value Object>>
         target
     }
     class Iteration {
-        <<Entity>>
+        <<Value Object>>
         items
         mode
     }
     class Loop {
-        <<Entity>>
+        <<Value Object>>
         guard
-        state
+        initialState
     }
     Node <|-- OrdinaryNode
     Node <|-- ContainerNode
@@ -112,7 +112,7 @@ classDiagram
     ContainerNode <|-- GraphCall
     ContainerNode <|-- Iteration
     ContainerNode <|-- Loop
-    note for Node "Roles describe behavior. The Engine resolves built-in and<br/>custom type keys through its registry. Any role can start a graph."
+    note for Node "A role describes the behavior requested by the declaration.<br/>Any role can start a graph. Loop progress and outstanding calls<br/>belong to the current execution."
 ```
 
 [Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../variables/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
@@ -163,12 +163,12 @@ classDiagram
     accTitle: One Output node type for named results and replies
     accDescr: Output publishes bound values. A reply uses a template and optional attachments. The execution can continue along the node’s outgoing edges.
     class Node {
-        <<Entity>>
+        <<Value Object>>
     }
     class Output["Output Node"] {
-        <<Entity>>
+        <<Value Object>>
         bindings
-        publish(values)
+        replyTemplate [0..1]
     }
     Node <|-- Output
     note for Output "Output maps local values to result names using selectors<br/>and optional value paths. A reply binds rendered text and<br/>optional attachments. Any Output can have successors."
@@ -182,7 +182,7 @@ classDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Translate legacy outputs at the DSL boundary
-    accDescr: The DSL Importer preserves node identity, output bindings and edges. The Engine sees the same output type for legacy and native graphs.
+    accDescr: The DSL Importer preserves local node IDs, output bindings and edges. The Engine sees the same output type for legacy and native graphs.
     participant I as DSL Importer
     participant G as Graph
     participant E as Engine
@@ -213,16 +213,16 @@ sequenceDiagram
 sequenceDiagram
     accTitle: One built-in call for inline and referenced graphs
     accDescr: The Engine checks the supplied graph during preflight. Each invocation starts it once in the same Graph Execution and receives its published results or a failure.
-    participant N as Graph Call<br/>«Entity»
+    participant N as Graph Call invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call
-    participant R as Graph Execution<br/>«Aggregate Root»
+    participant R as Graph Execution<br/>«Entity, Aggregate Root»
     participant F as Child frame
     Note over N,C: Each call uses an inline Graph or a target resolved by the host.<br/>The Engine checks both through the same preflight.
     N->>N: Map caller values to input names<br/>using selectors and optional paths
     N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
-    R->>F: Declare inputs in a private Variable Pool<br/>and assign only supplied values
+    R->>F: Use a private Variable Pool to declare inputs<br/>and assign only supplied values
     C-->>N: Container Call
     N->>Call: awaitResult()
     Note over N,F: Nested calls follow the same contract. A wait preserves<br/>the child frame and its caller's outstanding call.
