@@ -171,8 +171,8 @@ classDiagram
         publish(values)
     }
     Node <|-- Output
-    note for Output "An Output publishes named values. A reply is a binding for<br/>rendered text and optional attachments. A graph can contain<br/>several Outputs. Each may have successors."
-    note for Node "The execution follows the declared edges after each step.<br/>The caller receives declared results when the graph completes."
+    note for Output "Output maps local values to result names using selectors<br/>and optional value paths. A reply binds rendered text and<br/>optional attachments. Any Output can have successors."
+    note for Node "The execution follows the declared edges after each step.<br/>At completion the caller receives only the results published<br/>on the executed paths."
 ```
 
 #### Migrating legacy end and answer nodes
@@ -187,9 +187,9 @@ sequenceDiagram
     participant G as Graph
     participant E as Engine
     alt Legacy end
-        I->>G: Declare output with the original names and value selectors
+        I->>G: Map the original result names to selectors<br/>and optional paths on the Output node
     else Legacy answer
-        I->>G: Declare output with the reply text template and its file bindings
+        I->>G: Keep the reply template and file bindings on the Output node
     end
     Note over I,G: Keep the node ID, downstream bindings and retained edges.<br/>Only the importer handles legacy type keys.
     E->>G: Read the node
@@ -201,7 +201,7 @@ sequenceDiagram
 
 ### Container
 
-[![UML class diagram. Graph Call starts an inline or host-resolved graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. Graph Call starts an inline or host-resolved graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
 
 [Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
@@ -212,20 +212,21 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One built-in call for inline and referenced graphs
-    accDescr: The Engine checks the supplied graph during preflight. Each invocation starts it once in the same Graph Execution and receives only its declared results.
+    accDescr: The Engine checks the supplied graph during preflight. Each invocation starts it once in the same Graph Execution and receives its published results or a failure.
     participant N as Graph Call<br/>«Entity»
     participant C as Container<br/>«Port»
     participant Call as Container Call
     participant R as Graph Execution<br/>«Aggregate Root»
     participant F as Child frame
     Note over N,C: Each call uses an inline Graph or a target resolved by the host.<br/>The Engine checks both through the same preflight.
+    N->>N: Map caller values to input names<br/>using selectors and optional paths
     N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
-    R->>F: Bind declared inputs in a private Variable Pool
+    R->>F: Declare inputs in a private Variable Pool<br/>and assign only supplied values
     C-->>N: Container Call
     N->>Call: awaitResult()
     Note over N,F: Nested calls follow the same contract. A wait preserves<br/>the child frame and its caller's outstanding call.
-    F-->>R: Return declared values or an unhandled failure
+    F-->>R: Return published results or an unhandled failure
     R->>R: Record the result and the caller's pending work together
     Call-->>N: Return the recorded result
 ```

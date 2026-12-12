@@ -32,7 +32,7 @@ sequenceDiagram
 
 [Original Sequence DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/sequence.yml)
 
-> **User story** · As a graph author, I want to turn a required name into a greeting so that other graphs can reuse the result.
+> **User story** · As a graph author, I want to turn a name into a greeting so that other graphs can reuse the result.
 
 ```mermaid
 sequenceDiagram
@@ -43,9 +43,11 @@ sequenceDiagram
     participant E as Engine
     Host->>I: Import sequence.yml
     I-->>Host: [start, next] → [greet, in]<br/>[greet, next] → [end, in]
-    Note over Host,E: The input name is a required String. The output greeting<br/>is a String. The node with ID end has type Output.<br/>Only start has no incoming edge.
+    Note over Host,E: Inputs contain TypedVariable("name", String).<br/>Outputs contain TypedVariable("greeting", String).<br/>Only start has no incoming edge. The node end is an Output.
+    Host->>Host: Apply the form’s required rule for name
     Host->>E: Run with name = Ada
     E->>E: Bind [start, name] and render the greeting
+    E->>E: Output maps [greet, output] to greeting
     E-->>Host: greeting = "Hello, Ada!"
 ```
 
@@ -115,7 +117,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Resolve a reference inside an inline graph
-    accDescr: The host resolves sequence.yml in the caller’s scope. Both calls share one execution. Each frame receives only declared inputs and returns declared results.
+    accDescr: The host resolves sequence.yml in the caller’s scope. Both calls share one execution. Each call maps a local value to the child’s name input.
     actor Host
     participant I as DSL Importer
     participant E as Engine
@@ -127,8 +129,8 @@ sequenceDiagram
     E->>Host: Resolve sequence.yml for greet
     Host-->>E: Greeting Graph
     Note over Host,E: The host keeps the original graphs for this execution.<br/>Resume uses them even after a new release.
-    E->>C: Start the inline graph<br/>with name = Ada
-    E->>C: Start the resolved graph<br/>with name = Ada
+    E->>C: Start the inline graph<br/>with name from [start, recipient]
+    E->>C: Start the resolved graph<br/>with name from [compose-start, name]
     C-->>E: greet returns<br/>greeting = "Hello, Ada!"
     C-->>E: compose returns<br/>message = "Hello, Ada!"
     E-->>Host: message = "Hello, Ada!"
