@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer produces an immutable Graph with typed inputs and outputs in Graph Language. Each edge connects two explicit Points. Only the edge assigns direction. Execution checks registered types and runs the supplied graph. Graph Execution owns its frames, Node Executions, input requests and history. A frame holds a private Variable Pool by value. Variables defines selectors, bindings and typed values. Model Runtime supplies model capabilities and results. These two supporting contexts are independent. Ordinary Nodes can call a model or choose an exit. Container Nodes invoke inline or host-resolved graphs. Output Nodes publish results or replies. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer produces an immutable Graph with two lists of Typed Variables for inputs and outputs in Graph Language. Each edge connects two explicit Points. Only the edge assigns direction. Execution checks registered types and runs the supplied graph. Graph Execution owns its frames, Node Executions, input requests and history. A frame holds a private Variable Pool by value. Variables defines typed declarations, selectors, bindings and values. Model Runtime supplies model capabilities and results. These two supporting contexts are independent. Ordinary Nodes can call a model or choose an exit. Container Nodes invoke inline or host-resolved graphs. Output Nodes publish results or replies. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -86,13 +86,12 @@
     <g id="graph" class="classifier" transform="translate(396 280)">
       <title>Graph — immutable «Value Object»</title>
       <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Graph structure and entry selection">
-        <rect width="238" height="125"/>
+        <rect width="238" height="106"/>
         <text class="role" x="119" y="20">«Value Object» {immutable}</text>
         <text class="name" x="119" y="43">Graph</text>
         <path class="divider" d="M0 55 H238"/>
-        <text class="member" x="12" y="76">inputs : Port [0..*]</text>
-        <text class="member" x="12" y="95">outputs : Port [0..*]</text>
-        <text class="member" x="12" y="114">Port {typed variable, required}</text>
+        <text class="member" x="12" y="76">inputs : TypedVariable [0..*]</text>
+        <text class="member" x="12" y="95">outputs : TypedVariable [0..*]</text>
       </a>
     </g>
     <g id="edge" class="classifier" transform="translate(42 411)">
@@ -349,7 +348,7 @@
         <text class="role" x="101" y="20">«Entity»</text>
         <text class="name" x="101" y="43">Variable</text>
         <path class="divider" d="M0 55 H202"/>
-        <text class="member" x="12" y="77">identity, type, assignment</text>
+        <text class="member" x="12" y="77">identity and assignment</text>
       </a>
     </g>
     <g id="variable-pool" class="classifier" transform="translate(1084 996)">
@@ -359,15 +358,18 @@
         <text class="role" x="116.5" y="20">«Value Object»</text>
         <text class="name" x="116.5" y="43">Variable Pool</text>
         <path class="divider" d="M0 55 H233"/>
-        <text class="member" x="12" y="77">bindings in one scope</text>
+        <text class="member" x="12" y="77">a write returns a new pool</text>
       </a>
     </g>
-    <g class="uml-note">
-      <path class="note-paper" d="M1084 1112 h221 l12 12 v69 h-233 Z"/>
-      <path class="fold" d="M1305 1112 v12 h12"/>
-      <text class="note-text" x="1096" y="1137">A write returns a new pool.</text>
-      <text class="note-text" x="1096" y="1157">Other frames keep their values.</text>
-      <text class="note-text" x="1096" y="1177">Bindings retain their identities.</text>
+    <g id="typed-variable" class="classifier" transform="translate(1084 1111)">
+      <title>Typed Variable — «Value Object»</title>
+      <a href="../../src/graphon/variables/README.md#variable" aria-label="Typed variable declaration and runtime binding">
+        <rect width="233" height="86"/>
+        <text class="role" x="116.5" y="20">«Value Object»</text>
+        <text class="name" x="116.5" y="43">Typed Variable</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="77">name and type</text>
+      </a>
     </g>
   </g>
   <g class="relation dependency" data-source="dsl-importer" data-target="dsl-document">
@@ -400,7 +402,7 @@
   </g>
   <g class="relation composition" data-source="graph" data-target="edge">
     <title>An edge gives direction to two points in the same graph.</title>
-    <path d="M438 405 V461 H216"/>
+    <path d="M438 386 V461 H216"/>
     <text class="verb" x="327" y="449">local edges</text>
     <text class="count" x="234" y="479">0..*</text>
   </g>
@@ -410,15 +412,15 @@
   </g>
   <g class="relation composition" data-source="graph" data-target="node">
     <title>The starting node follows from the local edges.</title>
-    <path d="M514 405 V526 H328 V545"/>
+    <path d="M514 386 V526 H328 V545"/>
     <text class="verb" x="421" y="516">local nodes</text>
     <text class="count" x="307" y="541">1..*</text>
   </g>
   <g class="relation association" data-source="container-node" data-target="graph">
     <title>A Container Node can embed a Graph or name a target for the host to resolve.</title>
-    <path d="M578 665 V405"/>
+    <path d="M578 665 V386"/>
     <text class="verb" x="551" y="558">inline</text>
-    <text class="count" x="598" y="424">0..1</text>
+    <text class="count" x="598" y="405">0..1</text>
   </g>
   <g class="relation generalization" data-source="ordinary-node" data-target="node">
     <title>An Ordinary Node performs a step or selects an exit.</title>
@@ -511,7 +513,7 @@
   <g class="relation association" data-source="variable-pool" data-target="variable">
     <title>A pool binds each local selector to at most one variable.</title>
     <path d="M1084 1057 H1044 V1094 H999"/>
-    <text class="verb" x="1045" y="1114">binds</text>
+    <text class="verb" x="1054" y="1046">binds</text>
     <text class="count" x="1014" y="1084">0..*</text>
   </g>
   <g class="relation association" data-source="variable" data-target="variable-selector">
@@ -519,6 +521,12 @@
     <path d="M797 1076 H753 V1039 H713"/>
     <text class="verb" x="754" y="1026">uses</text>
     <text class="count" x="726" y="1058">1</text>
+  </g>
+  <g class="relation association" data-source="variable" data-target="typed-variable">
+    <title>A variable has a name and a declared type before any assignment.</title>
+    <path d="M999 1112 H1044 V1154 H1084"/>
+    <text class="verb" x="1043" y="1174">declared as</text>
+    <text class="count" x="1071" y="1145">1</text>
   </g>
   <g class="relation association" data-source="variable" data-target="typed-value">
     <title>An unassigned variable has no value. An assigned null is a value.</title>

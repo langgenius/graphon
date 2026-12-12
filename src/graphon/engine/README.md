@@ -57,9 +57,10 @@ sequenceDiagram
         I->>I: Find nodes with no incoming edge in this scope
         Note over I,G: Node type plays no part. At the root, prefer the caller’s choice.<br/>Otherwise use the local DSL default or the sole candidate.<br/>Reject an invalid choice, no candidate or unresolved ambiguity.
         I->>I: Follow all local edges from the chosen node
-        Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any inline graphs they own.<br/>Reject any required binding that lost its source.
+        Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any inline graphs they own.<br/>Reject retained bindings that still depend on a removed node.
     end
-    I->>G: Build from local nodes, edges<br/>and typed inputs and outputs
+    I->>G: Supply local nodes and edges, with inputs and outputs<br/>as lists of TypedVariable(name, type)
+    Note over Host,I: Only the host interprets legacy required flags on graph inputs.
     Note over I,G: Both ends of an edge use Point(node_id, exit_id).<br/>Each graph has exactly one node with no incoming edge.<br/>Every other node is reachable from it.
     G-->>I: Immutable Graph with inline Graph values
     I-->>Host: Graph
@@ -283,7 +284,7 @@ classDiagram
     InputRequest "1" *-- "1..*" InputDeclaration : captures
     InputRequest --> "1..*" Variable : binds in the recorded frame
     note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Compare retries with the submission recorded in history for that ID,<br/>even if the node has reused the variable name."
-    note for InputDeclaration "The node names each input. An action is a choice<br/>for a named variable, such as decision. Text and<br/>structured values use the same submission."
+    note for InputDeclaration "An action is a choice for a named input such as decision.<br/>Text and structured values can share the same submission.<br/>Required fields and allowed choices apply to this request."
     note for ResumePoint "Inside a node, preserve the invocation and its local state.<br/>At a transition, preserve the pending work and the node<br/>that declared the inputs. Paths can share a frame."
 ```
 
@@ -377,7 +378,7 @@ classDiagram
     ContainerRunner ..|> Container
     ContainerRunner ..> GraphExecution : opens calls through
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>A custom node that supplies a graph at runtime triggers the same<br/>preflight before child entry. Binding errors and unhandled failures<br/>settle the call with their cause. Success returns declared outputs."
+    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>A custom node that supplies a graph at runtime triggers the same<br/>preflight before child entry. Binding errors and unhandled failures<br/>settle the call with their cause. Success returns published results."
 ```
 
 ### Branch Decision
@@ -417,7 +418,7 @@ classDiagram
     }
     Scheduler ..> Node : determines readiness
     Scheduler ..> ExecutionFrame : reads progress
-    note for Scheduler "A Branch enables only its selected exit. A join waits for its required<br/>results. The caller awaits the child’s declared outputs or failure.<br/>A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
+    note for Scheduler "A Branch enables only its selected exit. A join waits for its required<br/>results. The caller awaits the child’s result or failure.<br/>A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
 ```
 
 ---

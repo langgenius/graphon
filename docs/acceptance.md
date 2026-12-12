@@ -20,6 +20,7 @@ sequenceDiagram
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow DSL to build immutable graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
+    Note over CI,Check: Graph inputs and outputs use TypedVariable from Variables directly.<br/>Reject application rules for required fields in Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and ordinary nodes<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow a node to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
     Note over CI,Check: Allow a frame to replace its own pool under Graph Execution.<br/>Reject a Node Execution that marks its Graph Execution complete,<br/>even when the two entities share a file.
@@ -156,6 +157,36 @@ sequenceDiagram
 
 [Legacy end and answer migration](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
 
+### Graph inputs and outputs
+
+> **User story** · As an application developer, I want to distinguish an omitted field from an explicit null so that I can apply my own rules when a form is submitted.
+
+```mermaid
+sequenceDiagram
+    accTitle: A typed declaration is independent of application policy
+    accDescr: Verify the same declarations across legacy imports, root and nested calls. Check omitted, null and incompatible values through real bindings and observed results.
+    actor Test as Feature test
+    participant I as DSL Importer
+    participant E as Engine
+    Test->>I: Import a legacy graph with an input’s required flag on, off and absent
+    I-->>Test: The input and output lists of TypedVariable(name, type)<br/>stay unchanged across imports
+    Note over Test,I: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
+    loop Root graph and nested calls
+        Test->>E: Omit an input on a path that never reads it
+        E-->>Test: The path succeeds with a declaration event<br/>and no assignment event for that input
+        Test->>E: Pass an explicit Null through a compatible input and output
+        E-->>Test: The assignment event and named result both carry Null
+        Test->>E: Take a path that publishes no value for that output
+        E-->>Test: The result omits the name without a missing-field error
+        Test->>E: Supply an unknown argument or an incompatible value
+        E-->>Test: Reject the binding before entering the graph
+        Test->>E: Publish an undeclared name or an incompatible output value
+        E-->>Test: Report the binding failure to the caller
+    end
+```
+
+[Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/variables/README.md#variable) · [Variable changes](../src/graphon/engine_events/README.md#execution-event)
+
 ### Typed inputs and files
 
 > **User story** · As a graph author, I want to resume a graph with the same numbers and attachments so that a reply still describes the files I supplied.
@@ -270,12 +301,11 @@ sequenceDiagram
     H-->>Test: New behavior with<br/>the same target
     Test->>E: Try a missing target, incompatible calls or an unregistered child type
     E-->>Test: Reject before root entry
-    Note over Test,R: For both root and child graphs, accept omitted optional inputs.<br/>Reject missing required inputs and incorrect types before entry.<br/>Missing required results or mistyped outputs fail the call.
     Test->>E: Run a valid graph whose child fails
     E-->>Test: Propagate the failure without success outputs
 ```
 
-[Graph Call example](../examples/graphs/README.md#graph-call) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Graph resolver](../src/graphon/protocols/README.md#graph-resolver)
+[Graph inputs and outputs](#graph-inputs-and-outputs) · [Graph Call example](../examples/graphs/README.md#graph-call) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Graph resolver](../src/graphon/protocols/README.md#graph-resolver)
 
 ### Human input submissions
 

@@ -88,7 +88,7 @@ sequenceDiagram
         C-->>G: One call handle
         G->>Call: awaitResult()
         Call-->>G: Container Result
-        G-->>T: Declared outputs or failure
+        G-->>T: Published results or failure
         T->>T: Map the result to the tool's output format
     else Unresolved or incompatible target
         G-->>T: Fail before any child node starts
@@ -125,61 +125,61 @@ classDiagram
 ```mermaid
 classDiagram
     direction LR
-    accTitle: A graph declares typed inputs and outputs
-    accDescr: A Port describes one typed variable and its constraints. The graph stores declarations. Each execution frame holds its own assignments.
+    accTitle: Graph inputs and outputs are lists of typed variables
+    accDescr: Each input and output of an immutable Graph declares only a name and a type. Callers map arguments to input names. Output nodes map local values to result names.
     class Graph {
         <<Value Object>>
-        inputs
-        outputs
+        TypedVariable[] inputs
+        TypedVariable[] outputs
     }
-    class Port {
+    class TypedVariable["Typed Variable"] {
         <<Value Object>>
-        TypedVariable variable
-        required
-        selector
-        path
+        name
+        ValueType type
     }
-    Graph "1" *-- "0..*" Port : inputs and outputs
-    note for Port "The variable declares a name and type.<br/>A selector locates a binding in a frame.<br/>An optional path selects part of its value."
-    note for Graph "Ports describe values crossing a graph boundary.<br/>Points connect nodes within that graph."
+    Graph ..> TypedVariable : declares
+    note for Graph "Root, inline and referenced graphs share this contract.<br/>Callers and Output nodes keep selectors and value paths<br/>in their own mappings."
 ```
 
-[Variable Selector](../variables/README.md#variable-selector) · [Edges and points](../nodes/README.md#edges-and-points)
+[Typed declarations and bindings](../variables/README.md#variable) · [Variable Selector](../variables/README.md#variable-selector) · [Output](../nodes/README.md#output)
 
-> **User story** · As a host developer, I want to supply values from my application and persist selected changes so that the same graph can run in another application.
+> **User story** · As a host developer, I want two applications to use the same graph even when only one requires a particular field.
 
 ```mermaid
 sequenceDiagram
-    accTitle: A host binds ordinary graph inputs and observes committed results
-    accDescr: The host translates its sources to named typed inputs. The graph declares typed variables and constraints for both inputs and outputs. Only the saved execution supplies bindings on resume.
+    accTitle: The host applies its own rules for required fields
+    accDescr: The host decides which inputs to require and which results it needs. The Engine checks the names and types of supplied values. The frame preserves the distinction between omission and explicit Null.
     participant H as Host adapter
     participant E as Engine
     participant R as Graph Execution
-    Note over H,R: Each frame owns the assignments for one call.
     alt Start a new execution
-        H->>H: Map application data to typed<br/>initialInputs by declared name
+        H->>H: Apply application rules and map<br/>supplied inputs by name
         H->>E: Engine(graph).run(initialInputs)
-        E->>E: Validate the typed values<br/>against the root inputs
-        break Invalid input or duplicate selector
+        E->>E: Check supplied names and types
+        break Unknown name or incompatible value
             E-->>H: Reject before dispatch
         end
-        E->>R: Bind the root inputs
-        R->>R: Declare in the root frame,<br/>then assign supplied values
-        Note over H,R: Reject missing required inputs and undeclared names.<br/>Children receive only their declared arguments.
+        E->>R: Bind inputs in the root frame
+        R->>R: Declare each input and assign<br/>only the supplied values
+        Note over H,R: An omitted input stays unassigned. An explicit Null is a value.<br/>Child frames follow the same rules.
     else Continue a saved execution
         H->>E: Engine(graph, execution).run()
         E->>R: Use the saved bindings
     end
     loop For each committed variable change
         E-->>H: observe(change)
-        H->>H: Apply host labels and persist selected assignments
+        H->>H: Apply labels, persist selected assignments<br/>and control access to stored values
     end
-    Note over H,R: The host keeps labels across resumes by execution ID, frame ID<br/>and variable ID. It classifies derived values and controls access<br/>to stored data. Diagnostics omit raw values.
-    E->>E: Check output types and required values at completion
-    E-->>H: Return declared results or a binding failure
+    E->>E: At completion, check names and types<br/>of published results against graph outputs
+    alt Valid results
+        E-->>H: Return only published results, including explicit Nulls
+        H->>H: Apply application rules to the results
+    else Invalid result binding
+        E-->>H: Report the binding failure
+    end
 ```
 
-[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Execution events](../engine_events/README.md#execution-event)
+[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Execution events](../engine_events/README.md#execution-event) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#graph-inputs-and-outputs)
 
 ### File access
 
