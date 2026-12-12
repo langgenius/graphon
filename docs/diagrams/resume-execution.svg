@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="877" viewBox="0 0 1120 877"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Resuming an interrupted Graph Execution</title>
-  <desc id="description">The Engine receives InputRequired while preparing a message. The host saves the open request and its resume point before notifying the editor. The editor submits revised text. The host loads the waiting execution, submits the response once and saves. Graph Execution assigns the declared text variable, marks the request Submitted and makes the original work ready together. The host restores the original graphs. A replacement Engine continues the same step, which reads the value from its frame. Delivery uses the edited message.</desc>
+  <desc id="description">The Engine receives InputRequired while preparing a message. The host saves the open request and its resume point before notifying the editor. The editor submits revised text. The host loads the waiting execution, submits the response once and saves. Graph Execution assigns the declared text variable, marks the request Submitted and makes the original work ready together. The host restores the original graphs and the entry graph ID before constructing the Engine. A replacement Engine continues the same step, which reads the value from its frame. Delivery uses the edited message.</desc>
   <defs>
     <marker id="call" viewBox="0 0 10 10" markerWidth="9" markerHeight="9" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#425c6c"/>
@@ -97,9 +97,9 @@
     <path class="reply" d="M685 448 H265"/>
     <text class="label" x="575" y="474">save(updated execution)</text>
     <path class="message" d="M265 482 H886"/>
-    <text class="label" x="575" y="504">Restore the original graphs by execution ID</text>
+    <text class="label" x="575" y="504">Restore the graphs and entry ID for this execution</text>
     <path class="message" d="M265 512 H886"/>
-    <text class="label" x="584" y="534">«create» Engine(graph, updated execution)</text>
+    <text class="label" x="584" y="534">«create» Engine(graphs, entry, execution)</text>
     <path class="create" d="M265 542 H916"/>
   </g>
   <g id="replacement-engine" class="participant" transform="translate(0 23)">

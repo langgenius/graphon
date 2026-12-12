@@ -37,35 +37,37 @@ sequenceDiagram
     end
 ```
 
-### Graph Resolver
+### Graph references
 
 ```mermaid
 classDiagram
     direction TB
-    accTitle: The host supplies graphs and resolves references
-    accDescr: Each version is a separate Graph value. The host associates the root and all referenced graphs with the execution and restores those choices on resume.
+    accTitle: Every graph reference names one graph supplied to the Engine
+    accDescr: The host provides all graphs at construction, including graphs extracted from nested DSL. Entry selects a graph by ID. Each Container Node has a reference containing just graph_id.
     class Engine {
         <<Application Service>>
+        Engine(graphs, entry, execution = None)
     }
     class Graph {
         <<Value Object>>
+        id
     }
-    class GraphResolver["Graph Resolver"] {
-        <<Port>>
-        resolve(target) Graph
+    class ContainerNode["Container Node"] {
+        <<Value Object>>
     }
-    class Host["Host application"] {
-        <<Host Adapter>>
+    class GraphReference["Graph Reference"] {
+        <<Value Object>>
+        graph_id
     }
-    Host ..> Engine : supplies root Graph
-    Host ..|> GraphResolver
-    Engine ..> GraphResolver : requests a target
-    GraphResolver ..> Graph : returns
-    note for GraphResolver "The host binds the resolver to the calling graph’s scope.<br/>A target can be a relative path or a catalogue key.<br/>An inline graph needs no lookup."
-    note for Host "Each version is a separate Graph. The host manages the versions<br/>of all root and referenced graphs. It records the chosen root and<br/>target mappings by execution ID, including later custom calls.<br/>Resume restores the same choices or fails before dispatch."
+    Engine --> "1..*" Graph : binds by unique ID
+    Graph "1" *-- "0..*" ContainerNode : declares
+    ContainerNode "1" *-- "1" GraphReference : graph_ref
+    GraphReference "0..*" --> "1" Graph : by ID
+    note for Engine "The host supplies the complete set and selects the entry graph<br/>by ID. Every reference must match one graph in this set.<br/>Execution never loads a graph from storage."
+    note for Graph "The ID selects a graph within the set. The graph’s structure<br/>also contributes to its value. Only the host tracks versions<br/>and restores the original set on resume."
 ```
 
-[Engine preflight](../engine/README.md#engine) · [Restoring the original graphs](../runtime/README.md#loading-an-execution)
+[Engine preflight](../engine/README.md#engine) · [Importing nested DSL](../engine/README.md#entry-selection) · [Restoring the original graphs](../runtime/README.md#loading-an-execution)
 
 ### WorkflowTool
 
@@ -73,27 +75,23 @@ classDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: A custom node maps a tool call onto Graphon's native graph call
-    accDescr: Dify binds tool identity, permissions and arguments. The host resolves the target. Graphon executes the graph under its ordinary call contract.
+    accTitle: A downstream tool uses the same bound graph as a native call
+    accDescr: The host supplies every tool target when it constructs the Engine. A custom node maps tool arguments to the prebound graph’s inputs and invokes the ordinary Container contract.
+    actor H as Host
+    participant E as Engine
     participant T as Dify tool<br/>«Host Adapter»
-    participant G as Engine
-    participant H as Host resolver
     participant C as Container
     participant Call as Container Call
-    T->>T: Authorize tool access and map arguments to named inputs
-    T->>G: Supply a target and inputs
-    G->>H: resolve(target)
-    H-->>G: Graph or resolution error
-    alt Resolved graph passes the Engine’s contract and node type checks
-        G->>C: start(graph, inputs)
-        C-->>G: One call handle
-        G->>Call: awaitResult()
-        Call-->>G: Container Result
-        G-->>T: Published results or failure
-        T->>T: Map the result to the tool's output format
-    else Unresolved or incompatible target
-        G-->>T: Fail before any child node starts
-    end
+    H->>E: Engine(graphs=[root, toolGraph], entry=root.id)
+    E->>E: Bind the tool node’s graph_ref.graph_id to toolGraph
+    H->>E: Run the entry graph
+    E->>T: Invoke with the bound graph and arguments
+    T->>T: Authorize access and map arguments to named inputs
+    T->>C: start(toolGraph, inputs)
+    C-->>T: One call handle
+    T->>Call: awaitResult()
+    Call-->>T: Published results or failure
+    T-->>E: Return the mapped tool outcome
 ```
 
 [Built-in Graph Call](../nodes/README.md#graph-call) · [Container Runner](../engine/README.md#container-runner)
@@ -130,6 +128,7 @@ classDiagram
     accDescr: Each input and output of an immutable Graph declares only a name and a type. Callers map arguments to input names. Output nodes map local values to result names.
     class Graph {
         <<Value Object>>
+        id
         TypedVariable[] inputs
         TypedVariable[] outputs
     }
@@ -139,7 +138,7 @@ classDiagram
         ValueType type
     }
     Graph ..> TypedVariable : declares
-    note for Graph "Root, inline and referenced graphs share this contract.<br/>Callers and Output nodes keep selectors and value paths<br/>in their own mappings."
+    note for Graph "The entry graph and every referenced graph share this contract.<br/>Callers and Output nodes keep selectors and value paths<br/>in their own mappings."
 ```
 
 [Typed declarations and bindings](../variables/README.md#variable) · [Variable Selector](../variables/README.md#variable-selector) · [Output](../nodes/README.md#output)
@@ -155,7 +154,7 @@ sequenceDiagram
     participant R as Graph Execution
     alt Start a new execution
         H->>H: Apply application rules and map<br/>supplied inputs by name
-        H->>E: Engine(graph).run(initialInputs)
+        H->>E: Engine(graphs, entry).run(initialInputs)
         E->>E: Check supplied names and types
         break Unknown name or incompatible value
             E-->>H: Reject before dispatch
@@ -164,7 +163,7 @@ sequenceDiagram
         R->>R: Declare each input and assign<br/>only the supplied values
         Note over H,R: An omitted input stays unassigned. An explicit Null is a value.<br/>Child frames follow the same rules.
     else Continue a saved execution
-        H->>E: Engine(graph, execution).run()
+        H->>E: Engine(graphs, entry, execution).run()
         E->>R: Use the saved bindings
     end
     loop For each committed variable change
@@ -270,8 +269,8 @@ sequenceDiagram
         else The execution is paused
             Note over E,R: Keep the work ready until the caller resumes the execution.
         else The execution is ready after one or more answers
-            H->>E: Engine(graph, execution).run()
-            Note over E,R: Continue all ready paths with the original graph.<br/>Other requests can remain open.
+            H->>E: Engine(graphs, entry, execution).run()
+            Note over E,R: Resume ready paths in their original frames.<br/>Other requests can remain open.
         end
     end
     Note over E,R: A decision such as approve or revise is a declared value.<br/>Expiry and cancellation close requests under their policy<br/>without supplying any field values.

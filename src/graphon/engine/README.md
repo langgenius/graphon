@@ -46,25 +46,30 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Select a starting node during DSL import
-    accDescr: The importer partitions the source by direct ownership, then retains the paths reachable from one local start in each graph. Local edges determine where execution starts.
+    accDescr: The importer partitions nested DSL by direct ownership and keeps the paths reachable from one local start per graph. An Engine later chooses the entry graph by ID.
     actor Host
     participant I as DSL Importer
     participant G as Graph<br/>«Value Object»
     Host->>I: Import with an optional choice of starting node
     I->>I: Group nodes by direct owner,<br/>then validate every edge in its scope
     Note over I,G: Iteration and Loop can nest in either order.<br/>Reject ambiguous or cyclic ownership and edges across graphs.
-    loop Root, then each retained inline graph
+    loop Root, then each retained nested scope
         I->>I: Find nodes with no incoming edge in this scope
         Note over I,G: Node type plays no part. At the root, prefer the caller’s choice.<br/>Otherwise use the local DSL default or the sole candidate.<br/>Reject an invalid choice, no candidate or unresolved ambiguity.
         I->>I: Follow all local edges from the chosen node
-        Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any inline graphs they own.<br/>Reject retained bindings that still depend on a removed node.
+        Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any nested scopes they own.<br/>Reject retained bindings that still depend on a removed node.
+        I->>I: Identify the retained scope by a unique graph ID
     end
-    I->>G: Supply local nodes and edges, with inputs and outputs<br/>as lists of TypedVariable(name, type)
+    loop Each retained scope
+        I->>I: Replace each nested body with graph_ref.graph_id
+        Note over I,G: Each Container Node must reference one graph by ID alone.<br/>Validate the reference shape here. The Engine binds the target.
+        I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of TypedVariable(name, type)
+        G-->>I: One immutable Graph
+    end
     Note over Host,I: Only the host interprets legacy required flags on graph inputs.
     Note over I,G: Both ends of an edge use Point(node_id, exit_id).<br/>Each graph has exactly one node with no incoming edge.<br/>Every other node is reachable from it.
-    G-->>I: Immutable Graph with inline Graph values
-    I-->>Host: Graph
-    Note over Host,G: Selection leaves no extra field on Graph and no skipped work.<br/>Import needs no node factories or running Engine.
+    I-->>Host: Extracted graphs
+    Note over Host,G: Graph has no start field. Selection leaves no skipped work.<br/>Import needs no node factories or running Engine.
 ```
 
 [Container boundaries](../nodes/README.md#container) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Entry selection scenarios](../../../docs/acceptance.md#graph-entries-and-nested-graphs)
@@ -75,18 +80,25 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: Starting or continuing an execution with one supplied Graph
-    accDescr: The host supplies the original graphs on resume. The Engine checks node implementations, bindings and saved positions before dispatch. A terminal execution returns its recorded outcome.
+    accTitle: Select one entry graph and bind all graph references up front
+    accDescr: The host supplies a complete set of immutable graphs and the entry graph ID. The Engine binds every reference at construction. The selected graph’s local edges determine its first node.
     actor Host
     participant E as Engine
-    participant Resolver as Host resolver
     participant Registry as Node Type Registry
     participant Run as Graph Execution
     opt Resume a saved execution
-        Host->>Host: Restore the original graphs<br/>by execution ID
-        Note over Host,E: If the original graphs are unavailable, stop here.<br/>The host keeps graph versions outside the execution.
+        Host->>Host: Restore the original graphs and entry ID<br/>by execution ID or stop recovery
     end
-    Host->>E: Engine(graph, execution = None)<br/>or Engine(graph, execution)
+    alt New run
+        Host->>E: Engine(graphs=graphs, entry=root.id)
+    else Resume
+        Host->>E: Engine(graphs=graphs, entry=root.id, execution=execution)
+    end
+    E->>E: Index graphs by ID and select the entry graph<br/>Bind every graph_ref.graph_id in this set
+    break No graphs, invalid or duplicate ID, unknown entry or missing target
+        E-->>Host: Reject construction and identify the invalid graph set or reference
+    end
+    Note over Host,E: The graph set is fixed at construction.<br/>Container calls use only the bound graphs.
     opt Register a custom node
         Host->>E: registerNodeType(typeKey, factory)
         E->>Registry: Bind the factory
@@ -94,35 +106,31 @@ sequenceDiagram
     Host->>E: run(initialInputs?) or run()
     opt An execution was supplied
         E->>Run: Read state and pending work
-        break Replacement inputs
-            E-->>Host: Reject replacement inputs
+        break Replacement inputs or wrong entry graph
+            E-->>Host: Reject the request
         end
         break Terminal execution
             E-->>Host: Return the recorded outcome
         end
     end
-    loop Each referenced target, recursively
-        E->>Resolver: Resolve in the<br/>caller’s scope
-        Resolver-->>E: Graph or resolution error
-    end
-    E->>Registry: Look up every retained type in the root,<br/>inline and resolved graphs
-    E->>E: Check bindings, calls<br/>and saved positions
-    Note over Host,Registry: The Engine performs runtime checks for inspect(), loads() and run().<br/>A graph supplied later must pass the same checks before entry.
-    alt Unresolved target, missing types or incompatible state or bindings
-        E-->>Host: Report call paths, node IDs<br/>and missing keys
-        Note over E,Run: No executable node is built or scheduled. Saved state stays unchanged.
+    E->>Registry: Check the node types in every supplied graph
+    E->>E: Check call bindings and saved frame positions
+    Note over Host,Registry: Engine owns the runtime checks for inspect(), loads() and run().<br/>DSL import handles structure only.
+    alt Missing types or incompatible bindings or saved work
+        E-->>Host: Report graph IDs, node IDs and missing keys
+        Note over E,Run: No factory builds a node implementation. Saved state stays unchanged.
     else New execution
-        E->>Run: Open the root frame and bind the inputs
-        E->>Run: Enqueue the starting node once
+        E->>Run: Open the root frame for the entry graph and bind inputs
+        E->>Run: Enqueue its only node with no incoming edges
     else All remaining paths still wait for input
         E-->>Host: Waiting with the same requests
     else Existing execution with work to continue
-        E->>Run: Continue in the original frames
-        Note over E,Run: Preserve pending work, variables and open requests.<br/>Reconcile uncertain external effects or establish that<br/>repeating them is safe before retrying an interrupted attempt.
+        E->>Run: Continue saved work in the original frames
+        Note over E,Run: Preserve variables and open requests. Reconcile uncertain external<br/>effects or establish that repeating them is safe before retrying.
     end
 ```
 
-[Graph resolution](../protocols/README.md#graph-resolver) · [Resuming an interrupted Graph Execution](../runtime/README.md#resuming-an-interrupted-graph-execution)
+[Graph references](../protocols/README.md#graph-references) · [Resuming an interrupted Graph Execution](../runtime/README.md#resuming-an-interrupted-graph-execution)
 
 ### Node Type Registry
 
@@ -133,7 +141,7 @@ classDiagram
     accDescr: Built-in and downstream factories participate in the same lookup. Each Engine binds its own set of implementations.
     class Engine {
         <<Application Service>>
-        Engine(graph, execution = None)
+        Engine(graphs, entry, execution = None)
         registerNodeType(typeKey, factory)
         run(initialInputs?)
     }
@@ -192,13 +200,13 @@ classDiagram
 ```mermaid
 stateDiagram-v2
     accTitle: One Graph Execution from start to terminal outcome
-    accDescr: A run call returns Waiting when all remaining paths are blocked on input. Submitting a valid answer enables work. Running the same graph with the updated execution continues that work. Success, failure and abort are terminal.
+    accDescr: A run call returns Waiting when all remaining paths are blocked on input. Submitting a valid answer enables work. Using the same graphs and entry ID with the updated execution continues that work. Success, failure and abort are terminal.
     [*] --> Active : start a new execution
     state "In progress" as Active {
         [*] --> Running
         Running --> Waiting : only waits remain / run() returns
         Waiting --> Ready : an input outcome enables work
-        Ready --> Running : Engine(graph, execution).run()
+        Ready --> Running : Engine(graphs, entry, execution).run()
         Running --> Running : handle ready paths while others wait
         Running --> Paused : pause the whole execution
         Waiting --> Paused : pause the whole execution
@@ -346,14 +354,14 @@ sequenceDiagram
     E-->>H: run() returns Waiting with A and B open
     H->>R: submitInput(B, values)
     R-->>H: B submitted and ready, A still open
-    H->>E: Engine(graph, execution).run()
+    H->>E: Engine(graphs, entry, execution).run()
     E->>B: Continue at B's saved position
     B->>B: Read B's variables from its frame
     B-->>E: Result B
     E->>R: Commit B's result
     E-->>H: run() returns Waiting with A open
     H->>R: submitInput(A, values)
-    H->>E: Engine(graph, execution).run()
+    H->>E: Engine(graphs, entry, execution).run()
     E->>A: Continue at A's saved position
     A->>A: Read A's variables from its frame
     A-->>E: Result A
@@ -389,7 +397,7 @@ classDiagram
     ContainerRunner ..|> Container
     ContainerRunner ..> GraphExecution : opens calls through
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>A custom node that supplies a graph at runtime triggers the same<br/>preflight before child entry. Binding errors and unhandled failures<br/>settle the call with their cause. Success returns published results."
+    note for ContainerRunner "Graph Call, Iteration and Loop share this port. Each start binds the<br/>caller’s inputs to a private frame in the same Graph Execution.<br/>Every call uses the Graph already bound to its reference.<br/>This also applies to custom nodes. A binding error or unhandled<br/>failure settles the call with its cause. Success returns published results."
 ```
 
 ### Branch Decision

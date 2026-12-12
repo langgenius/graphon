@@ -17,7 +17,6 @@ sequenceDiagram
     participant I as DSL Importer
     H->>I: Import the original edge from start to greet
     I-->>H: Reject missing point IDs
-    Note over H,I: The scenarios below use migrated copies of all five files.
     H->>H: Choose "next" and "in" as point IDs<br/>and persist them with the connection
     H->>I: source = [start, next], target = [greet, in]
     I-->>H: [start, next] → [greet, in]
@@ -45,7 +44,7 @@ sequenceDiagram
     I-->>Host: [start, next] → [greet, in]<br/>[greet, next] → [end, in]
     Note over Host,E: Inputs contain TypedVariable("name", String).<br/>Outputs contain TypedVariable("greeting", String).<br/>Only start has no incoming edge. The node end is an Output.
     Host->>Host: Apply the form’s required rule for name
-    Host->>E: Run with name = Ada
+    Host->>E: Engine(graphs=[sequence], entry=sequence.id)<br/>Run with name = Ada
     E->>E: Bind [start, name] and render the greeting
     E->>E: Output maps [greet, output] to greeting
     E-->>Host: greeting = "Hello, Ada!"
@@ -68,7 +67,7 @@ sequenceDiagram
     Host->>I: Import if_else.yml
     Note over Host,I: The editor preserves the two branch IDs from sourceHandle<br/>and saves the missing points before import.
     I-->>Host: [priority, "true"] → [expedite, in]<br/>[priority, "false"] → [queue, in]
-    Host->>E: Run with a priority
+    Host->>E: Engine(graphs=[routing], entry=routing.id)<br/>Run with a priority
     E->>B: Evaluate [start, priority]
     alt high
         B-->>E: "true"
@@ -95,9 +94,9 @@ sequenceDiagram
     participant I as DSL Importer
     participant E as Engine
     Host->>I: Import containers.yml
-    I-->>Host: Graph with two nested graphs
+    I-->>Host: Three graphs with distinct IDs<br/>Iteration in batchGraph uses graph_ref.graph_id = iterationBody.id<br/>Loop in iterationBody uses graph_ref.graph_id = loopBody.id
     Note over I,E: In each graph, only the node on the left has no incoming edge.<br/>[start, next] → [iteration, in]<br/>[iteration-start, next] → [loop, in]<br/>[loop-start, next] → [increment, in]
-    Host->>E: Run with batch.items = ["A", "B"]
+    Host->>E: Engine(graphs=[batchGraph, iterationBody, loopBody], entry=batchGraph.id)<br/>Run with batch.items = ["A", "B"]
     par Item A
         E->>E: Count two passes for A
     and Item B
@@ -110,29 +109,35 @@ sequenceDiagram
 
 ## Graph Call
 
-[Original Graph Call DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/graph_call.yml) · [Sequence](#sequence) · [Graph Resolver](../../src/graphon/protocols/README.md#graph-resolver) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
+[Original Graph Call DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/graph_call.yml) · [Sequence](#sequence) · [Graph references](../../src/graphon/protocols/README.md#graph-references) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
 
-> **User story** · As a graph author, I want an inline graph to reuse the greeting graph so that I can supply a recipient and receive just the final message.
+> **User story** · As a graph author, I want a nested call to reuse my greeting graph so that the caller can supply a recipient and receive a finished message.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Resolve a reference inside an inline graph
-    accDescr: The host resolves sequence.yml in the caller’s scope. Both calls share one execution. Each call maps a local value to the child’s name input.
+    accTitle: Extract a nested graph and supply all three graphs before running
+    accDescr: The DSL Importer separates the nested composition from its caller. The host supplies the greeting graph alongside both extracted graphs. Engine entry selects the caller and each graph starts at its own source node.
     actor Host
     participant I as DSL Importer
     participant E as Engine
+    participant N as Graph Call nodes
     participant C as Container
-    Host->>I: Import graph_call.yml
-    I-->>Host: Inline graph at compose with<br/>target sequence.yml at greet
-    Note over Host,I: The inline graph begins at compose-start.<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
+    Host->>I: Import the migrated sequence.yml
+    I-->>Host: Greeting graph sequence
+    Host->>Host: Replace the greet node’s file reference in graph_call.yml<br/>with graph_ref.graph_id = sequence.id
+    Host->>I: Import the migrated graph_call.yml
+    I-->>Host: Separate graphs root and compose
+    Note over Host,I: The compose node in root has graph_ref.graph_id = compose.id.<br/>The extracted compose graph starts at compose-start.<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
+    Host->>E: Engine(graphs=[root, compose, sequence], entry=root.id)
+    E->>E: Bind root → compose → sequence by graph ID
     Host->>E: Run with recipient = Ada
-    E->>Host: Resolve sequence.yml for greet
-    Host-->>E: Greeting Graph
-    Note over Host,E: The host keeps the original graphs for this execution.<br/>Resume uses them even after a new release.
-    E->>C: Start the inline graph<br/>with name from [start, recipient]
-    E->>C: Start the resolved graph<br/>with name from [compose-start, name]
-    C-->>E: greet returns<br/>greeting = "Hello, Ada!"
-    C-->>E: compose returns<br/>message = "Hello, Ada!"
+    E->>N: Invoke compose in root
+    N->>C: start(compose, name from [start, recipient])
+    C-->>N: composeCall
+    E->>N: Invoke greet in compose
+    N->>C: start(sequence, name from [compose-start, name])
+    C-->>N: greetCall
+    Note over N,C: greetCall.awaitResult() returns greeting = "Hello, Ada!"<br/>composeCall.awaitResult() returns message = "Hello, Ada!"
     E-->>Host: message = "Hello, Ada!"
 ```
 
@@ -150,7 +155,7 @@ sequenceDiagram
     participant R as Graph Execution
     actor H as Caller
     Note over E,H: Three edges leave start at distinct points.<br/>[start, to-location] → [location, in]<br/>[start, to-schedule] → [schedule, in]<br/>[start, to-subject] → [subject, in]
-    H->>E: Run with Room 1, 09:00 and Planning
+    H->>E: Engine(graphs=[meeting], entry=meeting.id)<br/>Run with Room 1, 09:00 and Planning
     Note over E,H: The templates use the proposals by default. Here Location and<br/>Schedule each emit InputRequired before rendering and use<br/>the confirmed value in their own namespace on resume.
     par Location declares place
         E->>R: Open A and declare [location, place]
@@ -163,11 +168,11 @@ sequenceDiagram
     end
     E-->>H: run() returns Waiting
     H->>R: submitInput(B, {time: "10:00"})
-    H->>E: Engine(graph, execution).run()
+    H->>E: Engine(graphs=[meeting], entry=meeting.id,<br/>execution=execution).run()
     E->>E: Schedule reads [schedule, time] and renders When: 10:00
     E-->>H: run() returns Waiting with A open
     H->>R: submitInput(A, {place: "Room 4"})
-    H->>E: Engine(graph, execution).run()
+    H->>E: Engine(graphs=[meeting], entry=meeting.id,<br/>execution=execution).run()
     E->>E: Location reads [location, place] and renders Where: Room 4
     Note over E,H: The three edges into end also use distinct points.<br/>[location, next] → [end, from-location]<br/>[schedule, next] → [end, from-schedule]<br/>[subject, next] → [end, from-subject]
     E-->>H: Output publishes where, when and what

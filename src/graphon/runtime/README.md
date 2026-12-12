@@ -17,6 +17,7 @@ classDiagram
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
         frameId
+        graphId
         parentFrameId [0..1]
         callerWorkId [0..1]
         pendingWork
@@ -57,8 +58,8 @@ sequenceDiagram
         Run->>Run: Commit the declarations, request and resume point together<br/>and leave the interrupted work pending
         Note over Host,Run: Preserve completed effects and the local values at the interruption.<br/>Keep unfinished results private until that work completes.<br/>The saved position must be usable without the original call stack.
     end
-    Host->>Store: Keep the original root and referenced graphs available by execution ID
-    Note over Host,Store: The host maintains the version mapping separately.<br/>Include targets supplied by custom nodes before their calls begin.
+    Host->>Store: Keep the original graphs and entry ID available by execution ID
+    Note over Host,Store: Each frame identifies its graph by ID. The host retains the exact<br/>graph values, including custom call targets, outside the execution.
     Host->>Store: save(execution)
     Note over Host,Store: A stale save cannot overwrite a newer commit. On conflict, reload<br/>the execution and repeat submitInput with the same request ID and values.
     Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions and each frame’s private pool.<br/>Include pending work, Container progress and input requests<br/>with their status, declarations, respondent context and resume points.<br/>Preserve pending replies and release positions.
@@ -82,24 +83,24 @@ sequenceDiagram
     Host->>Run: Read state and history
     Note over Host,Run: Loading and inspection require no Engine, node registration<br/>or live services. Pending work stays pending.
     opt Resume on this host
-        Host->>Store: Find the original root graph and target mappings by execution ID
+        Host->>Store: Find the original graphs and entry ID by execution ID
         break Any original graph is unavailable
             Store-->>Host: Stop recovery and keep the saved state intact
         end
-        Store-->>Host: Original Graph values and their target mappings
-        Host->>E: Engine(graph, execution)
-        Host->>E: Bind the resolver, node factories and services
+        Store-->>Host: Original Graph values and the entry ID
+        Host->>E: Engine(graphs, entry, execution)
+        Host->>E: Bind node factories and services
         Host->>E: Continue the run
     end
 ```
 
-[Graph Resolver](../protocols/README.md#graph-resolver) · [Host services](../protocols/README.md#host-service) · [Independent loading](../../../docs/acceptance.md#domain-and-entity-dependencies)
+[Graph references](../protocols/README.md#graph-references) · [Host services](../protocols/README.md#host-service) · [Independent loading](../../../docs/acceptance.md#domain-and-entity-dependencies)
 
 ### Resuming an interrupted Graph Execution
 
 > **User story** · As an editor, I want to submit revised text while the Engine is stopped so that delivery sends my wording after restart.
 
-[![UML sequence. When all paths wait, run() returns. The caller loads the execution, submits the text once and saves the updated variables, request status and ready work together. The host restores the original graphs. The replacement Engine continues the original step, which reads its text from the same frame.](../../../docs/diagrams/resume-execution.svg)](../../../docs/diagrams/resume-execution.svg)
+[![UML sequence. When all paths wait, run() returns. The caller loads the execution, submits the text once and saves the updated variables, request status and ready work together. The host restores the original graphs and entry ID. The replacement Engine continues the original step, which reads its text from the same frame.](../../../docs/diagrams/resume-execution.svg)](../../../docs/diagrams/resume-execution.svg)
 
 [Input variables](../variables/README.md#input-variables) · [Engine startup](../engine/README.md#engine) · [Parallel input requests](../engine/README.md#parallel-input-requests) · [Human input](../protocols/README.md#human-input) · [Recovery acceptance](../../../docs/acceptance.md#execution-startup-and-recovery)
 
@@ -127,10 +128,10 @@ sequenceDiagram
         E->>R: Commit the new outcome
         R->>R: Append a Node Execution and retain the failed record
     else Explicit retry after terminal failure
-        Host->>Host: Restore the original graphs for the source execution
+        Host->>Host: Restore the original graphs and entry ID for the source execution
         Host->>Next: Start from the failed task’s recorded inputs and prerequisite state
         Note over R,Next: Link the new run to the source run and task. Keep the original history.<br/>Reuse committed prerequisites. Reconcile an uncertain external effect<br/>or establish that it is safe to repeat before retrying the task.
-        Note over Host,Next: The host associates the same graphs with the new execution ID<br/>and supplies the new execution to the ordinary Engine startup path.
+        Note over Host,Next: The host associates the same graphs and entry with the new execution ID<br/>and supplies the new execution to the ordinary Engine startup path.
     end
 ```
 
