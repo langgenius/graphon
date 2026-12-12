@@ -13,23 +13,58 @@ Graph Language bounded context · [Domain map](../../../docs/architecture.md#dom
 classDiagram
     direction TB
     accTitle: Node
-    accDescr: A declared step has a stable ID within its Graph Body, inputs and a set of exits.
+    accDescr: A node has a local ID, a type key and configured inputs. The local edges determine the starting node and the possible successors.
     class Node["Node"] {
         <<Entity>>
+        node_id
         typeKey
         inputs
         outputs
-        declaredExits
     }
     class NodeExecution["Node Execution"] {
         <<Entity>>
     }
     NodeExecution "0..*" --> "1" Node : executes
-    note for Node "The declaration keeps the requested type key and configuration.<br/>Outgoing edges determine which steps can follow. A path ends<br/>when it has no successor. Each invocation has its own Node<br/>Execution. Retries belong to that invocation."
+    note for Node "The node keeps its requested type key and configuration.<br/>Outgoing edges determine which steps can follow.<br/>Each invocation has one Node Execution across retries."
     note for NodeExecution "At an interruption, the node declares each input’s name and type.<br/>On resume, the same invocation reads [nodeId, variableName]<br/>from its frame and continues from the saved position."
 ```
 
-[Node roles](#node-roles) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+
+### Edges and points
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Every edge joins two explicit points within one graph
+    accDescr: A point carries the local node ID and exit ID. Its role comes from the edge. The same type represents either end.
+    class Graph {
+        <<Value Object>>
+    }
+    class Edge {
+        <<Value Object>>
+        id
+        Point source
+        Point target
+    }
+    class Point {
+        <<Value Object>>
+        node_id
+        exit_id
+    }
+    class Node {
+        <<Entity>>
+        node_id
+        points
+    }
+    Graph "1" *-- "1..*" Node : declares
+    Graph "1" *-- "*" Edge : connects local nodes
+    Edge ..> Point : uses at both ends
+    note for Point "Each end supplies its own [node_id, exit_id].<br/>An exit_id is unique on its node across both roles.<br/>Only the edge’s source and target determine direction."
+    note for Edge "An edge ID is unique in its graph and distinct from every<br/>exit_id there. Branch selects a source point by exit_id.<br/>The edge supplies the complete target point."
+```
+
+[Importing existing graphs](../engine/README.md#breaking-change-in-edge-import) · [Edge acceptance](../../../docs/acceptance.md#edge-endpoints)
 
 ### Node roles
 
@@ -37,7 +72,7 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Three roles for built-in and custom nodes
-    accDescr: An ordinary node performs a step and may choose an exit. A container node controls calls to other graph bodies. An output node publishes results or replies. The Engine resolves each concrete type key.
+    accDescr: An ordinary node performs a step and may choose an exit. A container node controls calls to other graphs. An output node publishes results or replies. The Engine resolves each concrete type key.
     class Node {
         <<Entity>>
         typeKey
@@ -77,7 +112,7 @@ classDiagram
     ContainerNode <|-- GraphCall
     ContainerNode <|-- Iteration
     ContainerNode <|-- Loop
-    note for Node "Roles describe behavior. The Engine resolves built-in and<br/>custom type keys through its registry. Each body identifies<br/>its entry by node ID."
+    note for Node "Roles describe behavior. The Engine resolves built-in and<br/>custom type keys through its registry. Any role can start a graph."
 ```
 
 [Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../variables/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
@@ -136,8 +171,8 @@ classDiagram
         publish(values)
     }
     Node <|-- Output
-    note for Output "An Output publishes named values. A reply is a binding for<br/>rendered text and optional attachments. A body can contain<br/>several Outputs. Each may have successors."
-    note for Node "The execution follows the declared edges after each step.<br/>Only completion of the body returns its declared results to the caller."
+    note for Output "An Output publishes named values. A reply is a binding for<br/>rendered text and optional attachments. A graph can contain<br/>several Outputs. Each may have successors."
+    note for Node "The execution follows the declared edges after each step.<br/>The caller receives declared results when the graph completes."
 ```
 
 #### Migrating legacy end and answer nodes
@@ -149,16 +184,16 @@ sequenceDiagram
     accTitle: Translate legacy outputs at the DSL boundary
     accDescr: The DSL Importer preserves node identity, output bindings and edges. The Engine sees the same output type for legacy and native graphs.
     participant I as DSL Importer
-    participant D as Graph Definition
+    participant G as Graph
     participant E as Engine
     alt Legacy end
-        I->>D: Declare output with the original names and value selectors
+        I->>G: Declare output with the original names and value selectors
     else Legacy answer
-        I->>D: Declare output with the reply text template and its file bindings
+        I->>G: Declare output with the reply text template and its file bindings
     end
-    Note over I,D: Keep the node ID, downstream bindings and retained edges.<br/>Only the importer handles legacy type keys.
-    E->>D: Read the published node
-    D-->>E: output with its bindings and exits
+    Note over I,G: Keep the node ID, downstream bindings and retained edges.<br/>Only the importer handles legacy type keys.
+    E->>G: Read the node
+    G-->>E: output with its bindings and edges
     E->>E: Publish and follow<br/>outgoing edges
 ```
 
@@ -166,7 +201,7 @@ sequenceDiagram
 
 ### Container
 
-[![UML class diagram. Graph Call starts an inline or referenced body once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call starts at its own body’s local entry with typed inputs and returns a handle to its declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. Graph Call starts an inline or host-resolved graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its declared outputs or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
 
 [Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
@@ -177,17 +212,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One built-in call for inline and referenced graphs
-    accDescr: The Engine binds the target during preflight. Each invocation starts the chosen body once in the same Graph Execution and receives only its declared results.
+    accDescr: The Engine checks the supplied graph during preflight. Each invocation starts it once in the same Graph Execution and receives only its declared results.
     participant N as Graph Call<br/>«Entity»
     participant C as Container<br/>«Port»
     participant Call as Container Call
     participant R as Graph Execution<br/>«Aggregate Root»
     participant F as Child frame
-    alt Inline body
-        N->>C: start(local body, bound inputs)
-    else Graph reference
-        N->>C: start(pinned root body, bound inputs)
-    end
+    Note over N,C: Each call uses an inline Graph or a target resolved by the host.<br/>The Engine checks both through the same preflight.
+    N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
     R->>F: Bind declared inputs in a private Variable Pool
     C-->>N: Container Call
@@ -198,11 +230,13 @@ sequenceDiagram
     Call-->>N: Return the recorded result
 ```
 
-[Graph Reference](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-reference) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+[Graph Resolver](../protocols/README.md#graph-resolver) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
 
 ### Branch
 
 [![UML class diagram. Branch invokes a bound decision function. IF-ELSE evaluates conditions against predecessor values. A custom function uses the same contract. Branch validates the returned exit ID, and Graph Execution commits the choice and its pending successor together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+
+[Decision Function](../protocols/README.md#decision-function) · [Branch Decision](../engine/README.md#branch-decision) · [IF-ELSE example](../../../examples/graphs/README.md#if-else)
 
 ### Iteration
 
@@ -211,20 +245,20 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One Container call per item
-    accDescr: Iteration supplies the same pinned body with different inputs to each call. It collects successful results by input position in both execution modes.
+    accDescr: Iteration supplies the same immutable Graph with different inputs to each call. It collects successful results by input position in both execution modes.
     participant I as Iteration invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call
     alt Serial
         loop For each input item in order
-            I->>C: start(body, item bindings)
+            I->>C: start(graph, item bindings)
             C-->>I: Distinct call
             I->>Call: awaitResult() on that call
             Call-->>I: Container Result
         end
     else Concurrent
         loop For each item as capacity permits
-            I->>C: start(body, item bindings)
+            I->>C: start(graph, item bindings)
             C-->>I: Distinct call for this input position
         end
         Note over I,Call: Calls may overlap and finish in any order.
@@ -249,7 +283,7 @@ sequenceDiagram
     participant Call as Container Call
     L->>L: Initialize this invocation’s loop variables
     loop While the guard holds
-        L->>C: start(body, bindings from current state)
+        L->>C: start(graph, bindings from current state)
         C-->>L: Fresh call for this pass
         L->>Call: awaitResult()
         Call-->>L: Container Result
@@ -304,7 +338,7 @@ classDiagram
 classDiagram
     direction LR
     accTitle: The runtime still classifies entry and branching separately
-    accDescr: Current node implementations declare execution categories. The target model describes entry on a body and branching as a way for an ordinary node to choose an exit.
+    accDescr: Current node implementations declare execution categories. The target derives the starting node from local edges and lets an ordinary node choose an exit.
     class Node {
         <<Entity>>
     }
@@ -342,14 +376,14 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: Body requests and branch evaluation in the current nodes
+    accTitle: Container requests and branch evaluation in the current nodes
     accDescr: The engine accepts separate request shapes for Loop, Iteration and custom containers. IF-ELSE evaluates its conditions inside its own run method.
     participant N as Node
     participant E as Engine
     Note over N,E: The default DSL factory has no graph-call binding.<br/>Human input currently depends on a dedicated node and host callback.
     alt Loop, Iteration or custom container
         N->>E: Submit the handler’s request
-        Note over N,E: Built-in handlers use a root node ID to open a body from the<br/>parent graph’s scoped configuration. A custom handler interprets<br/>its own payload. The target supplies the body at start.
+        Note over N,E: Built-in handlers use a root node ID to open a subgraph from<br/>the parent’s scoped configuration. A custom handler interprets<br/>its own payload. The target supplies a Graph to start.
     else IF-ELSE
         N->>N: Evaluate the configured cases in order
         N-->>E: Return the selected exit as edge_source_handle

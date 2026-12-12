@@ -37,8 +37,9 @@ when changing runtime types, state transfers, or presentation values.
 ## Add or extend a node
 
 1. Follow [tests first](../CONTRIBUTING.md#tests-first), using the closest node's
-   tests as a starting point. Exercise `inspect()` for DSL support
-   and `loads()` for Engine construction. Use
+   tests as a starting point. Exercise `inspect()` and `loads()` for DSL support
+   and Engine construction. See the [current loader](../src/graphon/engine/README.md#current-gap)
+   and [target Engine checks](../src/graphon/engine/README.md#engine). Use
    [workflow tests](../tests/workflows/test_full_engine_events.py) for branching,
    outputs, failure handling, or containers.
 2. Use [BaseNodeData](../src/graphon/entities/base_node_data.py) and the

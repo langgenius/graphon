@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="714" viewBox="0 0 1180 714"
      role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">Routing a batch of requests</title>
-  <desc id="description">Intake invokes the Route Batch Loop and delivers its dispositions. Each passing guard starts a fresh Container call with the Route Request body and one request. Branch evaluates the bound IF-ELSE conditions. Graph Execution commits the accepted exit and its pending successor together. In this example an invalid selection fails the call. The Loop awaits the disposition, records it and advances its cursor. An empty batch returns an empty list.</desc>
+  <desc id="description">Intake invokes the Route Batch Loop and delivers its dispositions. Each passing guard starts a fresh Container call with the Route Request graph and one request. Branch evaluates the bound IF-ELSE conditions. Graph Execution commits the accepted exit and its pending successor together. In this example an invalid selection fails the call. The Loop awaits the disposition, records it and advances its cursor. An empty batch returns an empty list.</desc>
   <defs>
     <marker id="open-arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#446073" stroke-width="1.7" stroke-linejoin="round"/>
@@ -29,7 +29,7 @@
     <rect class="boundary" x="16" y="18" width="270" height="609"/>
     <path class="tab" d="M16 18 h129 v20 l-12 12 H16 Z"/>
     <text class="frame-name" x="28" y="40">act  Intake</text>
-    <text class="signature" x="28" y="75">Root Graph Body</text>
+    <text class="signature" x="28" y="75">Root Graph</text>
     <path class="flow" data-from="intake-start" data-to="intake-receive" d="M151 132 V170"/>
     <path class="flow" data-from="intake-receive" data-to="intake-batch" d="M151 218 V276"/>
     <path class="flow" data-from="intake-batch" data-to="intake-deliver" d="M151 336 V402"/>
@@ -105,11 +105,11 @@
     <rect class="boundary" x="700" y="18" width="464" height="677"/>
     <path class="tab" d="M700 18 h203 v20 l-12 12 H700 Z"/>
     <text class="frame-name" x="712" y="40">act  Route Request</text>
-    <text class="signature" x="712" y="75">Graph Body  ·  request → disposition</text>
+    <text class="signature" x="712" y="75">Graph  ·  request → disposition</text>
     <path class="flow" data-from="request-start" data-to="request-propose" d="M932 132 V151"/>
     <path class="flow" data-from="request-propose" data-to="request-valid" d="M932 199 V229"/>
-    <path class="flow" data-from="request-valid" data-to="request-record" data-guard="one declared exit ID" d="M932 257 V286"/>
-    <text class="guard" x="824" y="276">[one declared exit ID]</text>
+    <path class="flow" data-from="request-valid" data-to="request-record" data-guard="one matching edge" d="M932 257 V286"/>
+    <text class="guard" x="824" y="276">[one matching edge]</text>
     <path class="flow" data-from="request-valid" data-to="request-reject" data-guard="else" d="M958 243 H1024"/>
     <text class="guard" x="991" y="233">[else]</text>
     <path class="flow" data-from="request-reject" data-to="request-failed" d="M1080 264 V294"/>

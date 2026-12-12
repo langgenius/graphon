@@ -3,68 +3,159 @@ last_checked: "2026-12-12T20:09:38Z"
 -->
 # Graph Language scenarios
 
-The [five workflows](https://github.com/langgenius/graphon/tree/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs) use the flat `kind: graph` format.
-To inspect their structure without starting an Engine, run this example
-from the root of the [matching importer revision](https://github.com/langgenius/graphon/tree/c7e8feae5829f83a93fa8b32a3e63643a7924e74).
+[Source files before migration](https://github.com/langgenius/graphon/tree/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs) · [Inputs and expected results](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/cases.json) · [Target acceptance criteria](../../docs/acceptance.md#executor-feature-tests)
 
-```python
-from pathlib import Path
-from graphon.dsl import import_definition
+## Edge migration
 
-path = Path("examples/graphs/graph_call.yml")
-definition = import_definition(path.read_text(encoding="utf-8"), graph_id=path.name)
-print(definition.root.entry_node_id)
-print(definition.root.nodes["compose"].body.nodes["greet"].graph_ref)
+> **User story** · As a graph editor developer, I want to save both ends of each connection before import so that the server preserves the layout users see.
+
+```mermaid
+sequenceDiagram
+    accTitle: Breaking change for all five legacy DSL examples
+    accDescr: The source files lack some connection point IDs. Each scenario below uses the version saved by the downstream application after migration.
+    actor H as Downstream application
+    participant I as DSL Importer
+    H->>I: Import the original edge from start to greet
+    I-->>H: Reject missing point IDs
+    Note over H,I: The scenarios below use migrated copies of all five files.
+    H->>H: Choose "next" and "in" as point IDs<br/>and persist them with the connection
+    H->>I: source = [start, next], target = [greet, in]
+    I-->>H: [start, next] → [greet, in]
+    H->>I: source = start, sourceHandle = next<br/>target = greet, targetHandle = in
+    I-->>H: Same two points
+    Note over H,I: Graphon never supplies a missing exit_id.<br/>Only the edge ID can default.
 ```
 
-[Acceptance cases](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/cases.json) record inputs and expected outputs for each file.
-The [import tests](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/tests/dsl/test_graph_definition.py) check all five
-definitions and exercise the first three scenarios through `loads()`.
-Graph Call execution and event-driven human input remain runtime requirements.
-The human input case describes expected requests and responses. A host matches
-each live request ID before submitting its response.
+[Migration steps](../../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Edges and points](../../src/graphon/nodes/README.md#edges-and-points)
 
-## Executable scenarios
+## Sequence
 
-[Sequence](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/sequence.yml) turns a name into a greeting.
-[IF-ELSE](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/if_else.yml) routes high-priority requests to the expedited queue.
-[Containers](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/containers.yml) takes `batch.items`, runs a separate Loop for each
-item in a parallel Iteration and returns labels in input order.
+[Original Sequence DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/sequence.yml)
+
+> **User story** · As a graph author, I want to turn a required name into a greeting so that other graphs can reuse the result.
+
+```mermaid
+sequenceDiagram
+    accTitle: A greeting from a sequence of three nodes
+    accDescr: The only node without an incoming edge starts the graph. The greeting template reads a named input. Output returns the rendered string.
+    actor Host
+    participant I as DSL Importer
+    participant E as Engine
+    Host->>I: Import sequence.yml
+    I-->>Host: [start, next] → [greet, in]<br/>[greet, next] → [end, in]
+    Note over Host,E: The input name is a required String. The output greeting<br/>is a String. The node with ID end has type Output.<br/>Only start has no incoming edge.
+    Host->>E: Run with name = Ada
+    E->>E: Bind [start, name] and render the greeting
+    E-->>Host: greeting = "Hello, Ada!"
+```
+
+## IF-ELSE
+
+[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints)
+
+> **User story** · As a dispatcher, I want a high-priority request expedited so that routine work can stay in the standard queue.
+
+```mermaid
+sequenceDiagram
+    accTitle: Import both branches and decide at execution time
+    accDescr: The importer preserves both explicit points on each branch edge. The decision function chooses a source point by exit ID. The selected edge supplies the target point.
+    actor Host
+    participant I as DSL Importer
+    participant E as Engine
+    participant B as Branch
+    Host->>I: Import if_else.yml
+    Note over Host,I: The editor preserves the two branch IDs from sourceHandle<br/>and saves the missing points before import.
+    I-->>Host: [priority, "true"] → [expedite, in]<br/>[priority, "false"] → [queue, in]
+    Host->>E: Run with a priority
+    E->>B: Evaluate [start, priority]
+    alt high
+        B-->>E: "true"
+        E->>E: Follow the edge to expedite
+        E-->>Host: route = "expedited"
+    else low
+        B-->>E: "false"
+        E->>E: Follow the edge to queue
+        E-->>Host: route = "standard"
+    end
+```
+
+## Containers
+
+[Original Containers DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/containers.yml) · [Container contract](../../src/graphon/nodes/README.md#container)
+
+> **User story** · As a batch operator, I want a separate count for each item so that concurrent work produces the same labels as serial work.
+
+```mermaid
+sequenceDiagram
+    accTitle: A Loop nested in a parallel Iteration
+    accDescr: The importer groups each node by direct ownership. Every item gets a separate Loop and each pass opens a fresh frame. Results preserve input order.
+    actor Host
+    participant I as DSL Importer
+    participant E as Engine
+    Host->>I: Import containers.yml
+    I-->>Host: Graph with two nested graphs
+    Note over I,E: In each graph, only the node on the left has no incoming edge.<br/>[start, next] → [iteration, in]<br/>[iteration-start, next] → [loop, in]<br/>[loop-start, next] → [increment, in]
+    Host->>E: Run with batch.items = ["A", "B"]
+    par Item A
+        E->>E: Count two passes for A
+    and Item B
+        E->>E: Count two passes for B
+    end
+    E-->>Host: labels = ["A x 2", "B x 2"]
+    Host->>E: Run with batch.items = []
+    E-->>Host: labels = [] with no child calls
+```
 
 ## Graph Call
 
-[Graph Call](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/graph_call.yml) calls an inline body that invokes
-[Sequence](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/sequence.yml) by reference. Each call selects one target.
-`start_node_id` identifies the entry of a body nested under the calling node.
-`graph_ref` names a graph relative to the document containing the reference.
-Import keeps the reference intact. Resolving the target belongs to execution.
+[Original Graph Call DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/graph_call.yml) · [Sequence](#sequence) · [Graph Resolver](../../src/graphon/protocols/README.md#graph-resolver) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
 
-With `recipient` set to `Ada`, each call binds `name` in its own frame.
-Sequence returns `greeting`. The inline body exposes it as `message`, so the
-root receives `Hello, Ada!` without reading either child's local variables.
+> **User story** · As a graph author, I want an inline graph to reuse the greeting graph so that I can supply a recipient and receive just the final message.
 
-[Graph references](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/src/graphon/graph/README.md#graph-reference) · [Call lifecycle](../../src/graphon/nodes/README.md#graph-call)
+```mermaid
+sequenceDiagram
+    accTitle: Resolve a reference inside an inline graph
+    accDescr: The host resolves sequence.yml in the caller’s scope. Both calls share one execution. Each frame receives only declared inputs and returns declared results.
+    actor Host
+    participant I as DSL Importer
+    participant E as Engine
+    participant C as Container
+    Host->>I: Import graph_call.yml
+    I-->>Host: Inline graph at compose with<br/>target sequence.yml at greet
+    Note over Host,I: The inline graph begins at compose-start.<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
+    Host->>E: Run with recipient = Ada
+    E->>Host: Resolve sequence.yml for greet
+    Host-->>E: Greeting Graph
+    Note over Host,E: The host keeps the original graphs for this execution.<br/>Resume uses them even after a new release.
+    E->>C: Start the inline graph<br/>with name = Ada
+    E->>C: Start the resolved graph<br/>with name = Ada
+    C-->>E: greet returns<br/>greeting = "Hello, Ada!"
+    C-->>E: compose returns<br/>message = "Hello, Ada!"
+    E-->>Host: message = "Hello, Ada!"
+```
 
 ## Human in the loop
 
-[Meeting details](https://github.com/langgenius/graphon/blob/c7e8feae5829f83a93fa8b32a3e63643a7924e74/examples/graphs/human_input.yml)
+[Original meeting DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/human_input.yml)
 
 > **User story** · As a meeting organizer, I want to confirm the time while I wait for a room so that the schedule can be prepared immediately.
 
 ```mermaid
 sequenceDiagram
     accTitle: The meeting nodes declare their own variables when they need confirmation
-    accDescr: The YAML supplies proposals. In this scenario two running nodes request confirmation before rendering. Each answer fills a new variable in the original frame. The subject needs no confirmation.
+    accDescr: The caller supplies the proposed meeting details. Two nodes request confirmation before rendering. Each answer fills a new variable in the original frame. The subject needs no confirmation.
     participant E as Engine
     participant R as Graph Execution
     actor H as Caller
-    Note over E,H: Start with Room 1, 09:00 and Planning. The YAML alone renders<br/>the proposals. In this scenario Location and Schedule each emit<br/>InputRequired before rendering. On resume each node binds its<br/>template argument to the confirmed value in its own namespace.
+    Note over E,H: Three edges leave start at distinct points.<br/>[start, to-location] → [location, in]<br/>[start, to-schedule] → [schedule, in]<br/>[start, to-subject] → [subject, in]
+    H->>E: Run with Room 1, 09:00 and Planning
+    Note over E,H: The templates use the proposals by default. Here Location and<br/>Schedule each emit InputRequired before rendering and use<br/>the confirmed value in their own namespace on resume.
     par Location declares place
         E->>R: Open A and declare [location, place]
-        E-)H: Ask for the place
+        E-)H: Ask for the place with request ID A
     and Schedule declares time
         E->>R: Open B and declare [schedule, time]
-        E-)H: Ask for the time
+        E-)H: Ask for the time with request ID B
     and Subject finishes
         E->>R: Commit What: Planning
     end
@@ -76,6 +167,7 @@ sequenceDiagram
     H->>R: submitInput(A, {place: "Room 4"})
     H->>E: Engine(graph, execution).run()
     E->>E: Location reads [location, place] and renders Where: Room 4
+    Note over E,H: The three edges into end also use distinct points.<br/>[location, next] → [end, from-location]<br/>[schedule, next] → [end, from-schedule]<br/>[subject, next] → [end, from-subject]
     E-->>H: Output publishes where, when and what
     Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
 ```
