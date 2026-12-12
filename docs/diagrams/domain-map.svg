@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer extracts each retained scope as an immutable Graph with a unique ID, local nodes and edges, and typed inputs and outputs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. Graph references carry only a graph ID. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one immutable Node Execution to its history. Variables defines pools, selectors and typed bindings. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts each retained scope as a Graph with a unique ID, local nodes and edges, and typed inputs and outputs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. Graph references carry only a graph ID. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and a private Variable Pool per frame. Each completed attempt adds one Node Execution to its history. Variables defines pools, selectors and typed bindings. Model Runtime supplies capabilities to node implementations. These supporting contexts are independent. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -84,10 +84,10 @@
       <text class="note-text" x="54" y="347">Edges stay within their graph.</text>
     </g>
     <g id="graph" class="classifier" transform="translate(396 280)">
-      <title>Graph — immutable «Value Object»</title>
+      <title>Graph — «Value Object»</title>
       <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Graph structure and entry selection">
         <rect width="238" height="125"/>
-        <text class="role" x="119" y="20">«Value Object» {immutable}</text>
+        <text class="role" x="119" y="20">«Value Object»</text>
         <text class="name" x="119" y="43">Graph</text>
         <path class="divider" d="M0 55 H238"/>
         <text class="member" x="12" y="76">id</text>
@@ -117,10 +117,10 @@
       </a>
     </g>
     <g id="node" class="classifier" transform="translate(242 525)">
-      <title>Node — abstract immutable «Value Object»</title>
+      <title>Node — abstract «Value Object»</title>
       <a href="../../src/graphon/nodes/README.md#node" aria-label="Node design">
         <rect width="172" height="102"/>
-        <text class="role" x="86" y="20">«Value Object» {immutable}</text>
+        <text class="role" x="86" y="20">«Value Object»</text>
         <text class="name" x="86" y="43" font-style="italic">Node</text>
         <path class="divider" d="M0 55 H172"/>
         <text class="member" x="12" y="76">local ID, type key</text>
@@ -236,10 +236,10 @@
       <text class="note-text" x="1098" y="439">the names and types it needs.</text>
     </g>
     <g id="node-execution" class="classifier" transform="translate(751 493)">
-      <title>Node Execution — immutable «Value Object»</title>
+      <title>Node Execution — «Value Object»</title>
       <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
         <rect width="222" height="91"/>
-        <text class="role" x="111" y="20">«Value Object» {immutable}</text>
+        <text class="role" x="111" y="20">«Value Object»</text>
         <text class="name" x="111" y="43">Node Execution</text>
         <path class="divider" d="M0 55 H222"/>
         <text class="member" x="12" y="77">frame ID, node ID, outcome</text>
@@ -447,7 +447,7 @@
     <text class="verb" x="575" y="780">declares calls</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="node-execution">
-    <title>Each completed attempt adds one immutable Node Execution to this run’s history.</title>
+    <title>Each completed attempt adds one Node Execution to this run’s history.</title>
     <path d="M861 387 V493"/>
     <text class="verb" x="820" y="442">appends</text>
     <text class="count" x="873" y="409">1</text>

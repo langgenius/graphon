@@ -12,7 +12,7 @@ Graph Language bounded context · [Domain map](../../../docs/architecture.md#dom
 ```mermaid
 classDiagram
     direction TB
-    accTitle: A Node is an immutable declaration in a Graph
+    accTitle: A Node declaration in a Graph
     accDescr: The local ID connects a declaration to edges and variable selectors. The Engine binds the declared type to an implementation for execution.
     class Node["Node"] {
         <<Value Object>>
@@ -202,7 +202,7 @@ sequenceDiagram
 
 ### Container
 
-[![UML class diagram. All Container Nodes have a graph reference containing only graph_id. Graph Call runs the referenced graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes an immutable Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
+[![UML class diagram. All Container Nodes have a graph reference containing only graph_id. Graph Call runs the referenced graph once. Iteration starts one call per item, serially or concurrently. Loop awaits each pass before starting another. They can nest in either order. Each call takes a Graph and typed inputs and returns a handle to its published results or failure.](../../../docs/diagrams/container.svg)](../../../docs/diagrams/container.svg)
 
 [Entry selection](../engine/README.md#entry-selection) · [Execution Frame](../runtime/README.md#execution-frame)
 
@@ -247,7 +247,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One Container call per item
-    accDescr: Iteration supplies the same immutable Graph with different inputs to each call. It collects successful results by input position in both execution modes.
+    accDescr: Iteration supplies the same Graph with different inputs to each call. It collects successful results by input position in both execution modes.
     participant I as Iteration invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call

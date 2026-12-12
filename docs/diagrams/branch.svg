@@ -60,7 +60,7 @@
     <text class="verb" x="282" y="282">calls selectExit</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="node-execution">
-    <title>Graph Execution appends one immutable Node Execution per committed attempt.</title>
+    <title>Graph Execution appends one Node Execution per committed attempt.</title>
     <path d="M308 479 H439"/>
     <text class="verb" x="373" y="467">appends</text>
     <text class="count" x="323" y="497">1</text>
