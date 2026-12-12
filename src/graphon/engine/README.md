@@ -9,17 +9,17 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 
 ### Entry selection
 
-> **User story** · As a workflow author, I want a manual start and several triggers to share downstream work so that each launch runs only the paths reachable from its entry.
+> **User story** · As a graph author, I want a manual start and several triggers to share downstream work so that each launch runs only the paths reachable from its entry.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Import one executable graph from a workflow with several entries
+    accTitle: Select one graph entry during DSL import
     accDescr: The importer separates nested bodies before selecting entries. It preserves shared successors and every possible runtime branch. The Engine receives a published revision with one entry per body.
     actor Host
-    participant I as Workflow Importer
+    participant I as DSL Importer
     participant D as Graph Definition
     participant E as Engine
-    Host->>I: Import a workflow with an optional root entry ID
+    Host->>I: Import a DSL document with an optional root entry ID
     I->>I: Group nodes by direct owner before selecting entries
     Note over I,D: Iteration and Loop can nest in either order.<br/>Each nested node belongs to its nearest enclosing container.<br/>A local entry must be a direct child of its container.<br/>Reject ambiguous or cyclic ownership and cross-body edges.
     I->>I: Use the caller’s choice or, if absent, the declared default
@@ -41,7 +41,7 @@ sequenceDiagram
     end
 ```
 
-[Container boundaries](../nodes/README.md#container) · [Entry selection scenarios](../../../docs/acceptance.md#workflow-entries-and-nested-bodies)
+[Container boundaries](../nodes/README.md#container) · [Entry selection scenarios](../../../docs/acceptance.md#graph-entries-and-nested-bodies)
 
 ### Engine
 
@@ -274,7 +274,7 @@ classDiagram
     note for ResumePoint "Inside a node, preserve the invocation and its local state.<br/>At a transition, preserve the pending work and the node<br/>that declared the inputs. Paths can share a frame."
 ```
 
-> **User story** · As a respondent, I want to submit my edits and decision together so that the workflow uses them only when the entire response is valid.
+> **User story** · As a respondent, I want to submit my edits and decision together so that the graph uses them only when the entire response is valid.
 
 ```mermaid
 stateDiagram-v2
@@ -464,7 +464,7 @@ sequenceDiagram
 
 [Graph Execution](../runtime/execution.py) · [Engine](engine.py) · [Runtime state ownership](../runtime/README.md#current-gap) · [Current human input pause](../protocols/README.md#current-gap)
 
-> **User story** · As a workflow author, I want an unrecognized category reported so that I can correct the decision before the request is routed.
+> **User story** · As a graph author, I want an unrecognized category reported so that I can correct the decision before the request is routed.
 
 ```mermaid
 sequenceDiagram

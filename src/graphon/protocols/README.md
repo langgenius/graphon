@@ -9,7 +9,7 @@ Graph Language ports and host integrations · [Domain map](../../../docs/archite
 
 ### Decision Function
 
-> **User story** · As a workflow author, I want the decision function to receive my inputs and permitted exits so that its answer can select a valid route.
+> **User story** · As a graph author, I want the decision function to receive my inputs and permitted exits so that its answer can select a valid route.
 
 ```mermaid
 sequenceDiagram
@@ -66,13 +66,13 @@ classDiagram
 
 ### WorkflowTool
 
-> **User story** · As a Dify workflow author, I want to expose an existing graph as a tool so that I can call it with my application's tool parameters.
+> **User story** · As an application developer, I want to expose an existing graph through Dify WorkflowTool so that I can call it with my application's tool parameters.
 
 ```mermaid
 sequenceDiagram
     accTitle: A custom node maps a tool call onto Graphon's native graph call
     accDescr: Dify binds tool identity, permissions and arguments. Graphon resolves and executes the graph under its ordinary call contract.
-    participant T as Dify WorkflowTool<br/>«Host Adapter»
+    participant T as Dify tool<br/>«Host Adapter»
     participant G as Engine
     participant C as Container
     participant Call as Container Call
@@ -142,7 +142,7 @@ sequenceDiagram
 
 ### Human input
 
-> **User story** · As a reviewer, I want to submit my edits and decision once so that the workflow can continue without asking me to manage its state.
+> **User story** · As a reviewer, I want to submit my edits and decision once so that the graph can continue without asking me to manage its state.
 
 ```mermaid
 sequenceDiagram

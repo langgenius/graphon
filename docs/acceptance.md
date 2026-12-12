@@ -20,7 +20,7 @@ sequenceDiagram
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow Graph Execution to read a published Graph Definition.<br/>Host adapters may use Graph Language ports. Reject dependencies<br/>from Graph Language to Execution or from Graphon to Dify.<br/>Allow a frame to update its own Variable Pool. Reject a Node Execution<br/>that marks its Graph Execution complete, even in the same file.
-    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the workflow importer, including delegation to a helper.
+    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the DSL Importer, including delegation to a helper.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
@@ -56,23 +56,23 @@ sequenceDiagram
     Note over CI,Suite: Include pause, restore, resume, retry, abort, events and outputs.<br/>Cover each supported node and integration.
     Suite->>Suite: Verify the implementations used by every executor test
     Note over CI,Suite: Permit doubles only at a named third-party service's I/O boundary.<br/>Run the real Graphon adapter and in-process libraries. Check tests,<br/>fixtures, helpers and runtime bindings for internal mocks, stubs,<br/>fakes, patches and injected outcomes. Real fixture data is valid.
-    Note over CI,Suite: As a regression test of the check itself, supply a fixture that<br/>replaces the Scheduler. The check must reject it even when<br/>the workflow returns the expected output.
+    Note over CI,Suite: As a regression test of the check itself, supply a fixture that<br/>replaces the Scheduler. The check must reject it even when<br/>the graph returns the expected output.
     Suite->>Suite: Compare observed outcomes with the required cases
     Note over CI,Suite: Assert normal, boundary and failure outcomes where applicable.<br/>Run every case in its declared supported configurations.<br/>Missing, deselected, skipped or xfail-marked cases fail acceptance.
     Suite-->>CI: Report each feature, case, executed test ID and verdict
     Note over CI,Suite: Accept this revision only if both checks pass, every required case<br/>passed and the executor suite used zero internal substitutes.
 ```
 
-### Workflow entries and nested bodies
+### Graph entries and nested bodies
 
-> **User story** · As a workflow author, I want manual and triggered launches to share one processing path so that either can run it without waiting for the other.
+> **User story** · As a graph author, I want manual and triggered launches to share one processing path so that either can run it without waiting for the other.
 
 ```mermaid
 sequenceDiagram
     accTitle: Select entries at import and keep runtime branches intact
     accDescr: A User Input and two Triggers converge on shared work. The retained graph contains nested containers and a runtime decision. Only the other entries and their exclusive paths disappear.
     actor Test as Feature test
-    participant I as Workflow Importer
+    participant I as DSL Importer
     participant E as Engine
     Test->>I: Import User Input and two Triggers without a selection or default
     I-->>Test: Ambiguous entry, even after reordering the nodes
@@ -83,32 +83,32 @@ sequenceDiagram
     I-->>Test: One incoming path to the join, both IF-ELSE exits intact
     Note over Test,I: The other entries, their exclusive nodes, edges and nested<br/>bodies are absent. Fail import if a retained step or body<br/>requires a value from a removed producer.
     loop Iteration inside Loop, then Loop inside Iteration
-        Test->>I: Import the flat workflow with separate local entries
+        Test->>I: Import flat DSL with separate local entries
         I-->>Test: Each container owns its local entry and all edges stay within a body
         Test->>E: Run both IF-ELSE outcomes on separate executions
         E-->>Test: Shared work runs once per launch, each call starts at its local entry
         Note over Test,E: No events or skip records for paths removed at import.<br/>A type used only on those paths needs no registration.
     end
     Test->>I: Try ambiguous ownership, a missing local entry or a cross-body edge
-    I-->>Test: Reject each malformed workflow before execution
+    I-->>Test: Reject each malformed document before execution
 ```
 
 [Entry selection](../src/graphon/engine/README.md#entry-selection) · [Container](../src/graphon/nodes/README.md#container)
 
 ### Output compatibility
 
-> **User story** · As a workflow author, I want to import a workflow that replies before it finishes so that readers still receive the reply and callers still receive the final values.
+> **User story** · As a graph author, I want to import a graph that replies before it finishes so that readers still receive the reply and callers still receive the final values.
 
 ```mermaid
 sequenceDiagram
     accTitle: Legacy and native outputs have the same observable behavior
     accDescr: Each Engine binds one definition. Compare the reply, file, named result and steps that follow both Output nodes.
     actor Test as Feature test
-    participant I as Workflow Importer
+    participant I as DSL Importer
     participant E as Engine
     Test->>I: Import legacy answer and end nodes, each with a successor
     I-->>Test: Two Output nodes with original IDs, bindings and successors
-    Test->>I: Import the equivalent native workflow
+    Test->>I: Import the equivalent native graph
     I-->>Test: Same output declarations and topology
     loop One Engine per published definition
         Test->>E: Run with Output as the only registered output type
@@ -118,7 +118,7 @@ sequenceDiagram
     end
 ```
 
-[Output](../src/graphon/nodes/README.md#output) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
+[Legacy end and answer migration](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
 
 ### Downstream node registration
 
@@ -146,7 +146,7 @@ sequenceDiagram
 
 ### Nested and referenced graph calls
 
-> **User story** · As a workflow author, I want to reuse a graph inside another graph so that one published definition serves many callers.
+> **User story** · As a graph author, I want to reuse a graph inside another graph so that one published definition serves many callers.
 
 ```mermaid
 sequenceDiagram
@@ -173,7 +173,7 @@ sequenceDiagram
 
 ### Human input submissions
 
-> **User story** · As a workflow author, I want a single reply to fill exactly the inputs my node requested so that it can continue without repeating earlier work.
+> **User story** · As a graph author, I want a single reply to fill exactly the inputs my node requested so that it can continue without repeating earlier work.
 
 ```mermaid
 sequenceDiagram
@@ -332,14 +332,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Scope of the current automated checks
-    accDescr: The import contract covers package layers. Workflow tests exercise real graphs, but some tests substitute Graphon implementations and the suite has no complete feature-to-result check.
+    accDescr: The import contract covers package layers. Execution tests exercise real graphs, but some tests substitute Graphon implementations and the suite has no complete feature-to-result check.
     participant CI
     participant Imports as just imports
     participant Tests as pytest
     CI->>Imports: Check package import layers, including type-only imports
     Note over CI,Imports: A direct state change between two entities in one module<br/>introduces no package import. It passes this check.
     CI->>Tests: Run the repository tests
-    Note over CI,Tests: Some workflow tests exercise real branches and loops.<br/>Other tests replace a node's execution method or the model adapter.<br/>CI does not yet reconcile all supported features with passing cases.
+    Note over CI,Tests: Some execution tests exercise real branches and loops.<br/>Other tests replace a node's execution method or the model adapter.<br/>CI does not yet reconcile all supported features with passing cases.
 ```
 
 [Import contract](../pyproject.toml) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
