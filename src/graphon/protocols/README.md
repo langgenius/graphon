@@ -125,7 +125,7 @@ classDiagram
 classDiagram
     direction LR
     accTitle: Graph inputs and outputs are lists of typed variables
-    accDescr: Each input and output of an immutable Graph declares only a name and a type. Callers map arguments to input names. Output nodes map local values to result names.
+    accDescr: Each input and output of a Graph declares only a name and a type. Callers map arguments to input names. Output nodes map local values to result names.
     class Graph {
         <<Value Object>>
         id

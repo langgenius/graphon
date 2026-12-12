@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="565" viewBox="0 0 1180 565"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Container contract and its callers</title>
-  <desc id="description">All Container Nodes use graph_ref.graph_id. The Engine binds all targets at construction. Graph Call runs its target once. Iteration starts one call per item, in sequence or concurrently. Loop waits for each pass and tests its guard again. Either can contain the other. Each call takes an immutable Graph and named inputs. Awaiting its handle yields published results or a failure.</desc>
+  <desc id="description">All Container Nodes use graph_ref.graph_id. The Engine binds all targets at construction. Graph Call runs its target once. Iteration starts one call per item, in sequence or concurrently. Loop waits for each pass and tests its guard again. Either can contain the other. Each call takes a Graph and named inputs. Awaiting its handle yields published results or a failure.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -55,7 +55,7 @@
     <text class="verb" x="868" y="157">once per invocation</text>
   </g>
   <g class="relation dependency" data-source="container" data-target="graph">
-    <title>Accepts an immutable Graph already bound by the Engine.</title>
+    <title>Accepts a Graph already bound by the Engine.</title>
     <path d="M355 282 H264"/>
     <text class="verb" x="309" y="270">accepts</text>
   </g>
@@ -103,10 +103,10 @@
     </a>
   </g>
   <g id="graph" class="classifier" transform="translate(28 233)">
-    <title>Graph — immutable «Value Object»</title>
+    <title>Graph — «Value Object»</title>
     <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Graph structure">
       <rect width="236" height="144"/>
-      <text class="role" x="118" y="20">«Value Object» {immutable}</text>
+      <text class="role" x="118" y="20">«Value Object»</text>
       <text class="name" x="118" y="43">Graph</text>
       <path class="divider" d="M0 55 H236"/>
       <text class="member" x="12" y="77">id, local nodes and edges</text>

@@ -64,7 +64,7 @@ sequenceDiagram
         I->>I: Replace each nested body with graph_ref.graph_id
         Note over I,G: Each Container Node must reference one graph by ID alone.<br/>Validate the reference shape here. The Engine binds the target.
         I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of TypedVariable(name, type)
-        G-->>I: One immutable Graph
+        G-->>I: One Graph
     end
     Note over Host,I: Only the host interprets legacy required flags on graph inputs.
     Note over I,G: Both ends of an edge use Point(node_id, exit_id).<br/>Each graph has exactly one node with no incoming edge.<br/>Every other node is reachable from it.
@@ -81,7 +81,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Select one entry graph and bind all graph references up front
-    accDescr: The host supplies a complete set of immutable graphs and the entry graph ID. The Engine binds every reference at construction. The selected graph’s local edges determine its first node.
+    accDescr: The host supplies a complete set of graphs and the entry graph ID. The Engine binds every reference at construction. The selected graph’s local edges determine its first node.
     actor Host
     participant E as Engine
     participant Registry as Node Type Registry
@@ -230,7 +230,7 @@ stateDiagram-v2
 ```mermaid
 classDiagram
     direction TB
-    accTitle: One immutable Node Execution per completed attempt
+    accTitle: One Node Execution per completed attempt
     accDescr: Graph Execution appends a record when a node succeeds or fails. Equal results occupy separate positions in history. Unfinished work stays in its frame.
     class NodeExecution["Node Execution"] {
         <<Value Object>>
@@ -380,7 +380,7 @@ sequenceDiagram
 classDiagram
     direction TB
     accTitle: Container Runner
-    accDescr: Execution supplies a caller-bound implementation of the Container port. Each start runs one immutable Graph in a fresh child frame.
+    accDescr: Execution supplies a caller-bound implementation of the Container port. Each start runs one Graph in a fresh child frame.
     class ContainerRunner["Container Runner"] {
         <<Domain Service>>
         start(graph, inputs) ContainerCall

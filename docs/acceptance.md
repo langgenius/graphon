@@ -19,7 +19,7 @@ sequenceDiagram
     Note over CI,Check: Check imports for forbidden paths and context cycles.<br/>Resolve aliases, re-exports, type references, calls and writes<br/>within a file and across helpers. Check dynamic bindings on<br/>real components when static analysis cannot resolve them.
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
-    Note over CI,Check: Allow DSL to build immutable graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
+    Note over CI,Check: Allow DSL to build graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
     Note over CI,Check: Reject DSL forwarding to Engine loaders and separate executable<br/>Graph or Edge types. Container Nodes reference children by ID only.
     Note over CI,Check: Graph inputs and outputs use TypedVariable from Variables directly.<br/>Reject application rules for required fields in Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
@@ -90,7 +90,7 @@ sequenceDiagram
     Note over Test,I: Remove the other starts, their exclusive paths and nested graphs.<br/>Reject a retained binding that requires a removed producer.
     loop Iteration inside Loop, then Loop inside Iteration
         Test->>I: Import flat DSL with local starting nodes
-        I-->>Test: One immutable Graph per retained scope
+        I-->>Test: One Graph per retained scope
         Note over Test,I: Each extracted Graph has a unique ID and one local node with no<br/>incoming edge. No graph stores a starting node. Verify graph_ref<br/>contains only graph_id and the node embeds no Graph.<br/>Changes to the source leave the imported values intact.
         Test->>E: Run both IF-ELSE outcomes on separate executions
         E-->>Test: Run shared work once per launch and start each child at its own first node
@@ -261,7 +261,7 @@ sequenceDiagram
     participant A as Engine A
     participant B as Engine B
     Test->>I: Import a valid graph with a custom type before registration
-    I-->>Test: Immutable Graph with the original type key and configuration
+    I-->>Test: Graph with the original type key and configuration
     Note over Test,I: Reimporting the same document yields equal Graph and Node values.<br/>Changing the node configuration while keeping its local ID<br/>must change both values and leave the originals intact.
     Test->>I: Import a dangling edge
     I-->>Test: Structural error without factory lookup
@@ -393,7 +393,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: Three completed passes leave three immutable records for one node
+    accTitle: Three completed passes leave three records for one node
     accDescr: A Loop runs the same child node three times. The second pass waits for input and resumes once. The same execution owns the root frame and all three child frames.
     actor Test as Feature test
     participant E as Engine
