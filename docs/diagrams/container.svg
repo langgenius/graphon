@@ -111,8 +111,8 @@
       <path class="divider" d="M0 55 H236"/>
       <text class="member" x="12" y="77">id, local nodes and edges</text>
       <text class="member" x="12" y="96">one node with no incoming edge</text>
-      <text class="member" x="12" y="115">inputs : TypedVariable [0..*]</text>
-      <text class="member" x="12" y="134">outputs : TypedVariable [0..*]</text>
+      <text class="member" x="12" y="115">inputs : Variable [0..*]</text>
+      <text class="member" x="12" y="134">outputs : Variable [0..*]</text>
     </a>
   </g>
   <g id="container" class="classifier port" transform="translate(355 233)">

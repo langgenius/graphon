@@ -21,7 +21,7 @@ sequenceDiagram
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow DSL to build graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
     Note over CI,Check: Reject DSL forwarding to Engine loaders and separate executable<br/>Graph or Edge types. Container Nodes reference children by ID only.
-    Note over CI,Check: Graph inputs and outputs use TypedVariable from Variables directly.<br/>Reject application rules for required fields in Graph Language.
+    Note over CI,Check: Graph inputs, outputs and pool entries use the same Variable value object.<br/>Reject a second Graph variable type or a variable ID.<br/>Keep application rules for required fields outside Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
     Note over CI,Check: Allow Graph Execution to append a Node Execution and replace the pool<br/>for its frame. Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
@@ -162,33 +162,68 @@ sequenceDiagram
 
 ### Graph inputs and outputs
 
-> **User story** · As an application developer, I want to distinguish an omitted field from an explicit null so that I can apply my own rules when a form is submitted.
+> **User story** · As an application developer, I want to distinguish an omitted field from an explicit request to clear it so that I can apply my own rules when a form is submitted.
 
 ```mermaid
 sequenceDiagram
     accTitle: A typed declaration is independent of application policy
-    accDescr: Verify the same declarations across legacy imports, root and nested calls. Check omitted, null and incompatible values through real bindings and observed results.
+    accDescr: Verify the same declarations across legacy imports, root and nested calls. Compare omission and explicit clearing through the committed operations and published names.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
     Test->>I: Import a legacy graph with an input’s required flag on, off and absent
-    I-->>Test: The input and output lists of TypedVariable(name, type)<br/>stay unchanged across imports
+    I-->>Test: Each import yields the same lists of input and output<br/>declarations, each a Variable(name, type, None)
     Note over Test,I: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
     loop Root graph and nested calls
         Test->>E: Omit an input on a path that never reads it
         E-->>Test: The path succeeds with a declaration event<br/>and no assignment event for that input
-        Test->>E: Pass an explicit Null through a compatible input and output
-        E-->>Test: The assignment event and named result both carry Null
+        Test->>E: Supply None for that input and publish it by name
+        E-->>Test: A declaration followed by an assignment of None.<br/>The result includes the name with None.
         Test->>E: Take a path that publishes no value for that output
         E-->>Test: The result omits the name without a missing-field error
         Test->>E: Supply an unknown argument or an incompatible value
         E-->>Test: Reject the binding before entering the graph
         Test->>E: Publish an undeclared name or an incompatible output value
         E-->>Test: Report the binding failure to the caller
+        Note over Test,E: Check that each graph’s declarations still match the imported lists.
     end
 ```
 
 [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/variables/README.md#variable) · [Variable changes](../src/graphon/engine_events/README.md#execution-event)
+
+### Variable replacement
+
+> **User story** · As a node author, I want to reuse a selector across steps and see its earlier values when I inspect execution history.
+
+```mermaid
+sequenceDiagram
+    accTitle: Assignment preserves a selector and its declared type
+    accDescr: Check declarations, assignments, clearing and removal in two frames. Compare committed changes with saved history and the host’s labels.
+    actor Host
+    participant E as Engine
+    participant R as Graph Execution
+    Host->>E: Run parallel items that declare [score, total] as Integer
+    E-->>Host: Each declaration carries Variable("total", Integer, None)
+    Host->>R: Retain the first frame’s pool before assignment
+    Host->>Host: Label this selector in the first frame only
+    E->>R: Assign Some(0) in the first frame
+    Note over Host,R: The new pool holds Some(0). The old pool and sibling still hold None.<br/>Repeat with Some(false), Some("") and Some([]) under their own types.
+    E->>R: Try a duplicate declaration and an incompatible assignment
+    R-->>Host: Reject each without replacing the pool or emitting a change
+    E->>R: Assign None in the first frame
+    R-->>Host: Assignment carries Variable("total", Integer, None)
+    Host->>R: Save, reload and read the variable and write history
+    R-->>Host: The variable holds None. History retains both assignments in order.
+    Note over Host,R: The earlier event still carries Some(0). The host label still applies.
+    Host->>E: Resume with the restored execution
+    E->>R: Remove the variable
+    R-->>Host: Removal reports the selector without a Variable.<br/>Lookup and assignment now fail at this selector.
+    E->>R: Declare a String at the released selector
+    R-->>Host: The first frame holds a String with None. The sibling still declares Integer.
+    Note over Host,R: The host retires the label on removal and evaluates the new<br/>declaration independently at the same selector.
+```
+
+[Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Assigning and clearing](../src/graphon/variables/README.md#assigning-and-clearing-a-value) · [Host labels](../src/graphon/variables/README.md#secret-handling-by-the-host)
 
 ### Typed inputs and files
 
@@ -205,14 +240,14 @@ sequenceDiagram
     Test->>H: Store a document with a known MIME type
     H->>E: Supply an Integer for a Number input,<br/>nested arrays and an empty array of FileReference
     E-->>H: Report committed changes<br/>and request a file
-    Note over Test,E: Match assignments to host labels by binding identity.<br/>Rejected writes emit no changes. Diagnostics omit raw values.
-    Note over Test,R: Check Integer then Float under the same Number binding ID.<br/>Reject Boolean as Number, Float as Integer and a wrong nested item.<br/>Each rejected assignment preserves the prior binding and pool.
+    Note over Test,E: Match labels by execution ID, frame ID and selector.<br/>Rejected writes emit no changes. Diagnostics omit raw values.
+    Note over Test,R: Check Integer then Float at the same selector declared as Number.<br/>Reject Boolean as Number, Float as Integer and a wrong nested item.<br/>Each rejected assignment preserves the prior binding and pool.
     H->>R: Submit the FileReference and save the execution
     Test->>R: Reload and inspect without file access
-    R-->>Test: Same binding IDs, concrete types, empty array type,<br/>file reference and MIME type
+    R-->>Test: Same selectors, declarations, values and concrete types,<br/>including the empty array type, file reference and MIME type
     H->>E: Resume with a reader<br/>and no replacement inputs
     E-->>H: Rendered reply with the<br/>original attachment reference
-    Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or unassigned placeholder without changing its binding.<br/>Pass the reference through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
+    Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or None in a placeholder without changing its variable.<br/>Pass the reference through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
 ```
 
 [Typed values](../src/graphon/variables/README.md#typed-value) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
@@ -333,15 +368,16 @@ sequenceDiagram
     Note over Host,E: Exercise a step boundary, an interruption inside a step after<br/>an observable effect and a nested call. Without an input event,<br/>the same graph finishes without a question.
     E->>R: Open a request and declare [nodeId, variableName] for each input
     E-->>Host: InputRequested with both IDs, fields and respondent context
-    Note over Host,R: Verify fresh unassigned variables in the requesting frame.<br/>An existing value or an ordinary pool write cannot settle a request.
-    Host->>R: Try missing, mistyped or extra fields, an invalid choice or a foreign selector
+    Note over Host,R: Verify each new variable starts at None in the requesting frame.<br/>An existing value or an ordinary pool write cannot settle a request.
+    Host->>R: Omit a required field, send an incompatible or extra field,<br/>or supply an invalid choice or a foreign selector
     R-->>Host: Same open request, unchanged variables and no new ready work
-    Host->>R: submitInput(inputRequestId, values)
+    Host->>R: submitInput(inputRequestId, values) with an optional field omitted
     R-->>Host: Supplied variables assigned, request Submitted, one continuation ready
+    Note over Host,R: The omitted field remains at None with no assignment event.
     Note over Host,R: Exercise text, structured values, a choice alone and edits plus a decision.<br/>Check empty values and false where allowed. A failed commit changes<br/>neither the bindings nor the request and releases no work.
     Host->>E: Resume with the original graphs, entry ID and updated execution
     E-->>Host: The node reads its typed values and returns its normal result
-    Note over Host,R: Earlier effects occur once. Reuse a name at the next interruption.<br/>Verify a new ID and a fresh variable that ignores replies to the old ID.<br/>Expiry and cancellation reject late answers without assigning values.
+    Note over Host,R: Earlier effects occur once. Release the selector and reuse it at the<br/>next interruption with a new request ID. Replies to the old request<br/>leave the new variable unchanged. Expiry and cancellation reject<br/>late answers without assigning values.
     opt A downstream application adds respondent permissions
         Host->>Host: Reject an unauthorized answer and verify the request stays open
     end
@@ -403,7 +439,7 @@ sequenceDiagram
     E->>R: Save the second pass at an input wait inside the node
     E-->>Test: Waiting
     Test->>R: Save the execution and reload it by ID
-    Note over Test,R: Check one record for this child node. The second pass is pending.<br/>Its input is unassigned. The Loop itself has no outcome yet.
+    Note over Test,R: Check one record for this child node. The second pass is pending.<br/>Its input holds None. The Loop itself has no outcome yet.
     Test->>R: Submit the requested value
     Test->>E: Resume with the original graphs, entry and restored execution
     E->>R: Commit the second result, then the third

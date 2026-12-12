@@ -42,10 +42,10 @@ sequenceDiagram
     participant E as Engine
     Host->>I: Import sequence.yml
     I-->>Host: [start, next] → [greet, in]<br/>[greet, next] → [end, in]
-    Note over Host,E: Inputs contain TypedVariable("name", String).<br/>Outputs contain TypedVariable("greeting", String).<br/>Only start has no incoming edge. The node end is an Output.
+    Note over Host,E: Inputs contain Variable("name", String, None).<br/>Outputs contain Variable("greeting", String, None).<br/>Only start has no incoming edge. The node end is an Output.
     Host->>Host: Apply the form’s required rule for name
     Host->>E: Engine(graphs=[sequence], entry=sequence.id)<br/>Run with name = Ada
-    E->>E: Bind [start, name] and render the greeting
+    E->>E: Declare [start, name] in the frame,<br/>assign Some("Ada") and render the greeting
     E->>E: Output maps [greet, output] to greeting
     E-->>Host: greeting = "Hello, Ada!"
 ```
