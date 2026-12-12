@@ -16,9 +16,9 @@ sequenceDiagram
     accTitle: Select one graph entry during DSL import
     accDescr: The importer separates nested bodies before selecting entries. It preserves shared successors and every possible runtime branch. The Engine receives a published revision with one entry per body.
     actor Host
-    participant I as DSL Importer
-    participant D as Graph Definition
-    participant E as Engine
+    participant I as DSL Importer<br/>«DSL»
+    participant D as Graph Definition<br/>«Graph Language»
+    participant E as Engine<br/>«Execution»
     Host->>I: Import a DSL document with an optional root entry ID
     I->>I: Group nodes by direct owner before selecting entries
     Note over I,D: Iteration and Loop can nest in either order.<br/>Each nested node belongs to its nearest enclosing container.<br/>A local entry must be a direct child of its container.<br/>Reject ambiguous or cyclic ownership and cross-body edges.
@@ -163,7 +163,7 @@ classDiagram
     GraphExecution "1" *-- "1..*" NodeExecution : contains
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for GraphExecution "All mutable run state belongs to this aggregate or its children.<br/>Each step commits its outcome, writes, next work and history together.<br/>Each frame pins its body revision and owns its Variable Pool.<br/>One Graph Execution can span many calls to run(). Only a terminal<br/>outcome seals the execution and its history."
+    note for GraphExecution "All mutable run state belongs to this aggregate or its children.<br/>Each step commits its outcome, writes, next work and history together.<br/>Each frame pins its body revision and holds its pool by value.<br/>One Graph Execution can span many calls to run(). Only a terminal<br/>outcome seals the execution and its history."
 ```
 
 [Input Request](#input-request) · [Parallel input requests](#parallel-input-requests) · [Graph Execution lifecycle](#graph-execution-lifecycle)
@@ -416,15 +416,21 @@ classDiagram
 ```mermaid
 sequenceDiagram
     accTitle: The executable graph still marks inactive roots as skipped
-    accDescr: Graph construction keeps the other roots in the selected scope. It marks their exclusive paths skipped and preserves shared successors.
+    accDescr: The DSL loader constructs an executable graph and an Engine. Graph construction keeps the other roots in scope, marks their exclusive paths skipped and preserves shared successors.
+    participant Loader as DSL loader
     participant Graph as Graph.init
     participant Scope as Executable graph
+    participant E as Engine
+    Loader->>Loader: Check default factory support and select a root
+    Loader->>Graph: Supply the root ID, graph configuration and node factory
     Graph->>Scope: Construct the nodes and edges in scope
     Graph->>Scope: Mark other roots and their exclusive paths skipped
-    Note over Graph,Scope: The target importer removes those paths before publication.
+    Graph-->>Loader: Executable graph
+    Loader->>E: Construct with the graph and RuntimeState
+    Note over Loader,E: The target importer removes excluded paths and returns a Graph Definition.<br/>The caller binds that definition to an Engine.
 ```
 
-[Current root handling](../graph/graph.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
+[DSL loader](../dsl/importer.py) · [Current root handling](../graph/graph.py) · [Multiple roots and shared successors](../../../tests/graph/test_graph.py)
 
 > **User story** · As a host developer, I want to register a custom node on one Engine so that other Engines keep their own registrations.
 

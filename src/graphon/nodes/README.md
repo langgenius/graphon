@@ -80,7 +80,7 @@ classDiagram
     note for Node "Roles describe behavior. The Engine resolves built-in and<br/>custom type keys through its registry. Each body identifies<br/>its entry by node ID."
 ```
 
-[Branch](#branch) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
+[Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../variables/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
 
 ### Output
 

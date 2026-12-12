@@ -19,7 +19,9 @@ sequenceDiagram
     Note over CI,Check: Check imports for forbidden paths and context cycles.<br/>Resolve aliases, re-exports, type references, calls and writes<br/>within a file and across helpers. Check dynamic bindings on<br/>real components when static analysis cannot resolve them.
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
-    Note over CI,Check: Allow Graph Execution to read a published Graph Definition.<br/>Host adapters may use Graph Language ports. Reject dependencies<br/>from Graph Language to Execution or from Graphon to Dify.<br/>Allow a frame to update its own Variable Pool. Reject a Node Execution<br/>that marks its Graph Execution complete, even in the same file.
+    Note over CI,Check: Allow DSL to build definitions and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
+    Note over CI,Check: Allow node declarations to use selectors and ordinary nodes<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
+    Note over CI,Check: Allow a frame to replace its own pool under Graph Execution.<br/>Reject a Node Execution that marks its Graph Execution complete,<br/>even when the two entities share a file.
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry lookup or a concrete node-type allowlist in Graph Definition<br/>or the DSL Importer, including delegation to a helper.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the owning<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
@@ -119,6 +121,37 @@ sequenceDiagram
 ```
 
 [Legacy end and answer migration](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
+
+### Model calls and variable bindings
+
+> **User story** · As a graph author, I want two parallel calls to process separate inputs so that the same model step can produce different results without overwriting either call’s variables.
+
+```mermaid
+sequenceDiagram
+    accTitle: A model result enters execution through the calling node
+    accDescr: Run the real model adapter in two frames. Only a third-party provider call may be substituted. The node interprets each result and Graph Execution commits each new pool value.
+    actor Test as Feature test
+    participant E as Engine
+    participant F as Execution Frame
+    participant N as Ordinary Node
+    participant M as Model Capability
+    participant G as Graph Execution
+    Test->>E: Run a parallel Iteration with two items
+    loop Each call, in either completion order
+        E->>F: Resolve the same selector in this item’s frame
+        F-->>E: This item’s typed value
+        E->>N: Supply the resolved input
+        N->>M: Send the model request
+        M-->>N: Model result and reported usage
+        N-->>E: Return declared writes and usage
+        E->>G: Commit the frame’s next pool value and progress together
+    end
+    E-->>Test: Two distinct results in input order
+    Note over Test,G: Check that earlier pool values and sibling bindings stay unchanged.<br/>A failed assignment leaves all bindings intact. Restore the run and<br/>verify the same values without repeating a completed model call.
+    Note over Test,M: Compare streamed and complete responses for the same turn.<br/>Preserve content order, tool calls, provider state and usage. Exercise provider<br/>failure through the real adapter and assert that no success value is committed.
+```
+
+[Model capabilities](../src/graphon/model_runtime/README.md#model-capabilities) · [Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame)
 
 ### Downstream node registration
 
@@ -337,11 +370,12 @@ sequenceDiagram
     participant Imports as just imports
     participant Tests as pytest
     CI->>Imports: Check package import layers, including type-only imports
+    Note over CI,Imports: The variables, file and model_runtime packages share a layer.<br/>The current rules allow the file imports that link them.
     Note over CI,Imports: A direct state change between two entities in one module<br/>introduces no package import. It passes this check.
     CI->>Tests: Run the repository tests
     Note over CI,Tests: Some execution tests exercise real branches and loops.<br/>Other tests replace a node's execution method or the model adapter.<br/>CI does not yet reconcile all supported features with passing cases.
 ```
 
-[Import contract](../pyproject.toml) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
+[Import contract](../pyproject.toml) · [File dependencies](../src/graphon/variables/README.md#current-gap) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
 
 [Workflow tests](../tests/workflows/test_full_engine_events.py) · [Node method replacements](../tests/engine/test_frame_observations.py) · [Model adapter replacement](../tests/helpers/workflow_events.py) · [Test workflow](../.github/workflows/test.yml)
