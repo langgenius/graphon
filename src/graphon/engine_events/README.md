@@ -19,6 +19,15 @@ classDiagram
         executionId
         eventType
     }
+    class VariableChange["Variable Change"] {
+        <<Domain Event>>
+        frameId
+        variableId
+        selector
+        operation
+        declaredType
+        assignedValue [0..1]
+    }
     class GraphExecution["Graph Execution"] {
         <<Aggregate Root>>
     }
@@ -27,12 +36,14 @@ classDiagram
         observe(event)
     }
     ExecutionEvent "0..*" --> "1" GraphExecution : reports on
+    ExecutionEvent <|-- VariableChange
     Observer ..> ExecutionEvent : reads
-    note for ExecutionEvent "Each event carries enough context to interpret it after its frame closes.<br/>It identifies the relevant frame, Node Execution or edge.<br/>A variable change reports only committed writes. A dependent<br/>decision follows its cause. Independent frames can progress in either order."
+    note for ExecutionEvent "Events identify the relevant frame, Node Execution or edge when applicable.<br/>A decision follows its cause. Independent frames may progress in either order."
+    note for VariableChange "Report only committed declarations, assignments and removals.<br/>Only an assignment carries a typed value, which can be Null.<br/>The event remains readable after its frame closes."
     note for Observer "Adding or removing an observer leaves the execution outcome unchanged.<br/>Observers have read-only access. To change the run, an observer<br/>must submit an explicit command through the execution interface."
 ```
 
-[Execution controls](../engine/command/README.md) · [Frame observations](../../../tests/engine/test_frame_observations.py)
+[Execution controls](../engine/command/README.md) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Variable](../variables/README.md#variable)
 
 ### Human input events
 
@@ -81,7 +92,7 @@ sequenceDiagram
     participant ExecutionB as Graph Execution B
     ExecutionA-->>Reader: Started (initial)
     ExecutionB-->>Reader: Started (initial)
-    Note over ExecutionA,ExecutionB: Both raw payloads match.<br/>To preserve their origins, forward each<br/>with the run ID from its stream context.
+    Note over ExecutionA,ExecutionB: Both raw starts match. FrameVariablesUpdatedEvent carries<br/>a frame ID and copies of committed variables. Both event types<br/>rely on the stream context for the run ID.
 ```
 
-[Current pause event and callback](../protocols/README.md#current-gap) · [Start event payload](graph.py) · [Run context](../engine/filter/protocol.py) · [Run identity across streams and restoration](../../../tests/engine/test_frame_observations.py)
+[Current pause event and callback](../protocols/README.md#current-gap) · [Start event payload](graph.py) · [Frame events](frame.py) · [Frame commits](../engine/frame.py) · [Run context](../engine/filter/protocol.py) · [Frame observations and run identity](../../../tests/engine/test_frame_observations.py)

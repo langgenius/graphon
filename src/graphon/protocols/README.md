@@ -116,6 +116,72 @@ classDiagram
     note for Adapter "The host binds connections and credentials for each environment.<br/>The adapter receives declared inputs and returns a result or failure.<br/>Graph Execution commits writes and decides whether to retry."
 ```
 
+### Graph inputs and results
+
+> **User story** · As a host developer, I want to supply values from my application and persist selected changes so that the same graph can run in another application.
+
+```mermaid
+sequenceDiagram
+    accTitle: A host binds ordinary graph inputs and observes committed results
+    accDescr: The host translates its sources to named typed inputs. The body declares each local binding. Only the saved execution supplies bindings on resume.
+    participant H as Host adapter
+    participant E as Engine
+    participant R as Graph Execution
+    alt Start a new execution
+        H->>H: Map application data to typed<br/>initialInputs by declared name
+        H->>E: Engine(graph).run(initialInputs)
+        E->>E: Validate the typed values<br/>against the root inputs
+        break Invalid input or duplicate selector
+            E-->>H: Reject before dispatch
+        end
+        E->>R: Bind the root inputs
+        R->>R: Declare in the root frame,<br/>then assign supplied values
+        Note over H,R: Each body maps input names to local selectors and types.<br/>Reject missing required inputs and undeclared names.<br/>Children receive only their declared arguments.
+    else Continue a saved execution
+        H->>E: Engine(graph, execution).run()
+        E->>R: Use the saved bindings
+    end
+    loop For each committed variable change
+        E-->>H: observe(change)
+        H->>H: Apply host labels and persist selected assignments
+    end
+    Note over H,R: Match input names to selectors through the body declaration.<br/>The host keeps labels across resumes by execution ID, frame ID<br/>and variable ID. It classifies derived values and controls access<br/>to stored data. Diagnostics omit raw values.
+    E-->>H: Return declared results on completion
+```
+
+[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Execution events](../engine_events/README.md#execution-event)
+
+### File access
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Nodes request only the file operations they use
+    accDescr: The host supplies files as values and binds byte access for nodes that need it. Only the host interprets references, manages storage and publishes links.
+    class Node {
+        <<Entity>>
+    }
+    class Reader["File Reader"] {
+        <<Port>>
+        open(reference) ByteStream
+    }
+    class Writer["File Writer"] {
+        <<Port>>
+        store(content, metadata) FileValue
+    }
+    class FileStore["Host File Store"] {
+        <<Host Adapter>>
+    }
+    Node ..> Reader : reads content
+    Node ..> Writer : produces a file
+    FileStore ..|> Reader
+    FileStore ..|> Writer
+    note for FileStore "The host turns each source into a File Value before run or submitInput.<br/>It owns classification, access checks, storage and link generation.<br/>A write returns a File Value referencing the exact content stored."
+    note for Reader "Open returns the referenced bytes or fails if they are unavailable.<br/>Passing a file, inspecting metadata and replaying history<br/>require no reader."
+```
+
+[File value](../variables/README.md#file-value) · [Human input](#human-input) · [Model calls](../model_runtime/README.md#model-capabilities)
+
 ### Reply delivery
 
 > **User story** · As a host developer, I want to track delivery separately from execution so that I can retry a failed delivery without running a node again.
@@ -185,6 +251,27 @@ sequenceDiagram
 ---
 
 ## Current gap
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Moving application data and file sources behind the host boundary
+    accDescr: Current integrations pass source-specific data to Graphon. Switching to named inputs and opaque file references breaks that contract. The host must migrate old declarations and data together.
+    class Bootstrap["VariablePool.from_bootstrap"] {
+        <<Implementation>>
+    }
+    class File["file.models.File"] {
+        <<Implementation>>
+    }
+    class Runtime["WorkflowFileRuntimeProtocol"] {
+        <<Port>>
+    }
+    File ..> Runtime : resolves links through helpers
+    note for Bootstrap "Bootstrap recognizes system, environment, conversation and RAG data.<br/>The app DSL loader separately adds raw environment and conversation<br/>values. Host adapters must map legacy selectors to declared inputs<br/>and split any remaining fields into a Value Path."
+    note for File "The current file records a category and transfer method.<br/>The host must convert legacy locators to stable references<br/>and handle source-specific attributes outside the graph."
+```
+
+[Bootstrap inputs](../runtime/variable_pool.py) · [Legacy import](../dsl/importer.py) · [App inputs](../../../tests/dsl/test_app_bootstrap.py) · [Secret migration](../variables/README.md#current-gap) · [File model](../file/models.py) · [Current file service](../file/protocols.py) · [Generated files](../nodes/llm/file_saver.py)
 
 > **User story** · As a host developer, I want an external response applied to the requesting invocation so that unrelated work stays isolated.
 
