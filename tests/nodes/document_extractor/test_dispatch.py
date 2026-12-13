@@ -3,13 +3,14 @@ import json
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, ClassVar, Self
+from typing import Any, Self
 from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
 from odfdo import Document as OdfDocument
 from odfdo import Paragraph as OdfParagraph
+from openpyxl import Workbook
 
 from graphon.nodes.document_extractor import node as document_extractor_node
 from graphon.nodes.document_extractor.entities import UnstructuredApiConfig
@@ -190,6 +191,7 @@ def test_extract_text_from_csv_normalizes_multiline_cells() -> None:
     )
 
 
+@pytest.mark.filterwarnings("error::DeprecationWarning")
 def test_extract_text_from_excel_reads_memory_workbook() -> None:
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
@@ -386,21 +388,20 @@ def test_read_pdf_text_with_pdfium_closes_resources_when_text_page_fails(
     ]
 
 
-def test_excel_file_to_markdown_skips_invalid_sheet() -> None:
-    class ExcelFile:
-        sheet_names: ClassVar[list[str]] = ["good", "bad"]
+def test_extract_text_from_excel_skips_invalid_sheet() -> None:
+    workbook = Workbook()
+    invalid_sheet = workbook.active
+    invalid_sheet["A1"] = "not a number"
+    invalid_sheet["A1"].data_type = "n"
+    valid_sheet = workbook.create_sheet()
+    valid_sheet.append(["Name"])
+    valid_sheet.append(["Alice\nSmith"])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
 
-        def parse(self, *, sheet_name: str) -> Any:
-            if sheet_name == "bad":
-                msg = "bad sheet"
-                raise ValueError(msg)
-            return pd.DataFrame({"Name": ["Alice\nSmith"]})
+    extracted = document_extractor_node._extract_text_from_excel(buffer.getvalue())
 
-    extracted = document_extractor_node._excel_file_to_markdown(ExcelFile())
-
-    assert "| Name |" in extracted
-    assert "Alice Smith" in extracted
-    assert "bad sheet" not in extracted
+    assert extracted.strip() == "| Name |\n| ---- |\n| Alice Smith |"
 
 
 def test_partition_unstructured_file_uses_local_partition() -> None:

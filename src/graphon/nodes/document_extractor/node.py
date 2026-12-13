@@ -861,14 +861,25 @@ def _rows_to_markdown_table(rows: list[list[str]]) -> str:
 def _extract_text_from_excel(file_content: bytes) -> str:
     """Extract text from an Excel file using pandas."""
     try:
-        excel_file = pd.ExcelFile(io.BytesIO(file_content))
-        return _excel_file_to_markdown(excel_file)
+        with _open_excel_file(file_content) as excel_file:
+            return _excel_file_to_markdown(excel_file)
     except Exception as e:
         msg = f"Failed to extract text from Excel file: {e!s}"
         raise TextExtractionError(msg) from e
 
 
-def _excel_file_to_markdown(excel_file: Any) -> str:
+def _open_excel_file(file_content: bytes) -> pd.ExcelFile:
+    buffer = io.BytesIO(file_content)
+    if zipfile.is_zipfile(buffer):
+        engine = "openpyxl"
+    else:
+        # Pandas added calamine support for .xls in 2.2 and deprecated xlrd in 3.1.
+        engine = "xlrd" if pd.__version__.startswith("2.1.") else "calamine"
+    buffer.seek(0)
+    return pd.ExcelFile(buffer, engine=engine)
+
+
+def _excel_file_to_markdown(excel_file: pd.ExcelFile) -> str:
     markdown_tables = []
     for sheet_name in excel_file.sheet_names:
         markdown_table = _excel_sheet_to_markdown(excel_file, sheet_name)
@@ -878,7 +889,7 @@ def _excel_file_to_markdown(excel_file: Any) -> str:
 
 
 def _excel_sheet_to_markdown(
-    excel_file: Any,
+    excel_file: pd.ExcelFile,
     sheet_name: str,
 ) -> str | None:
     try:
@@ -888,10 +899,10 @@ def _excel_sheet_to_markdown(
 
 
 def _parse_excel_sheet_to_markdown(
-    excel_file: Any,
+    excel_file: pd.ExcelFile,
     sheet_name: str,
 ) -> str | None:
-    df = excel_file.parse(sheet_name=sheet_name)
+    df = pd.read_excel(excel_file, sheet_name=sheet_name)
     if not isinstance(df, pd.DataFrame):
         return None
     normalized_df = _normalize_excel_dataframe(df.dropna(how="all"))
