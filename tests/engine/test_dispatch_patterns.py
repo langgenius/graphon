@@ -1695,6 +1695,9 @@ def test_dispatcher_preserves_task_event_for_dispatch() -> None:
             self.dispatched_events.append(event)
             self.received.set()
 
+        def enqueue_due_retries(self) -> None:
+            pass
+
         def finish_frames(self) -> None:
             pass
 
@@ -1747,9 +1750,11 @@ def test_dispatcher_keeps_polling_when_no_dispatch_event_is_available() -> None:
     completed = threading.Event()
     event_stream = MagicMock()
     event_stream.mark_complete.side_effect = completed.set
+    event_processor = MagicMock()
+    event_processor.enqueue_due_retries.return_value = None
     dispatcher = Dispatcher(
         dispatch_queue=queue.Queue(),
-        event_processor=MagicMock(),
+        event_processor=event_processor,
         graph_execution=graph_execution,
         scheduler=scheduler,
         command_processor=command_processor,

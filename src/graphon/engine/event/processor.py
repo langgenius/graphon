@@ -1,6 +1,8 @@
 """Apply node events to execution state."""
 
+import heapq
 import logging
+import time
 from collections.abc import Iterator, Mapping
 from functools import singledispatchmethod
 from typing import final
@@ -85,6 +87,8 @@ class NodeEventProcessor:
         self._event_stream = event_stream
         self._frame_registry = frame_registry
         self._container_handlers = container_handlers
+        # (monotonic time of the next attempt, frame ID, node ID), soonest first.
+        self._waiting_retries: list[tuple[float, str, str]] = []
 
     def dispatch(self, task_event: NodeEventTask) -> None:
         """Handle any task-scoped node event.
@@ -129,6 +133,29 @@ class NodeEventProcessor:
                     ),
                 ),
             )
+
+    def enqueue_due_retries(self) -> float | None:
+        """Queue every node whose retry interval has passed.
+
+        Returns:
+            Seconds until the next waiting node is due, ``None`` if none waits.
+
+        """
+        while self._waiting_retries:
+            seconds_left = self._waiting_retries[0][0] - time.monotonic()
+            if seconds_left > 0:
+                return seconds_left
+            self._enqueue_next_retry()
+        return None
+
+    def enqueue_waiting_retries(self) -> None:
+        """Queue every waiting node now, so that a pause saves it with the state."""
+        while self._waiting_retries:
+            self._enqueue_next_retry()
+
+    def _enqueue_next_retry(self) -> None:
+        _, frame_id, node_id = heapq.heappop(self._waiting_retries)
+        self._frame_registry[frame_id].scheduler.enqueue_node(node_id)
 
     def snapshot_frames(self) -> None:
         """Persist live child frames after active workers finish for a pause."""
@@ -334,14 +361,20 @@ class NodeEventProcessor:
         )
         node_execution.increment_retry()
 
-        # Finish the previous attempt before re-queuing the node
-        frame.scheduler.finish_execution(event.node_id)
-
         # Emit retry event for observers
         self._collect(frame=frame, event=event)
 
-        # Re-queue node for execution
-        frame.scheduler.enqueue_node(event.node_id)
+        # The node stays unfinished while it waits, which keeps its frame open.
+        # Sleeping here instead would hold back every other node (#402).
+        retry_config = frame.graph.nodes[event.node_id].retry_config
+        heapq.heappush(
+            self._waiting_retries,
+            (
+                time.monotonic() + retry_config.retry_interval_seconds,
+                frame.frame_id,
+                event.node_id,
+            ),
+        )
 
     def _complete_node(
         self,
