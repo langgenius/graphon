@@ -14,14 +14,14 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 ```mermaid
 sequenceDiagram
     accTitle: Migrate stored graphs before importing them
-    accDescr: The downstream application supplies and persists missing connection points. Graphon requires explicit valid identifiers on both ends of every edge and never generates an exit_id.
+    accDescr: The downstream application saves both points on every edge. Graphon preserves shared point IDs without generating or renaming them. Only the edge ID may default.
     actor H as Downstream application
     participant S as Graph storage
     participant I as DSL Importer
     H->>S: Read existing graphs and their editor connections
     H->>H: Recover or assign missing point IDs<br/>using the editor’s connection model
     H->>S: Persist both points on every edge<br/>including nested and shared graphs
-    Note over H,S: The editor and server read the same stored pairs.<br/>Keep valid IDs unchanged across saves and imports.
+    Note over H,S: The editor and server read the same stored pairs.<br/>Edges sharing a point use the same ID on every occurrence.
     H->>I: Import the saved DSL
     loop Every edge, before path selection
         alt Explicit points
@@ -33,7 +33,7 @@ sequenceDiagram
             I-->>H: Reject the document
         end
     end
-    Note over H,I: Graphon never generates an exit_id.<br/>Only the edge’s own ID may be omitted.<br/>Its existing default still applies.
+    Note over H,I: A node defines each exit_id once. Repeated references<br/>share that point, even across source and target roles.<br/>Graphon never generates or renames a point ID.<br/>Only the edge ID may default.
     I->>I: Continue structural import with the stored points
 ```
 
@@ -409,7 +409,7 @@ classDiagram
         <<Value Object>>
     }
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for BranchDecision "Branch selects an exit ID among this node’s outgoing edges.<br/>Graph Execution commits the decision with the pending work<br/>at the target point. Resume uses the recorded choice.<br/>A failed attempt records the failure and enables no successor."
+    note for BranchDecision "Branch chooses one declared source point. Graph Execution commits<br/>the choice with pending work for every edge from that point.<br/>Resume continues the remaining work without deciding again.<br/>A failed attempt records the failure and enables no successor."
 ```
 
 ### Scheduler
@@ -431,7 +431,7 @@ classDiagram
     }
     Scheduler ..> Node : determines readiness
     Scheduler ..> ExecutionFrame : reads progress
-    note for Scheduler "A Branch enables only its selected exit. A join waits until every<br/>incoming path in its frame has delivered a result or been ruled out.<br/>If any path reached it, the join runs once. Only published child<br/>results or failures return to the caller."
+    note for Scheduler "A Branch enables every edge leaving its selected point and no others.<br/>The Scheduler reads frame progress for each incoming edge separately,<br/>even when edges share a target point. A join waits for each edge to<br/>arrive or be ruled out, then runs once if any arrived."
     note for ExecutionFrame "A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
 ```
 

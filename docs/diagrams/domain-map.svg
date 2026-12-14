@@ -80,10 +80,11 @@
     <g class="uml-note">
       <path class="note-paper" d="M42 282 h294 l12 12 v89 h-306 Z"/>
       <path class="fold" d="M336 282 v12 h12"/>
-      <text class="note-text" x="54" y="307">Exactly one node has no incoming edge.</text>
-      <text class="note-text" x="54" y="327">Every other node is reachable from it.</text>
-      <text class="note-text" x="54" y="347">Points and selectors use local node IDs.</text>
-      <text class="note-text" x="54" y="367">Node IDs are unique per graph. No “/”.</text>
+      <text class="note-text" x="54" y="301">Exactly one node has no incoming edge.</text>
+      <text class="note-text" x="54" y="319">Every other node is reachable from it.</text>
+      <text class="note-text" x="54" y="337">Node IDs are unique per graph. No “/”.</text>
+      <text class="note-text" x="54" y="355">A node defines each exit_id once.</text>
+      <text class="note-text" x="54" y="373">Edges can share a source or target.</text>
     </g>
     <g id="graph" class="classifier" transform="translate(396 280)">
       <title>Graph — «Value Object»</title>
@@ -104,8 +105,9 @@
         <text class="role" x="87" y="20">«Value Object»</text>
         <text class="name" x="87" y="43">Edge</text>
         <path class="divider" d="M0 55 H174"/>
-        <text class="member" x="12" y="77">source : Point [1]</text>
-        <text class="member" x="12" y="96">target : Point [1]</text>
+        <text class="member" x="12" y="69">id</text>
+        <text class="member" x="12" y="84">source : Point [1]</text>
+        <text class="member" x="12" y="99">target : Point [1]</text>
       </a>
     </g>
     <g id="point" class="classifier" transform="translate(42 545)">
@@ -397,13 +399,13 @@
     <text class="verb" x="990" y="244">starts or continues after type checks</text>
   </g>
   <g class="relation composition" data-source="graph" data-target="edge">
-    <title>An edge gives direction to two points in the same graph.</title>
+    <title>Edge IDs are unique within the graph and distinct from every exit_id in it.</title>
     <path d="M438 405 V461 H216"/>
     <text class="verb" x="327" y="449">local edges</text>
     <text class="count" x="234" y="479">0..*</text>
   </g>
   <g class="relation dependency" data-source="edge" data-target="point">
-    <title>Both points require explicit node and exit IDs. Only the edge assigns source and target roles.</title>
+    <title>Both ends require explicit node and exit IDs. Edges may reuse a point in either role. Only the edge sets direction.</title>
     <path d="M129 517 V545"/>
   </g>
   <g class="relation composition" data-source="graph" data-target="node">
@@ -431,7 +433,7 @@
     <path d="M524 665 V646 H386 V627"/>
   </g>
   <g class="relation dependency" data-source="ordinary-node" data-target="decision-function">
-    <title>A decision can select the source point of one outgoing edge.</title>
+    <title>A decision selects one source point and enables every outgoing edge from it.</title>
     <path d="M132 748 V798"/>
     <text class="verb" x="91" y="778">may use</text>
   </g>

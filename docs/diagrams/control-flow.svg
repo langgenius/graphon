@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="714" viewBox="0 0 1180 714"
      role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">Routing a batch of requests</title>
-  <desc id="description">Intake invokes the Route Batch Loop and delivers its dispositions. Each passing guard starts a fresh Container call with the Route Request graph and one request. Branch evaluates the bound IF-ELSE conditions. Graph Execution commits the accepted exit and its pending successor together. In this example an invalid selection fails the call. The Loop awaits the disposition, records it and advances its cursor. An empty batch returns an empty list.</desc>
+  <desc id="description">Intake invokes the Route Batch Loop. Each pass calls the Route Request graph. Graph Execution commits one IF-ELSE exit and all work enabled by it. The review branch flags the request and alerts the team. The two paths join before returning a disposition. The false branch marks the request routine. An invalid selection fails the call. An empty batch returns an empty list.</desc>
   <defs>
     <marker id="open-arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#446073" stroke-width="1.7" stroke-linejoin="round"/>
@@ -108,18 +108,22 @@
     <text class="signature" x="712" y="75">Graph  ·  request → disposition</text>
     <path class="flow" data-from="request-start" data-to="request-propose" d="M932 132 V151"/>
     <path class="flow" data-from="request-propose" data-to="request-valid" d="M932 199 V229"/>
-    <path class="flow" data-from="request-valid" data-to="request-record" data-guard="one matching edge" d="M932 257 V286"/>
-    <text class="guard" x="824" y="276">[one matching edge]</text>
+    <path class="flow" data-from="request-valid" data-to="request-record" data-guard="valid exit" d="M932 257 V286"/>
+    <text class="guard" x="864" y="276">[valid exit]</text>
     <path class="flow" data-from="request-valid" data-to="request-reject" data-guard="else" d="M958 243 H1024"/>
     <text class="guard" x="991" y="233">[else]</text>
     <path class="flow" data-from="request-reject" data-to="request-failed" d="M1080 264 V294"/>
     <path class="flow" data-from="request-record" data-to="request-exit" d="M932 326 V350"/>
-    <path class="flow" data-from="request-exit" data-to="request-routine" data-guard="routine" d="M906 365 H809 V421"/>
-    <text class="guard" x="852" y="351">[routine]</text>
-    <path class="flow" data-from="request-exit" data-to="request-review" data-guard="review" d="M958 365 H1055 V421"/>
-    <text class="guard" x="1008" y="351">[review]</text>
-    <path class="flow" data-from="request-routine" data-to="request-merge" d="M809 469 V520 H907"/>
-    <path class="flow" data-from="request-review" data-to="request-merge" d="M1055 469 V520 H957"/>
+    <path class="flow" data-from="request-exit" data-to="request-routine" data-guard="exit = 'false'" d="M906 365 H780 V421"/>
+    <text class="guard" x="843" y="351">[exit = 'false']</text>
+    <path class="flow" data-from="request-exit" data-to="review-fork" data-guard="exit = 'review'" d="M958 365 H1003 V392"/>
+    <text class="guard" x="1008" y="351">[exit = 'review']</text>
+    <path class="flow" data-from="review-fork" data-to="request-review" d="M928 398 V421"/>
+    <path class="flow" data-from="review-fork" data-to="alert-team" d="M1078 398 V421"/>
+    <path class="flow" data-from="request-review" data-to="review-join" d="M928 469 V490"/>
+    <path class="flow" data-from="alert-team" data-to="review-join" d="M1078 469 V490"/>
+    <path class="flow" data-from="request-routine" data-to="request-merge" d="M780 469 V520 H907"/>
+    <path class="flow" data-from="review-join" data-to="request-merge" d="M1003 496 V520 H957"/>
     <path class="flow" data-from="request-merge" data-to="request-return" d="M932 535 V556"/>
     <path class="flow" data-from="request-return" data-to="request-end" d="M932 604 V642"/>
     <g id="request-start" class="initial">
@@ -142,17 +146,23 @@
     <g id="request-record" class="action">
       <rect x="801" y="286" width="262" height="40" rx="12"/>
       <text class="action-name" x="932.0" y="303">Graph Execution commits</text>
-      <text class="argument" x="932.0" y="319">the exit and its pending successor</text>
+      <text class="argument" x="932.0" y="319">the exit and all work it enables</text>
     </g>
     <path id="request-exit" class="control decision" d="M932 350 L958 365 L932 380 L906 365 Z"/>
     <g id="request-routine" class="action">
-      <rect x="725" y="421" width="168" height="48" rx="12"/>
-      <text class="action-name" x="809.0" y="450.0">Mark routine</text>
+      <rect x="719" y="421" width="122" height="48" rx="12"/>
+      <text class="action-name" x="780" y="450">Mark routine</text>
     </g>
+    <rect id="review-fork" x="867" y="392" width="272" height="6" fill="#344f60"/>
     <g id="request-review" class="action">
-      <rect x="971" y="421" width="168" height="48" rx="12"/>
-      <text class="action-name" x="1055.0" y="450.0">Flag for review</text>
+      <rect x="864" y="421" width="128" height="48" rx="12"/>
+      <text class="action-name" x="928" y="450">Flag for review</text>
     </g>
+    <g id="alert-team" class="action">
+      <rect x="1014" y="421" width="128" height="48" rx="12"/>
+      <text class="action-name" x="1078" y="450">Alert the team</text>
+    </g>
+    <rect id="review-join" x="867" y="490" width="272" height="6" fill="#344f60"/>
     <path id="request-merge" class="control merge" d="M932 505 L957 520 L932 535 L907 520 Z"/>
     <g id="request-return" class="action">
       <rect x="823" y="556" width="218" height="48" rx="12"/>

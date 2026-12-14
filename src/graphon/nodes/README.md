@@ -38,8 +38,8 @@ classDiagram
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Every edge joins two explicit points within one graph
-    accDescr: A point carries the local node ID and exit ID. Its role comes from the edge. The same type represents either end.
+    accTitle: A node defines each point once and edges can share it
+    accDescr: Each edge names one source and one target in the same graph. Many edges can use the same point in either role. Only the edge gives the connection its direction.
     class Graph {
         <<Value Object>>
         id
@@ -47,8 +47,6 @@ classDiagram
     class Edge {
         <<Value Object>>
         id
-        Point source
-        Point target
     }
     class Point {
         <<Value Object>>
@@ -58,13 +56,14 @@ classDiagram
     class Node {
         <<Value Object>>
         node_id
-        points
     }
     Graph "1" *-- "1..*" Node : declares
     Graph "1" *-- "*" Edge : connects local nodes
-    Edge ..> Point : uses at both ends
-    note for Point "Each end supplies its own [node_id, exit_id].<br/>An exit_id is unique on its node across both roles.<br/>Only the edge’s source and target determine direction."
-    note for Edge "An edge ID is unique in its graph and distinct from every<br/>exit_id there. Branch selects a source point by exit_id.<br/>The edge supplies the complete target point."
+    Node "1" *-- "*" Point : defines
+    Edge "*" --> "1" Point : source
+    Edge "*" --> "1" Point : target
+    note for Point "A node defines each exit_id once. Other nodes may reuse that ID.<br/>Many edges can leave or enter the same [node_id, exit_id].<br/>A point can serve both roles on different edges."
+    note for Edge "Both ends name their points explicitly. Only the edge sets direction.<br/>An edge ID is unique in its graph and distinct from every exit_id there."
 ```
 
 [Importing existing graphs](../engine/README.md#breaking-change-in-edge-import) · [Edge acceptance](../../../docs/acceptance.md#edge-endpoints)
@@ -238,9 +237,9 @@ sequenceDiagram
 
 ### Branch
 
-[![UML class diagram. Branch invokes a bound decision function. IF-ELSE evaluates conditions against predecessor values. A custom function uses the same contract. Branch validates the returned exit ID, and Graph Execution commits the choice and its pending successor together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+[![UML class diagram. IF-ELSE defines each branch once, including false. Each branch has at least one outgoing edge. Branch validates one exit returned by the decision function. Graph Execution records that source point and the work for every matching edge together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
 
-[Decision Function](../protocols/README.md#decision-function) · [Branch Decision](../engine/README.md#branch-decision) · [IF-ELSE example](../../../examples/graphs/README.md#if-else)
+[Decision Function](../protocols/README.md#decision-function) · [Branch Decision](../engine/README.md#branch-decision) · [IF-ELSE example](../../../examples/graphs/README.md#if-else) · [Branch coverage](../../../docs/acceptance.md#if-else-branch-coverage)
 
 ### Iteration
 
@@ -306,7 +305,7 @@ sequenceDiagram
 
 > **User story** · As a support lead, I want each request routed independently so that I get one disposition per request in the original order.
 
-[![UML activities. Intake delegates to a Loop. Each pass starts Route Request through Container. Branch evaluates the bound conditions and validates the exit. Graph Execution records that exit and its successor. An empty batch returns an empty list.](../../../docs/diagrams/control-flow.svg)](../../../docs/diagrams/control-flow.svg)
+[![UML activities. Intake delegates to a Loop. Each pass starts Route Request through Container. Graph Execution records one exit and all matching work. The review branch flags the request and alerts the team before the two paths join. The false branch marks it routine. An empty batch returns an empty list.](../../../docs/diagrams/control-flow.svg)](../../../docs/diagrams/control-flow.svg)
 
 [Batch routing acceptance](../../../docs/acceptance.md#routing-and-recovery-in-a-batch)
 
