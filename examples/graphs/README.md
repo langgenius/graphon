@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-12T20:09:38Z"
+last_checked: "2026-12-14T02:29:29Z"
 -->
 # Graph Language scenarios
 
