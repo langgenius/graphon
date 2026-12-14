@@ -127,21 +127,54 @@ sequenceDiagram
     H->>H: Persist the points and reopen the graph
     H->>I: Import the same stored edges
     I-->>Test: [route, fast] → [process, urgent]<br/>[route, slow] → [process, normal]
-    Note over Test,I: Match both ends to the reopened editor connections.<br/>Add two outgoing edges with distinct points on process.<br/>Only the edge assigns direction to each point.
+    Note over Test,I: Match both ends to the reopened editor connections.<br/>Only the edge assigns direction to each point.
+    Test->>I: Add [process, urgent] → [notify, in]<br/>and [process, urgent] → [log, in]
+    I-->>Test: One point [process, urgent] serves as a target once<br/>and a source twice. Each edge keeps its own ID.
     Test->>I: Repeat using sourceHandle and targetHandle<br/>with both node IDs
-    I-->>Test: Identical source and target points
+    I-->>Test: Each edge has the same two points as in the explicit form
     Test->>I: Omit only the edge ID
-    I-->>Test: Default edge ID with both points unchanged
+    I-->>Test: Assign an unused edge ID distinct from every exit_id<br/>in this graph. Leave both points unchanged.
     loop Each end of an edge, including nested and excluded paths
         Test->>I: Omit a point, a node ID, an exit_id or a legacy handle
         I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
         Test->>I: Try empty IDs, invalid types, conflicting handles,<br/>malformed pairs and unknown nodes
-        I-->>Test: Reject without inventing or repairing an exit_id
+        I-->>Test: Reject without generating or renaming a point ID
     end
-    Note over Test,I: Reject repeated exit_id values on one node across either role.<br/>Different nodes may use the same exit_id. Reject duplicate edge IDs<br/>and collisions between edge IDs and exit_id values in one graph.
+    Test->>I: Define the same exit_id twice on one node
+    I-->>Test: Reject the duplicate definition
+    Note over Test,I: Different nodes may define the same exit_id.<br/>Reject duplicate edge IDs and collisions between an edge ID<br/>and any exit_id in the same graph.
 ```
 
 [Edge migration](../examples/graphs/README.md#edge-migration) · [Edges and points](../src/graphon/nodes/README.md#edges-and-points) · [Branch Decision](../src/graphon/engine/README.md#branch-decision)
+
+### IF-ELSE branch coverage
+
+> **User story** · As a graph author, I want one decision to start two calculations so that the next step can use both results.
+
+```mermaid
+sequenceDiagram
+    accTitle: One declared branch can enable several edges
+    accDescr: Two Code nodes share the true source point and feed the same target point. The false fallback takes a separate route. All declared branches need outgoing edges.
+    actor Test as Feature test
+    participant I as DSL Importer
+    participant E as Engine
+    Test->>I: Import IF-ELSE with case "true" and fallback "false"
+    Note over Test,I: [route, "true"] → [price, in]<br/>[route, "true"] → [tax, in]<br/>[route, "false"] → [skip, in]<br/>[price, out] → [total, in]<br/>[tax, out] → [total, in]
+    I-->>Test: Five distinct edges. The two edges to the Code nodes share<br/>one source point. The edges into total share one target point.
+    Test->>E: Run with the condition met
+    E-->>Test: One decision enables price and tax. The skip node stays inactive.
+    Note over Test,E: In either completion order, total waits for both Code nodes<br/>and runs once with both results.
+    Test->>E: Run with no matching case
+    E-->>Test: Only the false branch runs. No calculations start.
+    Test->>I: Import just route, price, skip and the edges between them
+    I-->>Test: Accept one outgoing edge per branch
+    Test->>I: In the five-edge graph, use [route, "true"] as the source<br/>of all three branch edges. Repeat with [route, "false"].
+    I-->>Test: Reject each graph because the other branch has no outgoing edge
+    Test->>I: Reference an undeclared branch, repeat a case ID<br/>or give a case the fallback ID "false"
+    I-->>Test: Reject each invalid IF-ELSE during import
+```
+
+[Branch](../src/graphon/nodes/README.md#branch) · [Decision Function](../src/graphon/protocols/README.md#decision-function) · [Routing and recovery in a batch](#routing-and-recovery-in-a-batch)
 
 ### Output compatibility
 
@@ -554,23 +587,25 @@ sequenceDiagram
 
 ### Routing and recovery in a batch
 
-> **User story** · As a support lead, I want a routing decision to survive a restart so that each request stays with its selected team.
+> **User story** · As a support lead, I want a routing decision to survive a restart so that the run neither skips nor repeats the alert step.
 
 ```mermaid
 sequenceDiagram
     accTitle: Each request follows its committed exit once
-    accDescr: The real IF-ELSE node selects one path per item. A replacement Engine continues the selected path without repeating the decision.
+    accDescr: The real IF-ELSE node selects one exit per item. A replacement Engine resumes only unfinished work from that exit without repeating the decision.
     actor Test as Feature test
-    participant E as Engine
+    participant E as First Engine
     participant R as Graph Execution
+    participant Next as Replacement Engine
     Test->>E: Run the batch with an empty list, then with two different priorities
     E-->>Test: Empty output, then two dispositions in input order
-    Note over Test,R: In each item’s frame, the selected path and the join each run once.<br/>The unselected path contributes no Node Executions.
-    Test->>E: Run one item and stop after its decision commits
-    E->>R: Commit the source point and pending work at the target point together
-    Test->>E: Engine(graphs, entry, execution).run()
-    E-->>Test: Run the recorded successor once and return its disposition
-    Note over Test,R: Observe one decision and one selected path across both Engines.
+    Note over Test,R: Review flags the request and alerts the team before returning one<br/>disposition. The false exit only marks the request routine.<br/>Unselected paths contribute no Node Executions.
+    Test->>E: Run one review item and stop after its decision commits
+    E->>R: Commit the selected point and work for both edges together
+    Test->>Test: Save and reload the Graph Execution
+    Test->>Next: Engine(graphs, entry, execution).run()
+    Next-->>Test: Finish only the remaining work and return one disposition
+    Note over Test,Next: Repeat with one path already complete at the stop.<br/>Across both Engines, observe one decision, one flag and one alert.
 ```
 
 [Routing a batch of requests](../src/graphon/nodes/README.md#routing-a-batch-of-requests)

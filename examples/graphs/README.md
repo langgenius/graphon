@@ -52,20 +52,20 @@ sequenceDiagram
 
 ## IF-ELSE
 
-[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints)
+[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints) · [Two targets on one branch](../../docs/acceptance.md#if-else-branch-coverage)
 
 > **User story** · As a dispatcher, I want a high-priority request expedited so that routine work can stay in the standard queue.
 
 ```mermaid
 sequenceDiagram
     accTitle: Import both branches and decide at execution time
-    accDescr: The importer preserves both explicit points on each branch edge. The decision function chooses a source point by exit ID. The selected edge supplies the target point.
+    accDescr: The importer preserves both explicit points on each branch edge. The decision function chooses a source point by exit ID. All edges leaving that point are enabled.
     actor Host
     participant I as DSL Importer
     participant E as Engine
     participant B as Branch
-    Host->>I: Import if_else.yml
-    Note over Host,I: The editor preserves the two branch IDs from sourceHandle<br/>and saves the missing points before import.
+    Host->>Host: Keep both stored sourceHandle values and save<br/>all missing source and target points on the five edges
+    Host->>I: Import the migrated if_else.yml
     I-->>Host: [priority, "true"] → [expedite, in]<br/>[priority, "false"] → [queue, in]
     Host->>E: Engine(graphs=[routing], entry=routing.id)<br/>Run with a priority
     E->>B: Evaluate [start, priority]
@@ -158,7 +158,7 @@ sequenceDiagram
     participant E as Engine
     participant R as Graph Execution
     actor H as Caller
-    Note over E,H: Three edges leave start at distinct points.<br/>[start, to-location] → [location, in]<br/>[start, to-schedule] → [schedule, in]<br/>[start, to-subject] → [subject, in]
+    Note over E,H: Three edges share one source point.<br/>[start, next] → [location, in]<br/>[start, next] → [schedule, in]<br/>[start, next] → [subject, in]
     H->>E: Engine(graphs=[meeting], entry=meeting.id)<br/>Run with Room 1, 09:00 and Planning
     Note over E,H: The templates use the proposals by default. Here Location and<br/>Schedule each emit InputRequired before rendering and use<br/>the confirmed value in their own namespace on resume.
     par Location declares place
@@ -178,7 +178,7 @@ sequenceDiagram
     H->>R: submitInput(A, {place: "Room 4"})
     H->>E: Engine(graphs=[meeting], entry=meeting.id,<br/>execution=execution).run()
     E->>E: Location reads [location, place] and renders Where: Room 4
-    Note over E,H: The three edges into end also use distinct points.<br/>[location, next] → [end, from-location]<br/>[schedule, next] → [end, from-schedule]<br/>[subject, next] → [end, from-subject]
+    Note over E,H: Three edges share one target point.<br/>[location, next] → [end, in]<br/>[schedule, next] → [end, in]<br/>[subject, next] → [end, in]
     E-->>H: Output publishes where, when and what
     Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
 ```
