@@ -29,7 +29,7 @@ sequenceDiagram
     Note over CI,Check: Allow Engine to bind targets by ID within the supplied graphs.<br/>Reject graph loading during dispatch, including custom calls.<br/>Keep graph versions on the host, outside Graph and Graph Execution.<br/>Node.version selects an implementation, never a graph version.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
-    Note over CI,Check: Allow dispatch queues derived from the run’s pending work.<br/>Reject independent run progress in Engine, Scheduler or Graph.<br/>Production paths and public node and host contracts must work<br/>without the legacy RuntimeState class.
+    Note over CI,Check: Graph Execution owns all run state. Allow dispatch queues derived<br/>from its pending work. Reject independent progress in Engine, Scheduler,<br/>Graph or reply filters. Node and host contracts must not require<br/>a separate record of run state.
     Check->>Check: Import public contracts in a fresh process
     Note over CI,Check: Node registrations must remain unchanged.
     Check->>Check: Load a saved Graph Execution in another fresh process
@@ -501,7 +501,7 @@ sequenceDiagram
     Test->>First: Engine(graphs, entry).run(inputs)
     First-->>Test: Two concurrent items request input at the same step with distinct request IDs
     First-->>Test: run() returns Waiting after the independent item finishes
-    Note over Test,First: Both items declare the same selector in separate frames.<br/>Save the Graph Execution and discard the Engine and in-memory run state.
+    Note over Test,First: Both items declare the same selector in separate frames.<br/>Check that the stream has released only a prefix of the first reply<br/>and buffered the second reply. Save all run state in Graph Execution alone,<br/>including pending replies and release positions.<br/>Discard the Engine and all in-memory run state.
     Test->>Next: Run the restored graphs and entry with the saved execution
     Next-->>Test: Return Waiting with the same frames, pending work, declarations and request IDs
     Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
@@ -520,7 +520,6 @@ sequenceDiagram
     Next-->>Test: Reject before scheduling work or changing the saved execution
     Test->>Test: Remove the original root or a target graph from host storage
     Note over Test,Next: The host must stop recovery before dispatch, even if a newer<br/>graph exists. The saved execution remains readable.
-    Note over Test,Next: Run supported historical RuntimeState checkpoints through the public migration<br/>and startup path, including paired reply progress when needed. Match recovered<br/>work and outcomes. Reject an unknown continuation before dispatch.<br/>Report unavailable pre-migration history when replay is requested.
 ```
 
 [Engine startup](../src/graphon/engine/README.md#engine) · [Saving a Graph Execution](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) · [Human input](../src/graphon/protocols/README.md#human-input)

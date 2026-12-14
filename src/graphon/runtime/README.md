@@ -191,8 +191,8 @@ classDiagram
     }
     RuntimeState --> GraphExecution : holds
     note for GraphExecution "With frame events enabled, frame startup reserves a Node Execution<br/>even for nodes that never run. Each retry increments the same<br/>frame-local counter. The dump omits individual attempt outcomes."
-    note for RuntimeState "Retire this class once the importer, Engine, nodes and host-facing<br/>views use the aggregate or its frames, and supported legacy<br/>checkpoints can restore a Graph Execution. Migrated history starts<br/>with the facts the checkpoint actually contains."
-    note for ResponseStreamFilter "A host restoring a paused reply currently loads the filter’s<br/>saved position separately from the RuntimeState snapshot."
+    note for RuntimeState "A RuntimeState snapshot currently includes Graph Execution.<br/>In the target design, Graph Execution replaces RuntimeState<br/>and its snapshots."
+    note for ResponseStreamFilter "The filter currently saves reply progress separately.<br/>In the target design, Graph Execution keeps pending replies<br/>and release positions in each frame."
 ```
 
 [GraphExecution serialization](execution.py) · [Frame startup](../engine/frame.py) · [Retry handling](../engine/event/processor.py) · [Reserved IDs and attempts](../../../tests/engine/test_frame_observations.py) · [RuntimeState](runtime_state/state.py) · [Runtime snapshot formats](runtime_state/snapshot.py) · [Paired checkpoint restoration](../../../tests/engine/test_response_stream_pause.py)
