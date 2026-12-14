@@ -158,7 +158,7 @@ sequenceDiagram
     participant E as Engine
     participant R as Graph Execution
     actor H as Caller
-    Note over E,H: Three edges share one source point.<br/>[start, next] → [location, in]<br/>[start, next] → [schedule, in]<br/>[start, next] → [subject, in]
+    Note over E,H: The start node has one route to three parallel steps.<br/>[start, next] → [location, in]<br/>[start, next] → [schedule, in]<br/>[start, next] → [subject, in]
     H->>E: Engine(graphs=[meeting], entry=meeting.id)<br/>Run with Room 1, 09:00 and Planning
     Note over E,H: The templates use the proposals by default. Here Location and<br/>Schedule each emit InputRequired before rendering and use<br/>the confirmed value in their own namespace on resume.
     par Location declares place
@@ -178,7 +178,7 @@ sequenceDiagram
     H->>R: submitInput(A, {place: "Room 4"})
     H->>E: Engine(graphs=[meeting], entry=meeting.id,<br/>execution=execution).run()
     E->>E: Location reads [location, place] and renders Where: Room 4
-    Note over E,H: Three edges share one target point.<br/>[location, next] → [end, in]<br/>[schedule, next] → [end, in]<br/>[subject, next] → [end, in]
+    Note over E,H: All three edges enter the end node’s single input point.<br/>[location, next] → [end, in]<br/>[schedule, next] → [end, in]<br/>[subject, next] → [end, in]
     E-->>H: Output publishes where, when and what
     Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
 ```
