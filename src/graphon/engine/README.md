@@ -19,9 +19,9 @@ sequenceDiagram
     participant S as Graph storage
     participant I as DSL Importer
     H->>S: Read existing graphs and their editor connections
-    H->>H: Recover or assign missing point IDs<br/>using the editor’s connection model
+    H->>H: Use one target point ID for all edges entering a node<br/>and one source point ID per outgoing route
+    Note over H,S: Repair missing or conflicting point IDs in the editor.<br/>Keep distinct branch IDs. Only connected points need IDs.
     H->>S: Persist both points on every edge<br/>including nested and shared graphs
-    Note over H,S: The editor and server read the same stored pairs.<br/>Edges sharing a point use the same ID on every occurrence.
     H->>I: Import the saved DSL
     loop Every edge, before path selection
         alt Explicit points
@@ -33,7 +33,10 @@ sequenceDiagram
             I-->>H: Reject the document
         end
     end
-    Note over H,I: A node defines each exit_id once. Repeated references<br/>share that point, even across source and target roles.<br/>Graphon never generates or renames a point ID.<br/>Only the edge ID may default.
+    break Incoming edges name different target points on the same local node
+        I-->>H: Reject the graph without merging the IDs
+    end
+    Note over H,I: A shared point is defined once. Graphon never generates<br/>or renames a point ID. Only the edge ID may default.
     I->>I: Continue structural import with the stored points
 ```
 
@@ -111,10 +114,12 @@ sequenceDiagram
         end
     end
     E->>Registry: Check node types and requested implementation<br/>versions in every supplied graph
+    E->>E: Check each node’s source points against the routes<br/>declared by its registered type and configuration
+    Note over Host,E: All edges leaving a nonbranching node share one source point.<br/>Each declared alternative has its own source point<br/>with one or more outgoing edges.
     E->>E: Check that each Container Node has a bound target<br/>and validate call inputs and saved frame positions
     Note over Host,Registry: Engine owns the runtime checks for inspect(), loads() and run().<br/>DSL import handles structure only.
-    alt Missing types or incompatible bindings or saved work
-        E-->>Host: Report graph IDs, node IDs and missing keys
+    alt Missing types, incompatible routes, bindings or saved work
+        E-->>Host: Report graph and node IDs with the cause,<br/>including any missing type keys
         Note over E,Run: No factory builds a node implementation. Saved state stays unchanged.
     else New execution
         E->>Run: Open the root frame for the entry graph and bind inputs
@@ -431,7 +436,7 @@ classDiagram
     }
     Scheduler ..> Node : determines readiness
     Scheduler ..> ExecutionFrame : reads progress
-    note for Scheduler "A Branch enables every edge leaving its selected point and no others.<br/>The Scheduler reads frame progress for each incoming edge separately,<br/>even when edges share a target point. A join waits for each edge to<br/>arrive or be ruled out, then runs once if any arrived."
+    note for Scheduler "A Branch enables every edge leaving its selected point and no others.<br/>Incoming edges share one target point, but the Scheduler checks<br/>each edge’s progress separately in the frame. A join waits for each<br/>edge to arrive or be ruled out, then runs once if any arrived."
     note for ExecutionFrame "A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
 ```
 

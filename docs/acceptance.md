@@ -114,26 +114,29 @@ sequenceDiagram
 
 ### Edge endpoints
 
-> **User story** · As a graph author, I want two routes to enter the same node at different points so that each route keeps its intended connection after import.
+> **User story** · As a graph author, I want two routes to reach the same processing step so that I can reuse it without adding a second input point.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Only explicit connection points survive import
-    accDescr: Compare stored endpoint pairs with imported points. Graphon rejects missing or invalid points on any edge. Only the edge ID may receive a default.
+    accTitle: Incoming edges share one target point and outgoing edges share a source point per route
+    accDescr: The graph accepts multiple edges at one input point and multiple successors on one output point. Distinct alternatives use distinct output points. Every point ID is explicit.
     actor Test as Feature test
     participant H as Downstream application
     participant I as DSL Importer
     Test->>H: Migrate an old graph using the editor’s connections
     H->>H: Persist the points and reopen the graph
     H->>I: Import the same stored edges
-    I-->>Test: [route, fast] → [process, urgent]<br/>[route, slow] → [process, normal]
+    I-->>Test: [route, fast] → [process, in]<br/>[route, slow] → [process, in]
     Note over Test,I: Match both ends to the reopened editor connections.<br/>Only the edge assigns direction to each point.
-    Test->>I: Add [process, urgent] → [notify, in]<br/>and [process, urgent] → [log, in]
-    I-->>Test: One point [process, urgent] serves as a target once<br/>and a source twice. Each edge keeps its own ID.
+    Test->>I: Add [process, next] → [notify, in]<br/>and [process, next] → [log, in]
+    I-->>Test: Four edges. The process node has one input point and one output point.<br/>The route node has two output points, one per alternative.
     Test->>I: Repeat using sourceHandle and targetHandle<br/>with both node IDs
     I-->>Test: Each edge has the same two points as in the explicit form
     Test->>I: Omit only the edge ID
     I-->>Test: Assign an unused edge ID distinct from every exit_id<br/>in this graph. Leave both points unchanged.
+    Test->>I: Change only the slow target to [process, other]
+    I-->>Test: Reject two target point IDs on process in either edge order
+    Note over Test,I: Check direct Graph construction and nested graphs too.<br/>A node with no incoming edge needs no target point ID.<br/>A node with no outgoing edge needs no source point ID.
     loop Each end of an edge, including nested and excluded paths
         Test->>I: Omit a point, a node ID, an exit_id or a legacy handle
         I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
@@ -350,6 +353,13 @@ sequenceDiagram
     Test->>B: Run the same graph with only Engine B’s registrations
     B-->>Test: Same missing type
     Note over Test,B: Include a target of a custom node with an unregistered type.<br/>Preflight fails before any node in the entry graph runs.
+    Test->>I: Import a custom node with two successors, first with<br/>one shared source point ID and then with two distinct IDs
+    I-->>Test: Keep the supplied points in both graphs without type lookup
+    Note over Test,A: Construct a fresh Engine A for each graph and registration.
+    Test->>A: Run each graph with a nonbranching node type registered
+    A-->>Test: One shared source point enables both successors.<br/>Reject distinct source point IDs before dispatch.
+    Test->>A: Run the graph with distinct source point IDs using a custom<br/>branch that declares both alternatives
+    A-->>Test: Follow only the chosen route
 ```
 
 [Engine preflight](../src/graphon/engine/README.md#engine) · [Structural import](../src/graphon/engine/README.md#entry-selection)

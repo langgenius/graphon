@@ -83,8 +83,8 @@
       <text class="note-text" x="54" y="301">Exactly one node has no incoming edge.</text>
       <text class="note-text" x="54" y="319">Every other node is reachable from it.</text>
       <text class="note-text" x="54" y="337">Node IDs are unique per graph. No “/”.</text>
-      <text class="note-text" x="54" y="355">A node defines each exit_id once.</text>
-      <text class="note-text" x="54" y="373">Edges can share a source or target.</text>
+      <text class="note-text" x="54" y="355">One input point per node.</text>
+      <text class="note-text" x="54" y="373">One output point per outgoing route.</text>
     </g>
     <g id="graph" class="classifier" transform="translate(396 280)">
       <title>Graph — «Value Object»</title>
@@ -405,7 +405,7 @@
     <text class="count" x="234" y="479">0..*</text>
   </g>
   <g class="relation dependency" data-source="edge" data-target="point">
-    <title>Both ends require explicit node and exit IDs. Edges may reuse a point in either role. Only the edge sets direction.</title>
+    <title>All incoming edges share the node’s target point. All edges on the same outgoing route share a source point. Both ends require explicit node and point IDs.</title>
     <path d="M129 517 V545"/>
   </g>
   <g class="relation composition" data-source="graph" data-target="node">

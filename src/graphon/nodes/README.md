@@ -38,8 +38,8 @@ classDiagram
 ```mermaid
 classDiagram
     direction TB
-    accTitle: A node defines each point once and edges can share it
-    accDescr: Each edge names one source and one target in the same graph. Many edges can use the same point in either role. Only the edge gives the connection its direction.
+    accTitle: One input point per node and one output point per outgoing route
+    accDescr: All incoming edges share a target point. Parallel successors on the same route share a source point. A choice between routes needs a distinct source point for each alternative.
     class Graph {
         <<Value Object>>
         id
@@ -62,7 +62,8 @@ classDiagram
     Node "1" *-- "*" Point : defines
     Edge "*" --> "1" Point : source
     Edge "*" --> "1" Point : target
-    note for Point "A node defines each exit_id once. Other nodes may reuse that ID.<br/>Many edges can leave or enter the same [node_id, exit_id].<br/>A point can serve both roles on different edges."
+    note for Node "All incoming edges share one target point.<br/>Parallel successors on one route share a source point.<br/>Each declared alternative has its own source point."
+    note for Point "A node defines each exit_id once. Many edges can reuse it.<br/>Only connected points need IDs. A starting node needs no<br/>target point ID and a terminal node needs no source point ID."
     note for Edge "Both ends name their points explicitly. Only the edge sets direction.<br/>An edge ID is unique in its graph and distinct from every exit_id there."
 ```
 
