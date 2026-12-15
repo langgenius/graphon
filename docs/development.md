@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T05:44:32Z"
+last_checked: "2026-12-15T21:31:49Z"
 -->
 # Development navigation
 
