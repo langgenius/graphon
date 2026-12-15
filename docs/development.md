@@ -40,6 +40,8 @@ when changing runtime types, state transfers, or presentation values.
 2. Use [BaseNodeData](../src/graphon/entities/base_node_data.py) and the
    [Node contract](../src/graphon/nodes/base/node.py). [StartNode](../src/graphon/nodes/start/start_node.py)
    shows a small implementation; streaming nodes use node event payloads.
+   The [custom node test](../tests/engine/test_node_failure.py) shows how to disable a fallback with `_get_error_strategy()` or normalize default outputs with `_get_default_value_dict()`.
+   Initialize any state the strategy needs before `_run()` because [`Graph.init()`](../src/graphon/graph/graph.py) reads it to identify failure branches.
 3. Consult [import boundaries](../ARCHITECTURE.md#import-boundaries) for
    registration behavior and [the DSL factory](../src/graphon/dsl/node_factory.py)
    when extending import support.

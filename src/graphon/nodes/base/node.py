@@ -277,10 +277,18 @@ class _NodeDataModelMixin[NodeDataT: BaseNodeData]:
     def retry(self) -> bool:
         return False
 
+    def _get_error_strategy(self) -> ErrorStrategy | None:
+        """Subclasses can disable the configured fallback for specific failures."""
+        return self._node_data.error_strategy
+
+    def _get_default_value_dict(self) -> dict[str, Any]:
+        """Subclasses can validate and normalize defaults for their output schema."""
+        return self._node_data.default_value_dict
+
     @property
     def error_strategy(self) -> ErrorStrategy | None:
         """Get the error strategy for this node."""
-        return self._node_data.error_strategy
+        return self._get_error_strategy()
 
     @property
     def retry_config(self) -> RetryConfig:
@@ -300,7 +308,7 @@ class _NodeDataModelMixin[NodeDataT: BaseNodeData]:
     @property
     def default_value_dict(self) -> dict[str, Any]:
         """Get the default values dictionary for this node."""
-        return self._node_data.default_value_dict
+        return self._get_default_value_dict()
 
     @property
     def node_data(self) -> NodeDataT:
@@ -406,7 +414,7 @@ class Node[NodeDataT: BaseNodeData](
         3. Validates that `T` is a proper `BaseNodeData` subclass
         4. Stores it in `_node_data_type` for automatic hydration in `__init__`
 
-        Node properties such as `title` and `error_strategy` read this data directly.
+        Node properties such as `title` and `description` read this data directly.
 
         How it works:
         ::
