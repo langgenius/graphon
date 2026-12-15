@@ -161,12 +161,11 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Graph Execution
-    accDescr: One entity represents the entire run across Engine instances. As aggregate root it owns every execution record, frame, private variable pool and input request.
+    accDescr: One entity represents the entire run across Engine instances. As aggregate root it owns the ordered Node Executions, input requests, frames and each frame’s current Variable Pool.
     class GraphExecution["Graph Execution"] {
         <<Entity, Aggregate Root>>
         executionId
         status
-        committedHistory
         commitOutcome(work, outcome)
         pause(reasons)
         openInputRequest(resumePoint, declarations, respondentContext) InputRequestId
@@ -186,14 +185,14 @@ classDiagram
     class VariablePool["Variable Pool"] {
         <<Value Object>>
     }
-    GraphExecution "1" *-- "0..*" NodeExecution : appends
+    GraphExecution "1" *-- "0..*" NodeExecution : appends in order
     GraphExecution "1" *-- "1..*" VariablePool : one per frame
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for GraphExecution "One execution spans the root graph and all child calls.<br/>Its ID survives waits and restarts. The root commits each record,<br/>pool changes and next work together. A terminal outcome seals history."
+    note for GraphExecution "One execution spans the root graph and all child calls.<br/>Its ID survives waits and restarts. The root commits each outcome,<br/>the current pool and next work together. A terminal outcome seals the run."
 ```
 
-[Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../variables/README.md#variable-pool) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
+[Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../variables/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
 
 ### Graph Execution lifecycle
 
@@ -299,7 +298,7 @@ classDiagram
     InputRequest "1" *-- "1" ResumePoint : resumes here
     InputRequest "1" *-- "1..*" InputDeclaration : captures
     InputDeclaration --> "1" Variable : declares
-    note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Compare retries with the submission recorded in history for that ID,<br/>even if the node has reused the variable name."
+    note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Keep the accepted response with the request. Compare retries with<br/>that response, not the current value at a possibly reused selector."
     note for InputDeclaration "The request keeps the original Variable declaration at None<br/>alongside its field rules. A submission replaces only the supplied<br/>variables in the frame’s pool."
     note for ResumePoint "The frame and work ID locate unfinished work.<br/>Save local state inside a node or the next step at a transition.<br/>The frame resolves each input by node ID and variable name."
 ```

@@ -37,7 +37,7 @@ for the loader in this checkout.
 - [State and recovery](../src/graphon/runtime/README.md) · [Node paths](../src/graphon/runtime/README.md#node-paths) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
 - [Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Variable](../src/graphon/variables/README.md#variable) · [Selectors and paths](../src/graphon/variables/README.md#variable-selector) · [Typed values](../src/graphon/variables/README.md#typed-value) · [Generic arrays](../src/graphon/variables/README.md#generic-arrays) · [File references](../src/graphon/variables/README.md#file-reference)
 - [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Input variables](../src/graphon/variables/README.md#input-variables) · [Templates](../src/graphon/nodes/README.md#templates) · [File access](../src/graphon/protocols/README.md#file-access)
-- [Execution events](../src/graphon/engine_events/README.md) · [Human input events](../src/graphon/engine_events/README.md#human-input-events)
+- [Execution events](../src/graphon/engine_events/README.md) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) · [Human input events](../src/graphon/engine_events/README.md#human-input-events)
 - [Replies](../src/graphon/engine/filter/builtin/response_stream/README.md) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle) · [Host delivery](../src/graphon/protocols/README.md#reply-delivery)
 - [Model Runtime](../src/graphon/model_runtime/README.md) · [Model capabilities](../src/graphon/model_runtime/README.md#model-capabilities) · [Language model](../src/graphon/model_runtime/README.md#language-model)
 - [Host integrations](../src/graphon/protocols/README.md)
@@ -53,7 +53,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
-| Observing execution and variable commits | [Execution events](../src/graphon/engine_events/README.md#execution-event) |
+| Observing execution and variable commits | [Execution events](../src/graphon/engine_events/README.md#execution-event) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) |
 | Pause and resume with streamed replies | [Saving progress](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Current recovery model](../src/graphon/runtime/README.md#current-gap) |
 | Pause, abort, variable updates | [Commands](../src/graphon/engine/command/README.md) |
 | Host services and file rendering | [Integration guide](development.md#integrate-host-services) |
