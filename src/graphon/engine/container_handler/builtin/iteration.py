@@ -497,6 +497,11 @@ class IterationContainerHandler:
                 isinstance(output, (ArraySegment, NoneSegment)) for output in outputs
             )
         ):
+            arrays = [
+                output
+                for output in arrays
+                if not isinstance(output, ArrayAnySegment) or output.value
+            ]
             flattened = [item for output in arrays for item in output.value]
             if len({output.value_type for output in arrays}) == 1:
                 return build_container_value(arrays[0]).model_copy(

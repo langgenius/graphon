@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-12T16:53:24Z"
+last_checked: "2026-12-15T14:15:50Z"
 -->
 # Architecture
 
@@ -248,10 +248,12 @@ supported mapping keys and filtered exports.
 
 Preserve declared segment types when transferring container outputs to the
 parent pool. Binding an existing variable to a different selector gives the
-copy a new identity. See the [container value handling](src/graphon/nodes/container_effects.py),
-[variable pool tests](tests/runtime/test_variable_pool.py), and
-[workflow tests](tests/workflows/test_full_engine_events.py) for container outputs
-and flattening.
+copy a new identity.
+See the [container value handling](src/graphon/nodes/container_effects.py) and [variable pool tests](tests/runtime/test_variable_pool.py).
+
+When Iteration flattens arrays, it ignores empty `array[any]` outputs and keeps the type shared by the remaining arrays.
+If their types differ or no arrays remain, the result is `array[any]`.
+See the [workflow tests](tests/workflows/test_full_engine_events.py) for serial and parallel Iteration and for inputs to a downstream List Operator.
 
 Node outputs stored in the variable pool retain their segment types.
 Container node-result inputs and Loop/Iteration presentation events expose
