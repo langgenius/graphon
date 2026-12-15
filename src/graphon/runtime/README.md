@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-14T02:29:29Z"
+last_checked: "2026-12-15T21:23:01Z"
 -->
 # State and recovery
 
