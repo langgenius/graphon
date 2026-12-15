@@ -155,14 +155,14 @@ sequenceDiagram
         end
         E->>R: Bind inputs in the root frame
         R->>R: Declare each input and assign<br/>only the supplied values
-        Note over H,R: Omission leaves the frame variable at None with no assignment.<br/>For a supplied field, record an assignment of None to clear it<br/>or Some(value) to set it. Child frames follow the same rules.
+        Note over H,R: Omission leaves the frame variable at None with no assignment.<br/>For a supplied field, assign None to clear it or Some(value) to set it.<br/>Child frames follow the same rules.
     else Continue a saved execution
         H->>E: Engine(graphs, entry, execution).run()
         E->>R: Use the saved bindings
     end
-    loop For each committed variable change
-        E-->>H: observe(change)
-        H->>H: Apply labels, persist selected assignments<br/>and control access to stored values
+    loop For each new frame update while subscribed
+        E-->>H: FrameVariablesUpdatedEvent after commit
+        H->>H: Apply disclosure and retention policies
     end
     E->>E: At completion, check names and types<br/>of published results against graph outputs
     alt Valid results
@@ -173,7 +173,7 @@ sequenceDiagram
     end
 ```
 
-[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Execution events](../engine_events/README.md#execution-event) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#graph-inputs-and-outputs)
+[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#graph-inputs-and-outputs)
 
 ### File access
 

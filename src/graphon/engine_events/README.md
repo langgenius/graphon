@@ -19,13 +19,6 @@ classDiagram
         executionId
         eventType
     }
-    class VariableChange["Variable Change"] {
-        <<Domain Event>>
-        frameId
-        selector
-        operation
-        Variable variable [0..1]
-    }
     class GraphExecution["Graph Execution"] {
         <<Entity, Aggregate Root>>
     }
@@ -34,14 +27,38 @@ classDiagram
         observe(event)
     }
     ExecutionEvent "0..*" --> "1" GraphExecution : reports on
-    ExecutionEvent <|-- VariableChange
     Observer ..> ExecutionEvent : reads
     note for ExecutionEvent "Identify node work by its full node path and frame ID.<br/>Use the work ID for pending work and history position for a committed attempt.<br/>A decision follows its cause. Independent frames can finish in either order."
-    note for VariableChange "Report only committed operations, scoped by execution ID, frame ID<br/>and selector. Declarations and assignments carry the resulting Variable,<br/>even when its value is None. A removal carries no Variable.<br/>Earlier events retain their values."
-    note for Observer "Adding or removing an observer leaves the execution outcome unchanged.<br/>Observers have read-only access. To change the run, an observer<br/>must submit an explicit command through the execution interface."
+    note for Observer "Subscribe to the raw event stream or Layer.on_event.<br/>The host decides what to retain and redact. Observation is read-only.<br/>To change the run, submit a command through the execution interface."
 ```
 
-[Node paths](../runtime/README.md#node-paths) · [Execution controls](../engine/command/README.md) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Variable](../variables/README.md#variable)
+[Node paths](../runtime/README.md#node-paths) · [Execution controls](../engine/command/README.md) · [Frame variable updates](#frame-variable-updates)
+
+### Frame variable updates
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Live updates to a frame’s Variable Pool
+    accDescr: With frame events enabled, the Engine reports committed declarations, assignments, type changes and removals to live subscribers. Loading or resuming a run never replays earlier updates.
+    class FrameVariablesUpdatedEvent {
+        <<Domain Event>>
+        execution_id
+        frame_id
+        VariableBinding[] declarations
+        VariableBinding[] variables
+        VariableBinding[] type_assertions
+        VariableSelector[] removed_selectors
+    }
+    class VariableBinding {
+        <<Value Object>>
+    }
+    FrameVariablesUpdatedEvent --> "0..*" VariableBinding : reuses pool bindings
+    note for FrameVariablesUpdatedEvent "When enabled, publish after commit in order within each frame.<br/>Rejected writes and unchanged type assertions produce no update.<br/>Resume reports only new commits. Disabling frame events<br/>leaves pool updates intact."
+    note for VariableBinding "Each binding pairs a selector with the resulting Variable.<br/>Clearing appears in variables with value None. Removal reports<br/>only the selector. Later writes cannot change an earlier event."
+```
+
+[Variable Pool](../variables/README.md#variable-pool) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#variable-replacement)
 
 ### Human input events
 
@@ -79,18 +96,19 @@ classDiagram
 
 ## Current gap
 
-> **User story** · As a host developer, I want a forwarded start event to carry its run identity so that I can distinguish two simultaneous runs.
+> **User story** · As a host developer, I want to identify the run behind a forwarded event so that I can distinguish two simultaneous runs.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Identifying the Graph Execution behind a raw start event
-    accDescr: Two Graph Executions produce identical raw start events. A consumer forwarding an individual event can retain its origin by carrying the run ID from its stream context.
+    accTitle: Raw starts and frame updates currently rely on stream context
+    accDescr: A consumer forwarding an individual event needs the run ID from the stream. The current frame update reports replacements without distinguishing the different operations.
     participant ExecutionA as Graph Execution A
     actor Reader as Event consumer
     participant ExecutionB as Graph Execution B
     ExecutionA-->>Reader: Started (initial)
     ExecutionB-->>Reader: Started (initial)
-    Note over ExecutionA,ExecutionB: Both raw starts match. FrameVariablesUpdatedEvent carries<br/>a frame ID and copies of committed variables. Both event types<br/>rely on the stream context for the run ID.
+    ExecutionA-->>Reader: Frame update with frame ID and copies of committed variables
+    Note over ExecutionA,ExecutionB: Neither event type carries the run ID. The frame update has<br/>no separate declarations, type assertions or removed selectors.
 ```
 
 [Current pause event and callback](../protocols/README.md#current-gap) · [Start event payload](graph.py) · [Frame events](frame.py) · [Frame commits](../engine/frame.py) · [Run context](../engine/filter/protocol.py) · [Frame observations and run identity](../../../tests/engine/test_frame_observations.py)

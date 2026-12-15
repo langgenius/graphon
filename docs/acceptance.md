@@ -25,6 +25,7 @@ sequenceDiagram
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
     Note over CI,Check: Allow Graph Execution to append a Node Execution and replace the pool<br/>for its frame. Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
+    Note over CI,Check: Allow the Engine to publish committed frame updates.<br/>Reject dependencies from Graph Execution on stored variable updates<br/>or host retention and disclosure policies.
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
     Note over CI,Check: Allow Engine to bind targets by ID within the supplied graphs.<br/>Reject graph loading during dispatch, including custom calls.<br/>Keep graph versions on the host, outside Graph and Graph Execution.<br/>Node.version selects an implementation, never a graph version.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
@@ -33,7 +34,7 @@ sequenceDiagram
     Check->>Check: Import public contracts in a fresh process
     Note over CI,Check: Node registrations must remain unchanged.
     Check->>Check: Load a saved Graph Execution in another fresh process
-    Note over CI,Check: Read state and history without importing the Engine, registering nodes<br/>or binding live services. No work runs and saved progress stays unchanged.
+    Note over CI,Check: Read current pools and recorded attempts without importing the Engine,<br/>registering nodes or binding live services. No work runs and saved progress stays unchanged.
     alt Every dependency is allowed and regression and isolation checks pass
         Check-->>CI: Pass
     else Missing owner, forbidden or unresolved dependency, incorrect verdict or failed isolation check
@@ -211,18 +212,19 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: A typed declaration is independent of application policy
-    accDescr: Verify the same declarations across legacy imports, root and nested calls. Compare omission and explicit clearing through the committed operations and published names.
+    accDescr: Verify the same declarations across legacy imports, root and nested calls. Compare omission and explicit clearing through live frame updates and published names.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
     Test->>I: Import a legacy graph with an input’s required flag on, off and absent
     I-->>Test: Each import yields the same lists of input and output<br/>declarations, each a Variable(name, type, None)
     Note over Test,I: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
+    Test->>E: Subscribe to frame updates
     loop Root graph and nested calls
         Test->>E: Omit an input on a path that never reads it
-        E-->>Test: The path succeeds with a declaration event<br/>and no assignment event for that input
+        E-->>Test: The path succeeds. The input appears in declarations only.
         Test->>E: Supply None for that input and publish it by name
-        E-->>Test: A declaration followed by an assignment of None.<br/>The result includes the name with None.
+        E-->>Test: The input appears in declarations and in variables with None.<br/>The result includes the name with None.
         Test->>E: Take a path that publishes no value for that output
         E-->>Test: The result omits the name without a missing-field error
         Test->>E: Supply an unknown argument or an incompatible value
@@ -233,41 +235,64 @@ sequenceDiagram
     end
 ```
 
-[Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/variables/README.md#variable) · [Variable changes](../src/graphon/engine_events/README.md#execution-event)
+[Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/variables/README.md#variable-pool) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
 
 ### Variable replacement
 
-> **User story** · As a node author, I want to reuse a selector across steps and see its earlier values when I inspect execution history.
+> **User story** · As a host developer, I want to follow one binding through live updates so that I can keep its label on clear and retire it on removal.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Assignment preserves a selector and its declared type
-    accDescr: Check declarations, assignments, clearing and removal in two frames. Compare committed changes with saved history and the host’s labels.
+    accTitle: Observe a selector from declaration to reuse
+    accDescr: A host follows one selector through assignment, clear, removal and reuse. Earlier observations, a sibling frame and another execution stay unchanged.
     actor Host
     participant E as Engine
     participant R as Graph Execution
-    Host->>E: Run parallel items that declare [score, total] as Integer
-    E-->>Host: Each declaration carries Variable("total", Integer, None)
-    Host->>R: Retain the first frame’s pool before assignment
-    Host->>Host: Label this selector in the first frame only
-    E->>R: Assign Some(0) in the first frame
-    Note over Host,R: The new pool holds Some(0). The old pool and sibling still hold None.<br/>Repeat with Some(false), Some("") and Some([]) under their own types.
-    E->>R: Try a duplicate declaration and an incompatible assignment
-    R-->>Host: Reject each without replacing the pool or emitting a change
-    E->>R: Assign None in the first frame
-    R-->>Host: Assignment carries Variable("total", Integer, None)
-    Host->>R: Save, reload and read the variable and write history
-    R-->>Host: The variable holds None. History retains both assignments in order.
-    Note over Host,R: The earlier event still carries Some(0). The host label still applies.
-    Host->>E: Resume with the restored execution
-    E->>R: Remove the variable
-    R-->>Host: Removal reports the selector without a Variable.<br/>Lookup and assignment now fail at this selector.
-    E->>R: Declare a String at the released selector
-    R-->>Host: The first frame holds a String with None. The sibling still declares Integer.
-    Note over Host,R: The host retires the label on removal and evaluates the new<br/>declaration independently at the same selector.
+    Host->>E: Subscribe through the raw event stream or Layer.on_event
+    Host->>E: Run two parallel items and a separate execution.<br/>Each declares [score, total] as Integer.
+    E-->>Host: Integer binding at None in each frame’s declarations
+    Host->>Host: Give each binding a distinct label keyed by<br/>(execution_id, frame_id, selector)
+    E->>R: Commit Some(0) in the first item
+    E-->>Host: Integer binding with Some(0) in variables
+    Host->>R: Read the first item’s pool at a pause before clearing
+    Host->>Host: Retain the pool and the assignment event
+    Host->>E: Resume the execution
+    E->>R: Clear the value by assigning None
+    E-->>Host: Integer binding with None in variables
+    Note over Host,R: The declaration and label remain. The retained pool<br/>and assignment event still hold Some(0).
+    E->>R: Remove the binding
+    E-->>Host: Selector in removed_selectors, no binding for it
+    Host->>Host: Retire its label
+    Note over Host,R: Lookup and assignment now fail for that selector in this frame.
+    E->>R: Declare a String at the same selector
+    E-->>Host: New String binding at None in declarations
+    Host->>Host: Classify the new declaration independently
+    Note over Host,R: Verify commit order per frame with no repeats on resume.<br/>The sibling and the other execution keep their Integer bindings<br/>at None and their labels. Repeat with Some(false), Some("")<br/>and Some([]) under matching declarations.
 ```
 
-[Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Assigning and clearing](../src/graphon/variables/README.md#assigning-and-clearing-a-value) · [Host labels](../src/graphon/variables/README.md#secret-handling-by-the-host)
+[Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Assigning and clearing](../src/graphon/variables/README.md#assigning-and-clearing-a-value) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) · [Host labels](../src/graphon/variables/README.md#secret-handling-by-the-host)
+
+> **User story** · As a host developer, I want to turn off frame events without changing the values a graph computes.
+
+```mermaid
+sequenceDiagram
+    accTitle: Frame updates report only committed changes
+    accDescr: Compare the same operations with frame events enabled and disabled. Rejected writes and unchanged type assertions produce no update.
+    actor Host
+    participant E as Engine
+    participant R as Graph Execution
+    Host->>E: Observe the raw stream and Layer.on_event
+    E->>R: Declare a variable and assign a valid value
+    E-->>Host: Both observers see the committed bindings
+    E->>R: Attempt a duplicate declaration<br/>and an incompatible assignment
+    R-->>E: Reject each without replacing the pool
+    E->>R: Assert the binding’s existing type
+    Note over Host,R: Neither observer receives an update for the rejected writes<br/>or the unchanged type assertion.
+    E->>R: Commit an assertion that changes the type
+    E-->>Host: Both observers see the binding in type_assertions
+    Host->>E: Repeat the graph with emit_frame_events disabled
+    E-->>Host: Same resulting bindings and outputs, no frame events
+```
 
 ### Typed inputs and files
 
@@ -283,8 +308,8 @@ sequenceDiagram
     participant R as Graph Execution
     Test->>H: Store a document with a known MIME type
     H->>E: Supply an Integer for a Number input,<br/>nested arrays and an empty array of FileReference
-    E-->>H: Report committed changes<br/>and request a file
-    Note over Test,E: Match labels by execution ID, frame ID and selector.<br/>Rejected writes emit no changes. Diagnostics omit raw values.
+    E-->>H: Publish frame updates and request a file
+    Note over Test,H: Verify that the host redacts<br/>labeled values in diagnostics.
     Note over Test,R: Check Integer then Float at the same selector declared as Number.<br/>Reject Boolean as Number, Float as Integer and a wrong nested item.<br/>Each rejected assignment preserves the prior binding and pool.
     H->>R: Submit the FileReference and save the execution
     Test->>R: Reload and inspect without file access
@@ -321,7 +346,7 @@ sequenceDiagram
         E->>G: Commit the frame’s next pool value and progress together
     end
     E-->>Test: Two distinct results in input order
-    Note over Test,G: Check that earlier pool values and sibling bindings stay unchanged.<br/>A failed assignment leaves all bindings intact. Restore the run and<br/>verify the same values without repeating a completed model call.
+    Note over Test,G: Retained pools and sibling bindings stay unchanged.<br/>A failed assignment leaves all bindings intact. Restore the current<br/>pools without repeating a completed model call.
     Note over Test,M: Compare streamed and complete responses for the same turn.<br/>Preserve content order, tool calls, provider state and usage. Exercise provider<br/>failure through the real adapter and assert that no success value is committed.
 ```
 
@@ -451,7 +476,7 @@ sequenceDiagram
     R-->>Host: Same open request, unchanged variables and no new ready work
     Host->>R: submitInput(inputRequestId, values) with an optional field omitted
     R-->>Host: Supplied variables assigned, request Submitted, one continuation ready
-    Note over Host,R: The omitted field remains at None with no assignment event.
+    Note over Host,R: The omitted field stays declared at None without an assignment.
     Note over Host,R: Exercise text, structured values, a choice alone and edits plus a decision.<br/>Check empty values and false where allowed. A failed commit changes<br/>neither the bindings nor the request and releases no work.
     Host->>E: Resume with the original graphs, entry ID and updated execution
     E-->>Host: The node reads its typed values and returns its normal result
@@ -545,8 +570,8 @@ sequenceDiagram
     First-->>Test: Two concurrent items request input at the same step with distinct request IDs
     First-->>Test: run() returns Waiting after the independent item finishes
     Note over Test,First: Both items declare the same selector in separate frames.<br/>Check that the stream has released only a prefix of the first reply<br/>and buffered the second reply. Save all run state in Graph Execution alone,<br/>including pending replies and release positions.<br/>Discard the Engine and all in-memory run state.
-    Test->>Next: Run the restored graphs and entry with the saved execution
-    Next-->>Test: Return Waiting with the same frames, pending work, declarations and request IDs
+    Test->>Next: Subscribe to frame updates and run the saved execution<br/>with the original graphs and entry
+    Next-->>Test: Waiting with the same frames, pending work, declarations<br/>and request IDs. No variable updates.
     Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
     Test->>Next: Reload the execution and run with the original graphs and entry ID
     Next-->>Test: Only the second item continues from its saved position with the submitted text
@@ -581,10 +606,10 @@ sequenceDiagram
     participant Next as New Graph Execution
     Test->>E: Run a graph with an IF-ELSE decision, a human response and a failed task
     E-->>Test: Terminal Graph Execution
-    Note over Test,Next: In this run a variable starts at 0, changes to 1, then returns to 0.<br/>Save the terminal Graph Execution and discard all in-memory run state.
-    Test->>Run: Load the saved execution and replay its history twice
-    Run-->>Test: Both replays show 0 → 1 → 0, the accepted exit, the response and the failure
-    Note over Test,Next: Replay ends with the saved variables and terminal outcome.<br/>Both reads leave the run unchanged and invoke zero nodes or external services.
+    Note over Test,Next: Save the terminal Graph Execution and discard all in-memory run state.
+    Test->>Run: Reload and replay the recorded steps twice
+    Run-->>Test: Both reads show the same attempts, chosen exit, response and failure
+    Note over Test,Next: The saved pools and terminal outcome stay unchanged.<br/>Neither read emits variable updates or invokes nodes or external services.
     Test->>Next: Retry with the original graphs and entry, recorded inputs and committed prerequisites
     Next-->>Test: New run linked to the failure, committed predecessors reused
     Note over Test,Next: The original failure and prior attempts remain readable.<br/>The new run has its own execution ID, pools and history.

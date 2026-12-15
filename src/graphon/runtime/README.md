@@ -38,7 +38,7 @@ classDiagram
     GraphExecution "1" *-- "1..*" VariablePool : one per frame
     VariablePool "1" <-- "1" ExecutionFrame : uses
     note for ExecutionFrame "A child records its parent frame ID and the caller’s local node ID<br/>and work ID. These links survive completion and recovery.<br/>The caller tracks loop state, item positions and outstanding calls."
-    note for GraphExecution "The root commits changes to each frame’s private pool<br/>with its progress. A child result and the caller’s next work<br/>also commit together."
+    note for GraphExecution "The root commits a pool change with the affected frame’s progress.<br/>A child result and the caller’s next work also commit together."
 ```
 
 [Variable Pool](../variables/README.md#variable-pool) · [Input variables](../variables/README.md#input-variables)
@@ -72,25 +72,25 @@ sequenceDiagram
 
 ### Saving a Graph Execution
 
-> **User story** · As an operator, I want to save a run with its pending work and history so that I can reopen it by execution ID.
+> **User story** · As an operator, I want to save a run with its pending work and completed attempts so that I can reopen it by execution ID.
 
 ```mermaid
 sequenceDiagram
     accTitle: Saving a consistent Graph Execution
-    accDescr: The host persists the aggregate in a versioned format. Its state and history describe the same commit. Live services remain with the host.
+    accDescr: The host saves the aggregate in a versioned format. The current pools, pending work and completed attempts describe the same commit. Live services remain with the host.
     actor Host
     participant Run as Graph Execution<br/>«Entity, Aggregate Root»
     participant Store as Host storage<br/>«Infrastructure»
-    Run->>Run: Commit state changes, next work and the corresponding history together
+    Run->>Run: Commit the outcome, current pool and next work together
     opt Work yields InputRequired
         Run->>Run: Commit the declarations, request and resume point together<br/>and leave the interrupted work pending
-        Note over Host,Run: Preserve completed effects and the local values at the interruption.<br/>Keep unfinished results private until that work completes.<br/>The saved position must be usable without the original call stack.
+        Note over Host,Store: Preserve completed effects and local values. Keep unfinished results private.<br/>Resume without the original call stack.
     end
     Host->>Store: Keep the original graphs and entry ID available by execution ID
     Note over Host,Store: Each frame identifies its graph by ID. The host retains the exact<br/>graph values, including custom call targets, outside the execution.
     Host->>Store: save(execution)
     Note over Host,Store: A stale save cannot overwrite a newer commit. On conflict, reload<br/>the execution and repeat submitInput with the same request ID and values.
-    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions and each frame’s private pool.<br/>Include pending work, Container progress and input requests<br/>with their status, declarations, respondent context and resume points.<br/>Preserve pending replies and release positions.
+    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions and only the current pool per frame.<br/>Include pending work, Container progress and input requests with<br/>their status, declarations, respondent context, responses and resume points.<br/>Preserve pending replies and release positions.
     Note over Host,Store: The saved execution contains portable values and references.<br/>The host keeps live connections, credentials and service instances.
 ```
 
@@ -108,7 +108,7 @@ sequenceDiagram
     participant E as Engine<br/>«Application Service»
     Host->>Store: Load by execution ID
     Store-->>Host: Graph Execution at the saved commit
-    Host->>Run: Read state and history
+    Host->>Run: Inspect current pools, pending work and completed attempts
     Note over Host,Run: Loading and inspection require no Engine, node registration<br/>or live services. Pending work stays pending.
     opt Resume on this host
         Host->>Store: Find the original graphs and entry ID by execution ID
@@ -144,11 +144,11 @@ sequenceDiagram
     participant R as Graph Execution<br/>«Entity, Aggregate Root»
     participant E as Engine
     participant Next as New Graph Execution<br/>«Entity, Aggregate Root»
-    Note over Host,R: History includes inputs, each attempt’s outcome, writes, external<br/>results, branch decisions and input responses in causal order.
+    Note over Host,R: Recorded steps include inputs, attempt outcomes,<br/>external results, branch decisions and<br/>accepted responses in causal order.
     alt Replay a recorded execution
-        Host->>R: Read the recorded steps and outcomes in order
-        R-->>Host: Reconstruct the recorded steps and outcomes
-        Note over Host,R: Replay reads recorded values.<br/>It invokes no nodes, models or tools.
+        Host->>R: Inspect the completed attempts
+        R-->>Host: Recorded steps and outcomes in order
+        Note over Host,R: Replay invokes no nodes, models or tools.<br/>It leaves current pools intact without rebuilding<br/>earlier pools or emitting variable updates.
     else Retry a failed attempt while the run is active
         R->>R: Queue another attempt under the retry policy
         E->>R: Take ready work
