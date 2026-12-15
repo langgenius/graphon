@@ -13,8 +13,6 @@ from graphon.entities.graph_config import NodeConfigDict
 from graphon.enums import BuiltinNodeTypes, NodeExecutionType
 from graphon.file.enums import FileType
 from graphon.file.models import File
-from graphon.model_runtime.entities.llm_entities import LLMMode
-from graphon.model_runtime.entities.message_entities import PromptMessage
 from graphon.nodes.answer.answer_node import AnswerNode
 from graphon.nodes.base.node import Node
 from graphon.nodes.code.code_node import CodeNode
@@ -35,13 +33,12 @@ from graphon.nodes.list_operator.entities import ListOperatorNodeData
 from graphon.nodes.list_operator.node import ListOperatorNode
 from graphon.nodes.llm import LLMNode, LLMNodeData
 from graphon.nodes.llm.exc import LLMNodeError
+from graphon.nodes.llm.llm_utils import PassthroughPromptMessageSerializer
 from graphon.nodes.loop.loop_end_node import LoopEndNode
 from graphon.nodes.loop.loop_node import LoopNode
 from graphon.nodes.loop.loop_start_node import LoopStartNode
+from graphon.nodes.parameter_extractor import ParameterExtractorNode
 from graphon.nodes.parameter_extractor.entities import ParameterExtractorNodeData
-from graphon.nodes.parameter_extractor.parameter_extractor_node import (
-    ParameterExtractorNode,
-)
 from graphon.nodes.question_classifier import (
     QuestionClassifierNode,
     QuestionClassifierNodeData,
@@ -102,34 +99,6 @@ _OPENAI_OPTIONAL_CREDENTIAL_ALIASES = {
 _DEFAULT_SLIM_PLUGIN_FOLDER = ".slim/plugins"
 _PLUGIN_PROVIDER_PARTS = 2
 _SIMPLE_JINJA_VARIABLE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
-
-
-def _dsl_error(
-    message: str,
-    *,
-    code: str,
-    path: str | None = None,
-    kind: str | None = None,
-    details: Mapping[str, Any] | None = None,
-) -> DslError:
-    return DslError(
-        message,
-        code=code,
-        path=path,
-        kind=kind,
-        details=details,
-    )
-
-
-class _PassthroughPromptMessageSerializer:
-    def serialize(
-        self,
-        *,
-        model_mode: LLMMode,
-        prompt_messages: Sequence[PromptMessage],
-    ) -> object:
-        _ = model_mode
-        return list(prompt_messages)
 
 
 class _TextOnlyFileSaver:
@@ -231,7 +200,7 @@ def _render_simple_jinja_template(
     return _SIMPLE_JINJA_VARIABLE.sub(replace, template)
 
 
-def _canonical_vendor(provider: str | None) -> str | None:
+def canonical_vendor(provider: str | None) -> str | None:
     if not provider:
         return None
     parts = [part for part in provider.split("/") if part]
@@ -321,7 +290,7 @@ def _resolve_credentials(
         if normalized:
             return normalized
         msg = "Missing OpenAI credential for LLM node."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="credential.missing_required_key",
             details={"required_keys": ["openai_api_key"], "vendor": vendor},
@@ -406,14 +375,14 @@ def _node_data_payload(data: BaseNodeData | Mapping[str, Any]) -> dict[str, Any]
 
 
 @dataclass(slots=True)
-class _NodeBuildRequest:
+class NodeBuildRequest:
     node_id: str
     data: BaseNodeData | Mapping[str, Any]
     data_payload: dict[str, Any]
     node_type: Any
 
 
-type _NodeBuilder = Callable[[Any, _NodeBuildRequest], Node]
+type NodeBuilder = Callable[[Any, NodeBuildRequest], Node]
 
 
 @dataclass(slots=True)
@@ -566,18 +535,18 @@ class SlimDslNodeFactory:
     def _node_request(
         self,
         node_config: NodeConfigDict,
-    ) -> _NodeBuildRequest:
+    ) -> NodeBuildRequest:
         node_id = str(node_config["id"])
         data = node_config["data"]
         data_payload = _node_data_payload(data)
-        return _NodeBuildRequest(
+        return NodeBuildRequest(
             node_id=node_id,
             data=data,
             data_payload=data_payload,
             node_type=data_payload["type"],
         )
 
-    def _create_start_node(self, request: _NodeBuildRequest) -> StartNode:
+    def _create_start_node(self, request: NodeBuildRequest) -> StartNode:
         return StartNode(
             node_id=request.node_id,
             data=StartNode.validate_node_data(request.data),
@@ -585,7 +554,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_end_node(self, request: _NodeBuildRequest) -> EndNode:
+    def _create_end_node(self, request: NodeBuildRequest) -> EndNode:
         return EndNode(
             node_id=request.node_id,
             data=EndNode.validate_node_data(request.data),
@@ -593,7 +562,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_answer_node(self, request: _NodeBuildRequest) -> AnswerNode:
+    def _create_answer_node(self, request: NodeBuildRequest) -> AnswerNode:
         return AnswerNode(
             node_id=request.node_id,
             data=AnswerNode.validate_node_data(request.data),
@@ -601,7 +570,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_if_else_node(self, request: _NodeBuildRequest) -> IfElseNode:
+    def _create_if_else_node(self, request: NodeBuildRequest) -> IfElseNode:
         return IfElseNode(
             node_id=request.node_id,
             data=IfElseNode.validate_node_data(request.data),
@@ -609,7 +578,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_iteration_node(self, request: _NodeBuildRequest) -> IterationNode:
+    def _create_iteration_node(self, request: NodeBuildRequest) -> IterationNode:
         return IterationNode(
             node_id=request.node_id,
             data=IterationNode.validate_node_data(request.data),
@@ -619,7 +588,7 @@ class SlimDslNodeFactory:
 
     def _create_iteration_start_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> IterationStartNode:
         return IterationStartNode(
             node_id=request.node_id,
@@ -628,7 +597,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_loop_node(self, request: _NodeBuildRequest) -> LoopNode:
+    def _create_loop_node(self, request: NodeBuildRequest) -> LoopNode:
         return LoopNode(
             node_id=request.node_id,
             data=LoopNode.validate_node_data(request.data),
@@ -636,7 +605,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_loop_start_node(self, request: _NodeBuildRequest) -> LoopStartNode:
+    def _create_loop_start_node(self, request: NodeBuildRequest) -> LoopStartNode:
         return LoopStartNode(
             node_id=request.node_id,
             data=LoopStartNode.validate_node_data(request.data),
@@ -644,7 +613,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _create_loop_end_node(self, request: _NodeBuildRequest) -> LoopEndNode:
+    def _create_loop_end_node(self, request: NodeBuildRequest) -> LoopEndNode:
         return LoopEndNode(
             node_id=request.node_id,
             data=LoopEndNode.validate_node_data(request.data),
@@ -654,7 +623,7 @@ class SlimDslNodeFactory:
 
     def _create_template_transform_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> TemplateTransformNode:
         return TemplateTransformNode(
             node_id=request.node_id,
@@ -664,7 +633,7 @@ class SlimDslNodeFactory:
             jinja2_template_renderer=_DefaultJinja2TemplateRenderer(),
         )
 
-    def _create_code_node(self, request: _NodeBuildRequest) -> CodeNode:
+    def _create_code_node(self, request: NodeBuildRequest) -> CodeNode:
         return CodeNode(
             node_id=request.node_id,
             data=CodeNodeData.model_validate(request.data_payload),
@@ -674,14 +643,14 @@ class SlimDslNodeFactory:
             code_limits=_code_limits(self.credentials.code),
         )
 
-    def _create_tool_node(self, request: _NodeBuildRequest) -> ToolNode:
+    def _create_tool_node(self, request: NodeBuildRequest) -> ToolNode:
         tool_data = ToolNodeData.model_validate(request.data_payload)
         try:
             runtime = self._create_tool_runtime(tool_data)
         except DslError:
             raise
         except Exception as error:
-            raise _dsl_error(
+            raise DslError(
                 str(error),
                 code="runtime.slim_unavailable",
                 path=f"/nodes/{request.node_id}/data",
@@ -701,7 +670,7 @@ class SlimDslNodeFactory:
 
     def _create_http_request_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> HttpRequestNode:
         return HttpRequestNode(
             node_id=request.node_id,
@@ -718,7 +687,7 @@ class SlimDslNodeFactory:
 
     def _create_variable_aggregator_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> VariableAggregatorNode:
         return VariableAggregatorNode(
             node_id=request.node_id,
@@ -729,7 +698,7 @@ class SlimDslNodeFactory:
 
     def _create_list_operator_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> ListOperatorNode:
         return ListOperatorNode(
             node_id=request.node_id,
@@ -738,9 +707,9 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
         )
 
-    def _unsupported_node_error(self, request: _NodeBuildRequest) -> DslError:
+    def _unsupported_node_error(self, request: NodeBuildRequest) -> DslError:
         msg = f"Unsupported DSL node type: {request.node_type}"
-        return _dsl_error(
+        return DslError(
             msg,
             code="node.unsupported_type",
             path=f"/nodes/{request.node_id}",
@@ -749,7 +718,7 @@ class SlimDslNodeFactory:
 
     def _validate_variable_assigner_data(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> VariableAssignerData | VariableAssignerNodeData:
         """Resolve and validate one legacy or current Variable Assigner payload.
 
@@ -789,7 +758,7 @@ class SlimDslNodeFactory:
 
     def _create_variable_assigner_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> VariableAssignerNodeV1 | VariableAssignerNodeV2:
         data = self._validate_variable_assigner_data(request)
         if isinstance(data, VariableAssignerNodeData):
@@ -808,7 +777,7 @@ class SlimDslNodeFactory:
 
     def _create_question_classifier_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> QuestionClassifierNode:
         normalized_data, model_instance = self._create_slim_llm_runtime(
             node_id=request.node_id,
@@ -824,13 +793,12 @@ class SlimDslNodeFactory:
                 model_instance=model_instance,
                 template_renderer=_DefaultJinja2TemplateRenderer(),
                 llm_file_saver=_TextOnlyFileSaver(),
-                prompt_message_serializer=_PassthroughPromptMessageSerializer(),
             ),
         )
 
     def _create_parameter_extractor_node(
         self,
-        request: _NodeBuildRequest,
+        request: NodeBuildRequest,
     ) -> ParameterExtractorNode:
         normalized_data, model_instance = self._create_slim_llm_runtime(
             node_id=request.node_id,
@@ -843,10 +811,10 @@ class SlimDslNodeFactory:
             init_params=self.init_params,
             runtime_state=self.runtime_state,
             model_instance=model_instance,
-            prompt_message_serializer=_PassthroughPromptMessageSerializer(),
+            prompt_message_serializer=PassthroughPromptMessageSerializer(),
         )
 
-    def _create_llm_node(self, request: _NodeBuildRequest) -> LLMNode:
+    def _create_llm_node(self, request: NodeBuildRequest) -> LLMNode:
         normalized_data, model_instance = self._create_slim_llm_runtime(
             node_id=request.node_id,
             data=request.data_payload,
@@ -859,7 +827,7 @@ class SlimDslNodeFactory:
             runtime_state=self.runtime_state,
             model_instance=model_instance,
             llm_file_saver=_TextOnlyFileSaver(),
-            prompt_message_serializer=_PassthroughPromptMessageSerializer(),
+            prompt_message_serializer=PassthroughPromptMessageSerializer(),
             default_query_selector=("sys", "query"),
         )
 
@@ -888,7 +856,7 @@ class SlimDslNodeFactory:
                 parameters=model.get("completion_params") or {},
             )
         except Exception as error:
-            raise _dsl_error(
+            raise DslError(
                 str(error),
                 code="runtime.slim_unavailable",
                 path=f"/nodes/{node_id}/data/model",
@@ -928,7 +896,7 @@ class SlimDslNodeFactory:
         normalized_data = dict(data)
         model = dict(normalized_data.get("model") or {})
         raw_provider = str(model.get("provider") or "")
-        vendor = _canonical_vendor(raw_provider)
+        vendor = canonical_vendor(raw_provider)
         if not vendor:
             msg = f"{node_type_label} node is missing model provider."
             raise DslError(
@@ -1012,7 +980,7 @@ class SlimDslNodeFactory:
                 code="dependency.missing_plugin",
                 details={"node_type": BuiltinNodeTypes.TOOL},
             )
-        provider = _canonical_vendor(node_data.provider_id) or _canonical_vendor(
+        provider = canonical_vendor(node_data.provider_id) or canonical_vendor(
             node_data.provider_name,
         )
         if provider is None:
@@ -1031,7 +999,7 @@ class SlimDslNodeFactory:
         )
         return plugin_id, provider, tool_credential
 
-    NODE_BUILDERS: ClassVar[Mapping[Any, _NodeBuilder]] = {
+    NODE_BUILDERS: ClassVar[Mapping[Any, NodeBuilder]] = {
         BuiltinNodeTypes.START: _create_start_node,
         BuiltinNodeTypes.END: _create_end_node,
         BuiltinNodeTypes.ANSWER: _create_answer_node,

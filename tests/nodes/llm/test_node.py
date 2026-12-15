@@ -31,7 +31,6 @@ from graphon.model_runtime.entities.llm_entities import (
 )
 from graphon.model_runtime.entities.message_entities import (
     AssistantPromptMessage,
-    PromptMessageContentUnionTypes,
     VideoPromptMessageContent,
 )
 from graphon.model_runtime.entities.model_entities import ModelFeature
@@ -48,11 +47,12 @@ from graphon.nodes.llm.exc import LLMNodeError
 from graphon.nodes.llm.reasoning import split_reasoning
 from graphon.nodes.llm.runtime_protocols import LLMPollingCapableProtocol, LLMProtocol
 from graphon.runtime.runtime_state import RuntimeState
+from tests.helpers.workflow_events import llm_chunk
 
 from ...helpers import build_init_params, build_variable_pool
 
 
-class _PollingLLM(LLMPollingCapableProtocol):
+class PollingLLM(LLMPollingCapableProtocol):
     provider = "openai"
     model_name = "gpt-4o"
     stop = ()
@@ -90,7 +90,7 @@ class _PollingLLM(LLMPollingCapableProtocol):
         return False
 
 
-def _llm_result(text: str = "final answer") -> LLMResult:
+def llm_result(text: str = "final answer") -> LLMResult:
     return LLMResult(
         model="gpt-4o",
         prompt_messages=[],
@@ -99,30 +99,13 @@ def _llm_result(text: str = "final answer") -> LLMResult:
     )
 
 
-def _stream_chunk(
-    content: str | list[PromptMessageContentUnionTypes] | None,
-    *,
-    usage: LLMUsage | None = None,
-    finish_reason: str | None = None,
-) -> LLMResultChunk:
-    return LLMResultChunk(
-        model="gpt-4o",
-        delta=LLMResultChunkDelta(
-            index=0,
-            message=AssistantPromptMessage(content=content),
-            usage=usage,
-            finish_reason=finish_reason,
-        ),
-    )
-
-
-def _stream_results(
+def stream_results(
     *results: LLMResultChunk | LLMStructuredOutput,
 ) -> Generator[LLMResultChunk | LLMStructuredOutput, None, None]:
     yield from results
 
 
-def _build_llm_node(
+def build_llm_node(
     *,
     model_instance: object | None = None,
     prompt_text: str = "Hello",
@@ -181,7 +164,7 @@ def _build_llm_node(
     return node
 
 
-def _stub_simple_prompt(monkeypatch: pytest.MonkeyPatch, node: LLMNode) -> None:
+def stub_simple_prompt(monkeypatch: pytest.MonkeyPatch, node: LLMNode) -> None:
     monkeypatch.setattr(node, "_fetch_inputs", lambda **_: {})
     monkeypatch.setattr(node, "_fetch_jinja_inputs", lambda **_: {})
     monkeypatch.setattr(node, "_fetch_context", lambda **_: iter(()))
@@ -278,7 +261,7 @@ def test_final_structured_output_validation_supports_local_refs() -> None:
     )
 
 
-_RESULT_SCHEMA = {
+RESULT_SCHEMA = {
     "type": "object",
     "properties": {
         "profile": {
@@ -325,12 +308,12 @@ def test_final_structured_output_is_validated_against_full_schema(
     with pytest.raises(LLMNodeError) as exc_info:
         list(
             LLMNode.handle_invoke_result(
-                invoke_result=_stream_results(chunk),
+                invoke_result=stream_results(chunk),
                 file_saver=MagicMock(),
                 file_outputs=[],
                 node_id="llm",
                 model_instance=cast(LLMProtocol, model),
-                json_schema=_RESULT_SCHEMA,
+                json_schema=RESULT_SCHEMA,
             ),
         )
 
@@ -356,7 +339,7 @@ def test_blocking_structured_output_is_validated_against_schema() -> None:
                 file_outputs=[],
                 node_id="llm",
                 model_instance=cast(LLMProtocol, MagicMock()),
-                json_schema=_RESULT_SCHEMA,
+                json_schema=RESULT_SCHEMA,
             ),
         )
 
@@ -422,7 +405,7 @@ def test_structured_output_capability_is_tri_state(
         features=features,
         supports_prompt_content_type=lambda _content_type: True,
     )
-    model.invoke_llm_with_structured_output.return_value = _stream_results(
+    model.invoke_llm_with_structured_output.return_value = stream_results(
         LLMResultChunkWithStructuredOutput(
             model="gpt-4o",
             delta=LLMResultChunkDelta(
@@ -433,7 +416,7 @@ def test_structured_output_capability_is_tri_state(
             structured_output={},
         ),
     )
-    node = _build_llm_node(model_instance=model)
+    node = build_llm_node(model_instance=model)
     node.node_data.structured_output_switch_on = True
     node.node_data.structured_output = {"schema": {"type": "object"}}
 
@@ -454,9 +437,9 @@ def test_structured_output_capability_is_tri_state(
 def test_run_emits_model_identity_in_node_result_inputs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    node = _build_llm_node()
+    node = build_llm_node()
 
-    _stub_simple_prompt(monkeypatch, node)
+    stub_simple_prompt(monkeypatch, node)
     monkeypatch.setattr(
         "graphon.nodes.llm.node.LLMNode.invoke_llm",
         lambda **_: iter([
@@ -480,7 +463,7 @@ def test_run_emits_model_identity_in_node_result_inputs(
 def test_run_records_resolved_prompt_inputs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    node = _build_llm_node(
+    node = build_llm_node(
         prompt_text="{{#source.value#}}",
         variables=[(("source", "value"), "recorded")],
     )
@@ -507,7 +490,7 @@ def test_run_records_resolved_prompt_inputs(
 
 
 def test_fetch_inputs_normalizes_none_to_empty_string() -> None:
-    node = _build_llm_node(
+    node = build_llm_node(
         prompt_text="{{#source.value#}}",
         variables=[(("source", "value"), None)],
     )
@@ -524,10 +507,10 @@ def test_run_sends_hyphenated_node_output_to_model(word: str) -> None:
         stop=(),
     )
     model.get_model_schema.return_value.supports_prompt_content_type.return_value = True
-    model.invoke_llm.return_value = _stream_results(
-        _stream_chunk("ok", usage=LLMUsage.empty_usage(), finish_reason="stop"),
+    model.invoke_llm.return_value = stream_results(
+        llm_chunk("ok", usage=LLMUsage.empty_usage(), finish_reason="stop"),
     )
-    node = _build_llm_node(
+    node = build_llm_node(
         model_instance=model,
         prompt_text="Please process: {{#input-check.validated_input#}}",
         variables=[(("input-check", "validated_input"), word)],
@@ -578,8 +561,8 @@ def test_run_does_not_reuse_file_outputs_after_failure(
             finish_reason="stop",
         )
 
-    node = _build_llm_node()
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node()
+    stub_simple_prompt(monkeypatch, node)
     monkeypatch.setattr("graphon.nodes.llm.node.LLMNode.invoke_llm", invoke)
 
     first_completed = next(
@@ -608,8 +591,8 @@ def test_run_rejects_invalid_invocation_event_sequence(
     invoke_events: list[NodeEventPayload],
     expected_error: str,
 ) -> None:
-    node = _build_llm_node()
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node()
+    stub_simple_prompt(monkeypatch, node)
     monkeypatch.setattr(
         "graphon.nodes.llm.node.LLMNode.invoke_llm",
         lambda **_: iter(invoke_events),
@@ -627,17 +610,17 @@ def test_run_rejects_invalid_invocation_event_sequence(
 def test_polling_llm_start_can_succeed_immediately(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
-            result=_llm_result("done"),
+            result=llm_result("done"),
         ),
     ])
-    node = _build_llm_node(
+    node = build_llm_node(
         model_instance=model,
         variables=[(("sys", "workflow_run_id"), "wr-1")],
     )
-    _stub_simple_prompt(monkeypatch, node)
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -652,7 +635,7 @@ def test_polling_llm_start_can_succeed_immediately(
 
 
 def test_polling_llm_checks_until_success(monkeypatch: pytest.MonkeyPatch) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.RUNNING,
             plugin_state={"job_id": "job-1"},
@@ -665,11 +648,11 @@ def test_polling_llm_checks_until_success(monkeypatch: pytest.MonkeyPatch) -> No
         ),
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
-            result=_llm_result("checked"),
+            result=llm_result("checked"),
         ),
     ])
-    node = _build_llm_node(model_instance=model)
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node(model_instance=model)
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -711,7 +694,7 @@ def test_polling_llm_saves_video_output_file(
     )
     file_saver = MagicMock()
     file_saver.save_remote_url.return_value = saved_file
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
             result=LLMResult(
@@ -731,8 +714,8 @@ def test_polling_llm_saves_video_output_file(
             ),
         ),
     ])
-    node = _build_llm_node(model_instance=model, llm_file_saver=file_saver)
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node(model_instance=model, llm_file_saver=file_saver)
+    stub_simple_prompt(monkeypatch, node)
     monkeypatch.setattr(
         file_helpers,
         "resolve_file_url",
@@ -762,8 +745,8 @@ def test_streaming_invoke_result_emits_chunks_and_completion() -> None:
 
     events = list(
         LLMNode.handle_invoke_result(
-            invoke_result=_stream_results(
-                _stream_chunk("hello", usage=usage, finish_reason="stop"),
+            invoke_result=stream_results(
+                llm_chunk("hello", usage=usage, finish_reason="stop"),
             ),
             file_saver=MagicMock(),
             file_outputs=[],
@@ -798,7 +781,7 @@ def test_structured_streaming_chunk_is_forwarded_and_processed() -> None:
 
     events = list(
         LLMNode.handle_invoke_result(
-            invoke_result=_stream_results(structured_chunk),
+            invoke_result=stream_results(structured_chunk),
             file_saver=MagicMock(),
             file_outputs=[],
             node_id="llm",
@@ -821,7 +804,7 @@ def test_streaming_structured_parse_error_is_converted() -> None:
     class StructuredParseError(Exception):
         pass
 
-    def _failing_stream() -> Generator[
+    def failing_stream() -> Generator[
         LLMResultChunk | LLMStructuredOutput,
         None,
         None,
@@ -840,7 +823,7 @@ def test_streaming_structured_parse_error_is_converted() -> None:
     with pytest.raises(LLMNodeError, match="Failed to parse structured output"):
         list(
             LLMNode.handle_invoke_result(
-                invoke_result=_failing_stream(),
+                invoke_result=failing_stream(),
                 file_saver=MagicMock(),
                 file_outputs=[],
                 node_id="llm",
@@ -857,7 +840,7 @@ def test_empty_streaming_content_does_not_set_first_token_time() -> None:
 
     events = list(
         LLMNode.handle_invoke_result(
-            invoke_result=_stream_results(_stream_chunk("", usage=usage)),
+            invoke_result=stream_results(llm_chunk("", usage=usage)),
             file_saver=MagicMock(),
             file_outputs=[],
             node_id="llm",
@@ -956,8 +939,8 @@ def test_polling_llm_rejects_invalid_terminal_or_running_payloads(
     payload: object,
     message: str,
 ) -> None:
-    node = _build_llm_node(model_instance=_PollingLLM([payload]))
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node(model_instance=PollingLLM([payload]))
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -971,7 +954,7 @@ def test_polling_llm_rejects_invalid_terminal_or_running_payloads(
 def test_polling_llm_fails_when_max_attempts_are_exceeded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.RUNNING,
             plugin_state={"job_id": "job-1"},
@@ -984,8 +967,8 @@ def test_polling_llm_fails_when_max_attempts_are_exceeded(
             next_check_after_seconds=1,
         ),
     ])
-    node = _build_llm_node(model_instance=model)
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node(model_instance=model)
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -1004,15 +987,15 @@ def test_polling_llm_fails_when_max_attempts_are_exceeded(
 def test_polling_llm_respects_existing_abort_before_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
-            result=_llm_result(),
+            result=llm_result(),
         ),
     ])
-    node = _build_llm_node(model_instance=model)
+    node = build_llm_node(model_instance=model)
     node.runtime_state.graph_execution.abort("stop")
-    _stub_simple_prompt(monkeypatch, node)
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -1027,18 +1010,18 @@ def test_polling_llm_respects_existing_abort_before_start(
 def test_polling_llm_not_use_run_context_workflow_run_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
-            result=_llm_result("done"),
+            result=llm_result("done"),
         ),
     ])
-    node = _build_llm_node(
+    node = build_llm_node(
         model_instance=model,
         workflow_run_id=None,
         run_context={"workflow_run_id": "wr-context"},
     )
-    _stub_simple_prompt(monkeypatch, node)
+    stub_simple_prompt(monkeypatch, node)
 
     events = list(node._run())
 
@@ -1061,7 +1044,7 @@ def test_polling_llm_ignores_schema_feature_without_capability_base() -> None:
     model.get_model_schema.return_value = SimpleNamespace(
         features=[ModelFeature.POLLING]
     )
-    node = _build_llm_node(model_instance=model)
+    node = build_llm_node(model_instance=model)
 
     assert node._polling_model_instance() is None
 
@@ -1075,7 +1058,7 @@ def test_polling_llm_requires_capability_base_for_polling_methods() -> None:
     )
     model.start_llm_polling = MagicMock()
     model.check_llm_polling = MagicMock()
-    node = _build_llm_node(model_instance=model)
+    node = build_llm_node(model_instance=model)
 
     assert node._polling_model_instance() is None
 
@@ -1083,14 +1066,14 @@ def test_polling_llm_requires_capability_base_for_polling_methods() -> None:
 def test_polling_llm_fails_when_response_arrives_after_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = _PollingLLM([
+    model = PollingLLM([
         LLMPollingResult(
             status=LLMPollingStatus.SUCCEEDED,
-            result=_llm_result("late"),
+            result=llm_result("late"),
         ),
     ])
-    node = _build_llm_node(model_instance=model)
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node(model_instance=model)
+    stub_simple_prompt(monkeypatch, node)
 
     ticks = iter([0.0, 1.1])
 
@@ -1143,7 +1126,7 @@ def test_polling_progress_event_keeps_next_check_when_delay_wins(
 
 
 def test_polling_progress_event_dispatches_to_engine_event() -> None:
-    node = _build_llm_node()
+    node = build_llm_node()
     progress_event = ModelPollingProgressEvent(
         attempt=2,
         last_checked_at=datetime(2026, 5, 19, tzinfo=UTC).replace(tzinfo=None),
@@ -1156,7 +1139,7 @@ def test_polling_progress_event_dispatches_to_engine_event() -> None:
     assert engine_event.attempt == 2
 
 
-def _collect_stream_events(
+def collect_stream_events(
     parts: Sequence[str],
     *,
     reasoning_format: Literal["separated", "tagged"],
@@ -1166,7 +1149,7 @@ def _collect_stream_events(
     return [
         event
         for event in LLMNode.handle_invoke_result(
-            invoke_result=_stream_results(*[_stream_chunk(part) for part in parts]),
+            invoke_result=stream_results(*[llm_chunk(part) for part in parts]),
             file_saver=MagicMock(),
             file_outputs=[],
             node_id="llm",
@@ -1177,20 +1160,20 @@ def _collect_stream_events(
     ]
 
 
-def _run_stream(
+def run_stream(
     parts: Sequence[str],
     *,
     reasoning_format: Literal["separated", "tagged"],
 ) -> tuple[list[str], ModelInvokeCompletedEvent]:
     """Stream ``parts`` and return (clean text chunks, completion)."""
-    events = _collect_stream_events(parts, reasoning_format=reasoning_format)
+    events = collect_stream_events(parts, reasoning_format=reasoning_format)
     chunks = [e.chunk for e in events if isinstance(e, StreamChunkEvent)]
     completed = next(e for e in events if isinstance(e, ModelInvokeCompletedEvent))
     return chunks, completed
 
 
 def test_separated_stream_strips_think_in_single_chunk() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["<think>plan</think>answer"],
         reasoning_format="separated",
     )
@@ -1202,7 +1185,7 @@ def test_separated_stream_strips_think_in_single_chunk() -> None:
 
 
 def test_separated_stream_strips_think_split_across_chunks() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["<thi", "nk>plan</thi", "nk>ans", "wer"],
         reasoning_format="separated",
     )
@@ -1214,7 +1197,7 @@ def test_separated_stream_strips_think_split_across_chunks() -> None:
 
 
 def test_separated_stream_handles_think_tag_attributes() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ['<think foo="x">p</think>hi'],
         reasoning_format="separated",
     )
@@ -1225,7 +1208,7 @@ def test_separated_stream_handles_think_tag_attributes() -> None:
 
 
 def test_separated_stream_handles_multiple_think_blocks() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["<think>a</think>X<think>b</think>Y"],
         reasoning_format="separated",
     )
@@ -1236,7 +1219,7 @@ def test_separated_stream_handles_multiple_think_blocks() -> None:
 
 
 def test_separated_stream_drops_unclosed_trailing_think() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["hi<think>tail"],
         reasoning_format="separated",
     )
@@ -1249,13 +1232,13 @@ def test_separated_stream_drops_unclosed_trailing_think() -> None:
 
 
 def test_separated_stream_does_not_swallow_non_think_angle_brackets() -> None:
-    chunks, _ = _run_stream(["<div>ok"], reasoning_format="separated")
+    chunks, _ = run_stream(["<div>ok"], reasoning_format="separated")
 
     assert "".join(chunks) == "<div>ok"
 
 
 def test_separated_stream_keeps_tags_with_think_prefix() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["before<think", "ing>idea</thinking>after"],
         reasoning_format="separated",
     )
@@ -1266,7 +1249,7 @@ def test_separated_stream_keeps_tags_with_think_prefix() -> None:
 
 
 def test_separated_stream_keeps_malformed_open_tag_with_nested_bracket() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["x<think <y", ">secret</think>z"],
         reasoning_format="separated",
     )
@@ -1278,7 +1261,7 @@ def test_separated_stream_keeps_malformed_open_tag_with_nested_bracket() -> None
 
 def test_separated_stream_flushes_held_partial_open_on_finalize() -> None:
     # Stream ends on a held partial open: finalize() must flush "<thi", not drop it.
-    chunks, completed = _run_stream(["answer<thi"], reasoning_format="separated")
+    chunks, completed = run_stream(["answer<thi"], reasoning_format="separated")
 
     assert "".join(chunks) == "answer<thi"
     assert chunks[-1] == "<thi"  # from the finalize() flush, not feed()
@@ -1286,7 +1269,7 @@ def test_separated_stream_flushes_held_partial_open_on_finalize() -> None:
 
 
 def test_separated_stream_strips_leading_whitespace_after_reasoning() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["<think>r</think>", "\n", "answer"],
         reasoning_format="separated",
     )
@@ -1296,7 +1279,7 @@ def test_separated_stream_strips_leading_whitespace_after_reasoning() -> None:
 
 
 def test_tagged_stream_keeps_think_tags_unchanged() -> None:
-    chunks, completed = _run_stream(
+    chunks, completed = run_stream(
         ["<think>plan</think>answer"],
         reasoning_format="tagged",
     )
@@ -1306,17 +1289,17 @@ def test_tagged_stream_keeps_think_tags_unchanged() -> None:
     assert completed.reasoning_content == ""
 
 
-def _reasoning_chunks(
+def reasoning_chunks(
     parts: Sequence[str],
     *,
     reasoning_format: Literal["separated", "tagged"] = "separated",
 ) -> list[StreamReasoningEvent]:
-    events = _collect_stream_events(parts, reasoning_format=reasoning_format)
+    events = collect_stream_events(parts, reasoning_format=reasoning_format)
     return [e for e in events if isinstance(e, StreamReasoningEvent)]
 
 
 def test_separated_stream_emits_reasoning_chunks() -> None:
-    reasoning = _reasoning_chunks(["<think>plan</think>answer"])
+    reasoning = reasoning_chunks(["<think>plan</think>answer"])
 
     assert "".join(e.chunk for e in reasoning) == "plan"
     assert [e.is_final for e in reasoning] == [False, True]
@@ -1326,7 +1309,7 @@ def test_separated_stream_emits_reasoning_chunks() -> None:
 def test_separated_stream_preserves_reasoning_text_order_within_delta() -> None:
     events = [
         event
-        for event in _collect_stream_events(
+        for event in collect_stream_events(
             ["<think>plan</think>answer"],
             reasoning_format="separated",
         )
@@ -1341,7 +1324,7 @@ def test_separated_stream_preserves_reasoning_text_order_within_delta() -> None:
 
 
 def test_separated_stream_reasoning_split_across_chunks() -> None:
-    reasoning = _reasoning_chunks(["<thi", "nk>plan</thi", "nk>ans", "wer"])
+    reasoning = reasoning_chunks(["<thi", "nk>plan</thi", "nk>ans", "wer"])
 
     assert "".join(e.chunk for e in reasoning) == "plan"
     assert reasoning[-1].is_final
@@ -1349,7 +1332,7 @@ def test_separated_stream_reasoning_split_across_chunks() -> None:
 
 
 def test_separated_stream_emits_single_terminal_reasoning_marker() -> None:
-    reasoning = _reasoning_chunks(["<think>a</think>X<think>b</think>Y"])
+    reasoning = reasoning_chunks(["<think>a</think>X<think>b</think>Y"])
 
     # Live stream concatenates the blocks without split_reasoning()'s "\n" join.
     assert "".join(e.chunk for e in reasoning) == "ab"
@@ -1358,7 +1341,7 @@ def test_separated_stream_emits_single_terminal_reasoning_marker() -> None:
 
 
 def test_separated_stream_truncated_reasoning_marks_final() -> None:
-    reasoning = _reasoning_chunks(["hi<think>tail"])
+    reasoning = reasoning_chunks(["hi<think>tail"])
 
     assert "".join(e.chunk for e in reasoning) == "tail"
     assert reasoning[-1].is_final
@@ -1367,7 +1350,7 @@ def test_separated_stream_truncated_reasoning_marks_final() -> None:
 
 def test_separated_stream_flushes_held_partial_close_as_final_reasoning() -> None:
     # Stream ends mid "</thi": the residual is flushed as the final reasoning event.
-    reasoning = _reasoning_chunks(["<think>ab</thi"])
+    reasoning = reasoning_chunks(["<think>ab</thi"])
 
     assert "".join(e.chunk for e in reasoning) == "ab</thi"
     assert reasoning[-1].is_final
@@ -1376,7 +1359,7 @@ def test_separated_stream_flushes_held_partial_close_as_final_reasoning() -> Non
 
 
 def test_tagged_stream_emits_no_reasoning_events() -> None:
-    reasoning = _reasoning_chunks(
+    reasoning = reasoning_chunks(
         ["<think>plan</think>answer"],
         reasoning_format="tagged",
     )
@@ -1385,13 +1368,13 @@ def test_tagged_stream_emits_no_reasoning_events() -> None:
 
 
 def test_separated_stream_without_think_emits_no_reasoning_events() -> None:
-    reasoning = _reasoning_chunks(["plain ", "answer"])
+    reasoning = reasoning_chunks(["plain ", "answer"])
 
     assert reasoning == []
 
 
 def test_reasoning_event_dispatches_to_engine_event() -> None:
-    node = _build_llm_node()
+    node = build_llm_node()
     reasoning_event = StreamReasoningEvent(
         selector=["other", "reasoning_content"],
         chunk="thinking",
@@ -1414,12 +1397,12 @@ def test_run_forwards_streaming_reasoning_events(
     # the full _run() path. Without it the separated-mode reasoning the streaming
     # invoke emits is silently dropped before reaching the graph layer, leaving the
     # chatflow "thinking" panel dark even though the producer/dispatch sides work.
-    node = _build_llm_node()
-    _stub_simple_prompt(monkeypatch, node)
+    node = build_llm_node()
+    stub_simple_prompt(monkeypatch, node)
     monkeypatch.setattr(
         "graphon.nodes.llm.node.LLMNode.invoke_llm",
         lambda **_: LLMNode.handle_invoke_result(
-            invoke_result=_stream_results(_stream_chunk("<think>plan</think>answer")),
+            invoke_result=stream_results(llm_chunk("<think>plan</think>answer")),
             file_saver=MagicMock(),
             file_outputs=[],
             node_id="llm",
@@ -1445,7 +1428,7 @@ def test_run_forwards_streaming_reasoning_events(
     assert completed.node_run_result.outputs["reasoning_content"] == "plan"
 
 
-def _normalize_like_split_reasoning(text: str) -> str:
+def normalize_like_split_reasoning(text: str) -> str:
     # Mirror split_reasoning()'s whitespace handling: collapse blank-line runs + strip.
     return re.sub(r"\n\s*\n", "\n\n", text).strip()
 
@@ -1463,7 +1446,7 @@ def _normalize_like_split_reasoning(text: str) -> str:
 def test_separated_stream_matches_split_reasoning(full_text: str) -> None:
     # Stream and batch splitter agree only up to split_reasoning()'s whitespace pass.
     parts = [full_text[i : i + 3] for i in range(0, len(full_text), 3)]
-    chunks, _ = _run_stream(parts, reasoning_format="separated")
+    chunks, _ = run_stream(parts, reasoning_format="separated")
     expected, _ = split_reasoning(full_text, "separated")
 
-    assert _normalize_like_split_reasoning("".join(chunks)) == expected
+    assert normalize_like_split_reasoning("".join(chunks)) == expected

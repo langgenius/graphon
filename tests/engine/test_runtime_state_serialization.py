@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import queue
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock, Thread, current_thread
@@ -12,13 +11,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar, cast
 
 import pytest
-import yaml
 
-from graphon.dsl import inspect
-from graphon.dsl.entities import DslCredentials
-from graphon.dsl.node_factory import SlimDslNodeFactory
-from graphon.engine import Engine
-from graphon.engine.command.protocol import CommandChannel
 from graphon.engine.container_handler import LoopContainerHandler
 from graphon.engine.frame import ExecutionFrame, FrameRegistry
 from graphon.engine.layer import Layer
@@ -63,11 +56,9 @@ from graphon.nodes.container_effects import (
 )
 from graphon.nodes.human_input.entities import (
     Completed,
-    HITLCallback,
     HITLContext,
     PauseRequested,
 )
-from graphon.nodes.human_input.human_input_node import HumanInputNode
 from graphon.nodes.loop.loop_node import LoopNode
 from graphon.runtime.container_state import (
     FrameRuntimeData,
@@ -77,262 +68,27 @@ from graphon.runtime.container_state import (
     LoopRunState,
     create_container_run_state,
 )
-from graphon.runtime.init_params import InitParams
 from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
-from graphon.variables.segments import StringSegment
+from tests.helpers.builders import build_runtime_state
+from tests.helpers.graphs import edge_config, end_node, graph_dsl, start_node
+from tests.helpers.human_input import (
+    complete_iteration_hitl,
+    complete_loop_hitl,
+    completed_hitl,
+    hitl_engine,
+    iteration_dsl,
+    loop_dsl,
+    snapshot_after_hitl_pause,
+)
 from tests.helpers.workflow_events import final_outputs
 
-_V2_PAUSED_LOOP_SNAPSHOT = (
+V2_PAUSED_LOOP_SNAPSHOT = (
     Path(__file__).with_name("fixtures") / "runtime_state_v2_1d0f32c_paused_loop.json"
 ).read_text()
 
 
-def _graph_dsl(
-    *,
-    nodes: list[dict[str, Any]],
-    edges: list[dict[str, Any]],
-) -> str:
-    return yaml.safe_dump({
-        "kind": "graph",
-        "graph": {
-            "nodes": nodes,
-            "edges": edges,
-        },
-    })
-
-
-def _start_node() -> dict[str, Any]:
-    return {"id": "start", "data": {"type": "start", "variables": []}}
-
-
-def _end_node(outputs: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"id": "end", "data": {"type": "end", "outputs": outputs}}
-
-
-def _edge(source: str, target: str, *, edge_id: str | None = None) -> dict[str, str]:
-    edge = {"source": source, "target": target}
-    if edge_id is not None:
-        edge["id"] = edge_id
-    return edge
-
-
-def _loop_dsl() -> str:
-    return _graph_dsl(
-        nodes=[
-            _start_node(),
-            {
-                "id": "loop",
-                "data": {
-                    "type": "loop",
-                    "title": "Three rounds",
-                    "loop_count": 3,
-                    "start_node_id": "loop-start",
-                    "break_conditions": [],
-                    "logical_operator": "and",
-                    "loop_variables": [
-                        {
-                            "label": "seed",
-                            "var_type": "string",
-                            "value_type": "constant",
-                            "value": "fixed",
-                        },
-                    ],
-                },
-            },
-            {
-                "id": "loop-start",
-                "data": {"type": "loop-start", "loop_id": "loop"},
-            },
-            {
-                "id": "human-input",
-                "data": {
-                    "type": "human-input",
-                    "title": "Approve loop round",
-                    "loop_id": "loop",
-                },
-            },
-            _end_node([
-                {"variable": "rounds", "value_selector": ["loop", "loop_round"]},
-                {"variable": "seed", "value_selector": ["loop", "seed"]},
-            ]),
-        ],
-        edges=[
-            _edge("start", "loop", edge_id="start-to-loop"),
-            _edge(
-                "loop-start",
-                "human-input",
-                edge_id="loop-start-to-human-input",
-            ),
-            _edge("loop", "end", edge_id="loop-to-end"),
-        ],
-    )
-
-
-def _iteration_dsl() -> str:
-    return _graph_dsl(
-        nodes=[
-            _start_node(),
-            {
-                "id": "iteration",
-                "data": {
-                    "type": "iteration",
-                    "title": "For each item",
-                    "iterator_selector": ["start", "items"],
-                    "output_selector": ["human-input", "answer"],
-                    "start_node_id": "iteration-start",
-                    "is_parallel": True,
-                    "parallel_nums": 2,
-                    "error_handle_mode": "terminated",
-                    "flatten_output": True,
-                },
-            },
-            {
-                "id": "iteration-start",
-                "data": {"type": "iteration-start", "iteration_id": "iteration"},
-            },
-            {
-                "id": "human-input",
-                "data": {
-                    "type": "human-input",
-                    "title": "Approve iteration item",
-                    "iteration_id": "iteration",
-                },
-            },
-            _end_node([
-                {"variable": "items", "value_selector": ["iteration", "output"]},
-            ]),
-        ],
-        edges=[
-            _edge("start", "iteration"),
-            _edge("iteration-start", "human-input"),
-            _edge("iteration", "end"),
-        ],
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class _HitlNodeFactory:
-    base_factory: SlimDslNodeFactory
-    callback: HITLCallback
-
-    def with_graph_config(
-        self,
-        graph_config: Mapping[str, Any],
-    ) -> _HitlNodeFactory:
-        """Copy the wrapper while preserving the base factory's graph scope."""
-        return _HitlNodeFactory(
-            base_factory=self.base_factory.with_graph_config(graph_config),
-            callback=self.callback,
-        )
-
-    def validate_node(self, node_config: NodeConfigDict) -> NodeExecutionType:
-        """Validate built-ins and the wrapper's custom Human Input node."""
-        if node_config["data"].type == BuiltinNodeTypes.HUMAN_INPUT:
-            HumanInputNode.validate_node_data(node_config["data"])
-            return HumanInputNode.execution_type
-        return self.base_factory.validate_node(node_config)
-
-    def with_runtime_state(
-        self,
-        runtime_state: RuntimeState,
-    ) -> _HitlNodeFactory:
-        return _HitlNodeFactory(
-            base_factory=self.base_factory.with_runtime_state(runtime_state),
-            callback=self.callback,
-        )
-
-    def create_node(self, node_config: NodeConfigDict) -> Node:
-        if node_config["data"].type != BuiltinNodeTypes.HUMAN_INPUT:
-            return self.base_factory.create_node(node_config)
-        return HumanInputNode(
-            node_id=node_config["id"],
-            data=HumanInputNode.validate_node_data(node_config["data"]),
-            init_params=self.base_factory.init_params,
-            runtime_state=self.base_factory.runtime_state,
-            hitl_callback=self.callback,
-        )
-
-
-def _new_runtime_state(start_inputs: Mapping[str, object]) -> RuntimeState:
-    variable_pool = VariablePool()
-    variable_pool.add(("sys", "workflow_execution_id"), "workflow-execution")
-    for key, value in start_inputs.items():
-        variable_pool.add(("start", key), value)
-        variable_pool.add(("sys", key), value)
-    return RuntimeState(workflow_id="workflow", variable_pool=variable_pool, start_at=0)
-
-
-def _hitl_engine(
-    dsl: str,
-    *,
-    runtime_state: RuntimeState,
-    callback: HITLCallback,
-    command_channel: CommandChannel | None = None,
-) -> Engine:
-    plan = inspect(dsl)
-    graph_config = plan.document.graph_config
-    if graph_config is None:
-        msg = "test DSL must contain a graph"
-        raise AssertionError(msg)
-    init_params = InitParams(
-        workflow_id="workflow",
-        graph_config=graph_config,
-        run_context={"workflow_execution_id": "workflow-execution"},
-        call_depth=0,
-    )
-    base_factory = SlimDslNodeFactory(
-        graph_config=graph_config,
-        init_params=init_params,
-        runtime_state=runtime_state,
-        credentials=DslCredentials(),
-        dependencies=list(plan.dependencies),
-    )
-    graph = Graph.init(
-        graph_config=graph_config,
-        node_factory=_HitlNodeFactory(
-            base_factory=base_factory,
-            callback=callback,
-        ),
-        root_node_id="start",
-    )
-    return Engine(
-        graph=graph,
-        runtime_state=runtime_state,
-        command_channel=command_channel,
-        workers=2,
-    )
-
-
-def _snapshot_after_hitl_pause(
-    engine: Engine,
-) -> tuple[str, list[EngineEvent]]:
-    events = list(engine.run())
-    assert any(isinstance(event, NodeRunPauseRequestedEvent) for event in events)
-    assert any(isinstance(event, GraphRunPausedEvent) for event in events)
-    return engine.runtime_state.dumps(), events
-
-
-def _completed_hitl(answer: str) -> Completed:
-    return Completed(
-        selected_handle="source",
-        inputs={},
-        outputs={"answer": StringSegment(value=answer)},
-    )
-
-
-def _complete_loop_hitl(context: HITLContext) -> Completed:
-    _ = context
-    return _completed_hitl("approved")
-
-
-def _complete_iteration_hitl(context: HITLContext) -> Completed:
-    item = context.variable_pool.get(("iteration", "item"))
-    assert item is not None
-    return _completed_hitl(f"{item.text}!")
-
-
-def _try_snapshot(dumps: Callable[[], str]) -> str | Exception:
+def try_snapshot(dumps: Callable[[], str]) -> str | Exception:
     """Keep snapshot failures observable outside exception-isolating callbacks."""
     try:
         return dumps()
@@ -341,40 +97,38 @@ def _try_snapshot(dumps: Callable[[], str]) -> str | Exception:
 
 
 def test_runtime_snapshot_rejects_active_callbacks() -> None:
-    state = _new_runtime_state({})
+    state = build_runtime_state({})
     snapshots: dict[str, str | Exception] = {}
 
     class SnapshotLayer(Layer):
         def on_graph_start(self) -> None:
-            snapshots["graph_start"] = _try_snapshot(self.runtime_state.dumps)
+            snapshots["graph_start"] = try_snapshot(self.runtime_state.dumps)
 
         def on_event(self, event: EngineEvent) -> None:
             if isinstance(
                 event,
                 (GraphRunStartedEvent, NodeRunSucceededEvent, GraphRunSucceededEvent),
             ):
-                snapshots[type(event).__name__] = _try_snapshot(
-                    self.runtime_state.dumps
-                )
+                snapshots[type(event).__name__] = try_snapshot(self.runtime_state.dumps)
 
         def on_node_run_start(self, node: Node) -> None:
-            snapshots["node_start"] = _try_snapshot(self.runtime_state.dumps)
-            snapshots["node_runtime"] = _try_snapshot(node.runtime_state.dumps)
+            snapshots["node_start"] = try_snapshot(self.runtime_state.dumps)
+            snapshots["node_runtime"] = try_snapshot(node.runtime_state.dumps)
 
         def on_graph_end(self, error: Exception | None) -> None:
             _ = error
-            snapshots["graph_end"] = _try_snapshot(self.runtime_state.dumps)
+            snapshots["graph_end"] = try_snapshot(self.runtime_state.dumps)
 
-    engine = _hitl_engine(
-        _graph_dsl(nodes=[_start_node()], edges=[]),
+    engine = hitl_engine(
+        graph_dsl(nodes=[start_node()], edges=[]),
         runtime_state=state,
-        callback=_complete_loop_hitl,
+        callback=complete_loop_hitl,
     )
     engine.add_layer(SnapshotLayer())
     assert RuntimeState.from_snapshot(state.dumps()).dumps()
     events = engine.run()
     assert isinstance(next(events), GraphRunStartedEvent)
-    snapshots["started_iterator"] = _try_snapshot(state.dumps)
+    snapshots["started_iterator"] = try_snapshot(state.dumps)
     assert isinstance(list(events)[-1], GraphRunSucceededEvent)
 
     completed = state.dumps()
@@ -395,7 +149,7 @@ def test_runtime_snapshot_rejects_active_callbacks() -> None:
 
 
 def test_runtime_snapshot_rejects_paused_workers_and_child_frames() -> None:
-    state = _new_runtime_state({"items": ["alpha", "beta"]})
+    state = build_runtime_state({"items": ["alpha", "beta"]})
     alpha_started = Event()
     child_states: list[RuntimeState] = []
     snapshots: list[str | Exception] = []
@@ -421,23 +175,23 @@ def test_runtime_snapshot_rejects_paused_workers_and_child_frames() -> None:
             assert monotonic() < deadline
             sleep(0.001)
         snapshots.extend([
-            _try_snapshot(layer.runtime_state.dumps),
-            _try_snapshot(child_states[0].dumps),
+            try_snapshot(layer.runtime_state.dumps),
+            try_snapshot(child_states[0].dumps),
         ])
-        return _completed_hitl("alpha!")
+        return completed_hitl("alpha!")
 
-    engine = _hitl_engine(
-        _iteration_dsl(), runtime_state=state, callback=pause_with_active_sibling
+    engine = hitl_engine(
+        iteration_dsl(), runtime_state=state, callback=pause_with_active_sibling
     )
     engine.add_layer(layer)
-    snapshot, _ = _snapshot_after_hitl_pause(engine)
+    snapshot, _ = snapshot_after_hitl_pause(engine)
     restored = RuntimeState.from_snapshot(snapshot)
     assert restored.dumps()
     resumed = list(
-        _hitl_engine(
-            _iteration_dsl(),
+        hitl_engine(
+            iteration_dsl(),
             runtime_state=restored,
-            callback=_complete_iteration_hitl,
+            callback=complete_iteration_hitl,
         ).run()
     )
 
@@ -453,7 +207,7 @@ def test_runtime_snapshot_rejects_paused_workers_and_child_frames() -> None:
 def test_runtime_snapshot_rejects_thread_alive_after_iterator_close(  # ruff: ignore[complex-structure]
     thread_kind: str,
 ) -> None:
-    state = _new_runtime_state({})
+    state = build_runtime_state({})
     thread_blocked = Event()
     release_thread = Event()
     blocked_threads: list[Thread] = []
@@ -482,16 +236,19 @@ def test_runtime_snapshot_rejects_thread_alive_after_iterator_close(  # ruff: ig
         _ = context
         if thread_kind == "worker":
             block_thread()
-        return _completed_hitl("done")
+        return completed_hitl("done")
 
-    engine = _hitl_engine(
-        _graph_dsl(
+    engine = hitl_engine(
+        graph_dsl(
             nodes=[
-                _start_node(),
+                start_node(),
                 {"id": "human-input", "data": {"type": "human-input"}},
-                _end_node([]),
+                end_node([]),
             ],
-            edges=[_edge("start", "human-input"), _edge("human-input", "end")],
+            edges=[
+                edge_config("start", "human-input"),
+                edge_config("human-input", "end"),
+            ],
         ),
         runtime_state=state,
         callback=wait_for_release,
@@ -512,7 +269,7 @@ def test_runtime_snapshot_rejects_thread_alive_after_iterator_close(  # ruff: ig
         if thread_kind == "dispatcher":
             assert worker_threads
             assert all(not worker.is_alive() for worker in worker_threads)
-        snapshot = _try_snapshot(state.dumps)
+        snapshot = try_snapshot(state.dumps)
     finally:
         release_thread.set()
         events.close()
@@ -529,7 +286,7 @@ def test_runtime_snapshot_rejects_thread_alive_after_iterator_close(  # ruff: ig
 def test_runtime_snapshot_excludes_concurrent_operations(
     operation: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    state = _new_runtime_state({})
+    state = build_runtime_state({})
     snapshot_started = Event()
     release_snapshot = Event()
     operation_started = Event()
@@ -551,10 +308,10 @@ def test_runtime_snapshot_excludes_concurrent_operations(
             if not release_snapshot.is_set():
                 overlap.set()
 
-    engine = _hitl_engine(
-        _graph_dsl(nodes=[_start_node()], edges=[]),
+    engine = hitl_engine(
+        graph_dsl(nodes=[start_node()], edges=[]),
         runtime_state=state,
-        callback=_complete_loop_hitl,
+        callback=complete_loop_hitl,
     )
     engine.add_layer(SnapshotOverlapLayer())
     monkeypatch.setattr(state.ready_queue, "dumps", hold_snapshot)
@@ -564,9 +321,9 @@ def test_runtime_snapshot_excludes_concurrent_operations(
         if operation == "run":
             results.append(list(engine.run()))
         else:
-            results.append(_try_snapshot(state.dumps))
+            results.append(try_snapshot(state.dumps))
 
-    snapshot_thread = Thread(target=lambda: results.append(_try_snapshot(state.dumps)))
+    snapshot_thread = Thread(target=lambda: results.append(try_snapshot(state.dumps)))
     competing_thread = Thread(target=run_operation)
     snapshot_thread.start()
     try:
@@ -587,7 +344,7 @@ def test_runtime_snapshot_excludes_concurrent_operations(
     assert not overlapped
 
 
-def _execution_frame(
+def execution_frame(
     *,
     frame_id: str,
     graph: Graph,
@@ -602,11 +359,11 @@ def _execution_frame(
     )
 
 
-class _FrameFactory:
+class StubNodeFactory:
     def with_graph_config(
         self,
         graph_config: Mapping[str, Any],
-    ) -> _FrameFactory:
+    ) -> StubNodeFactory:
         """Accept graph scoping for this stateless frame test factory."""
         _ = graph_config
         return self
@@ -619,7 +376,7 @@ class _FrameFactory:
     def with_runtime_state(
         self,
         runtime_state: RuntimeState,
-    ) -> _FrameFactory:
+    ) -> StubNodeFactory:
         _ = runtime_state
         return self
 
@@ -634,7 +391,7 @@ class _FrameFactory:
         )
 
 
-class _GraphNode:
+class GraphNode:
     id = "loop"
     node_type = BuiltinNodeTypes.LOOP
     execution_type = NodeExecutionType.CONTAINER
@@ -642,7 +399,7 @@ class _GraphNode:
     state = NodeState.UNKNOWN
 
 
-def _loop_graph(runtime_state: RuntimeState) -> Graph:
+def loop_graph(runtime_state: RuntimeState) -> Graph:
     graph_config = {
         "nodes": [
             {
@@ -672,13 +429,13 @@ def _loop_graph(runtime_state: RuntimeState) -> Graph:
         SimpleNamespace(
             nodes={"loop": loop_node},
             graph_config=graph_config,
-            node_factory=_FrameFactory(),
-            root_node=_GraphNode(),
+            node_factory=StubNodeFactory(),
+            root_node=GraphNode(),
         ),
     )
 
 
-def _runtime_with_live_resume_task() -> RuntimeState:
+def runtime_with_live_resume_task() -> RuntimeState:
     ready_queue = InMemoryReadyQueue()
     runtime_state = RuntimeState(
         workflow_id="workflow",
@@ -686,10 +443,10 @@ def _runtime_with_live_resume_task() -> RuntimeState:
         start_at=1,
         ready_queue=ready_queue,
     )
-    graph = _loop_graph(runtime_state)
+    graph = loop_graph(runtime_state)
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=graph,
             runtime_state=runtime_state,
@@ -734,7 +491,7 @@ def _runtime_with_live_resume_task() -> RuntimeState:
     return runtime_state
 
 
-def _resume_loop_snapshot(snapshot: str) -> list[NodeEventTask]:
+def resume_loop_snapshot(snapshot: str) -> list[NodeEventTask]:
     runtime_state = RuntimeState.from_snapshot(snapshot)
     runtime_state.graph_execution.paused = False
     for task in runtime_state.take_deferred_ready_tasks():
@@ -742,9 +499,9 @@ def _resume_loop_snapshot(snapshot: str) -> list[NodeEventTask]:
 
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
-            graph=_loop_graph(runtime_state),
+            graph=loop_graph(runtime_state),
             runtime_state=runtime_state,
         ),
     )
@@ -816,9 +573,9 @@ def test_loop_frame_restore_copies_parent_variable_pool() -> None:
     restored_frame_state = restored_state.get_container_frame(frame_state.frame_id)
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
-            graph=_loop_graph(restored_state),
+            graph=loop_graph(restored_state),
             runtime_state=restored_state,
         ),
     )
@@ -847,13 +604,13 @@ def test_loop_hitl_runtime_state_round_trip_preserves_progress() -> None:
         nonlocal completed_rounds
         if completed_rounds == 0:
             completed_rounds += 1
-            return _complete_loop_hitl(context)
+            return complete_loop_hitl(context)
         return PauseRequested(session_id="session-human-input")
 
-    snapshot, paused_events = _snapshot_after_hitl_pause(
-        _hitl_engine(
-            _loop_dsl(),
-            runtime_state=_new_runtime_state({}),
+    snapshot, paused_events = snapshot_after_hitl_pause(
+        hitl_engine(
+            loop_dsl(),
+            runtime_state=build_runtime_state({}),
             callback=pause_after_one_round,
         )
     )
@@ -862,10 +619,10 @@ def test_loop_hitl_runtime_state_round_trip_preserves_progress() -> None:
     frame_state = paused_state.container_frames()[0]
     deferred_tasks = paused_state.take_deferred_ready_tasks()
     resumed_events = list(
-        _hitl_engine(
-            _loop_dsl(),
+        hitl_engine(
+            loop_dsl(),
             runtime_state=RuntimeState.from_snapshot(snapshot),
-            callback=_complete_loop_hitl,
+            callback=complete_loop_hitl,
         ).run()
     )
     pause_requests = [
@@ -934,12 +691,12 @@ def test_version_2_full_graph_snapshot_restores_scoped_loop_frames() -> None:
     Version 2 materialized every frame from the complete workflow graph, so the
     root and live Loop frame both contain every node and positional ``edge_N``.
     """
-    assert json.loads(_V2_PAUSED_LOOP_SNAPSHOT)["container_frames"]
+    assert json.loads(V2_PAUSED_LOOP_SNAPSHOT)["container_frames"]
     resumed_events = list(
-        _hitl_engine(
-            _loop_dsl(),
-            runtime_state=RuntimeState.from_snapshot(_V2_PAUSED_LOOP_SNAPSHOT),
-            callback=_complete_loop_hitl,
+        hitl_engine(
+            loop_dsl(),
+            runtime_state=RuntimeState.from_snapshot(V2_PAUSED_LOOP_SNAPSHOT),
+            callback=complete_loop_hitl,
         ).run()
     )
 
@@ -954,7 +711,7 @@ def test_version_2_full_graph_snapshot_restores_scoped_loop_frames() -> None:
 
 
 def test_version_1_child_task_is_rejected_before_worker_start() -> None:
-    initial_state = _new_runtime_state({})
+    initial_state = build_runtime_state({})
     snapshot = json.loads(initial_state.dumps())
     snapshot.update({
         "version": "1.0",
@@ -978,10 +735,10 @@ def test_version_1_child_task_is_rejected_before_worker_start() -> None:
         RuntimeError,
         match="child-frame tasks that cannot be restored without frame state",
     ):
-        _hitl_engine(
-            _loop_dsl(),
+        hitl_engine(
+            loop_dsl(),
             runtime_state=restored,
-            callback=_complete_loop_hitl,
+            callback=complete_loop_hitl,
         )
 
     assert restored.take_deferred_ready_tasks() == [
@@ -997,11 +754,11 @@ def test_paused_engine_can_resume_same_instance() -> None:
         callback_count += 1
         if callback_count == 2:
             return PauseRequested(session_id="session-second-round")
-        return _complete_loop_hitl(context)
+        return complete_loop_hitl(context)
 
-    engine = _hitl_engine(
-        _loop_dsl(),
-        runtime_state=_new_runtime_state({}),
+    engine = hitl_engine(
+        loop_dsl(),
+        runtime_state=build_runtime_state({}),
         callback=pause_second_round,
     )
 
@@ -1022,7 +779,7 @@ def test_paused_engine_can_resume_same_instance() -> None:
 
 def test_parallel_iteration_hitl_runtime_state_round_trip_preserves_order() -> None:
     start_inputs = {"items": ["alpha", "beta", "gamma"]}
-    runtime_state = _new_runtime_state(start_inputs)
+    runtime_state = build_runtime_state(start_inputs)
     alpha_started = Event()
 
     def pause_with_active_sibling(
@@ -1039,11 +796,11 @@ def test_parallel_iteration_hitl_runtime_state_round_trip_preserves_order() -> N
         while not runtime_state.graph_execution.paused:
             assert monotonic() < deadline
             sleep(0.001)
-        return _completed_hitl("alpha!")
+        return completed_hitl("alpha!")
 
-    snapshot, paused_events = _snapshot_after_hitl_pause(
-        _hitl_engine(
-            _iteration_dsl(),
+    snapshot, paused_events = snapshot_after_hitl_pause(
+        hitl_engine(
+            iteration_dsl(),
             runtime_state=runtime_state,
             callback=pause_with_active_sibling,
         )
@@ -1053,10 +810,10 @@ def test_parallel_iteration_hitl_runtime_state_round_trip_preserves_order() -> N
     frame_state = paused_state.container_frames()[0]
     deferred_tasks = paused_state.take_deferred_ready_tasks()
     resumed_events = list(
-        _hitl_engine(
-            _iteration_dsl(),
+        hitl_engine(
+            iteration_dsl(),
             runtime_state=RuntimeState.from_snapshot(snapshot),
-            callback=_complete_iteration_hitl,
+            callback=complete_iteration_hitl,
         ).run()
     )
     pause_requests = [
@@ -1130,7 +887,7 @@ def test_parallel_iteration_hitl_runtime_state_round_trip_preserves_order() -> N
 
 
 def test_deferred_resume_task_round_trips_and_resumes_parent_container() -> None:
-    runtime_state = _runtime_with_live_resume_task()
+    runtime_state = runtime_with_live_resume_task()
     runtime_state.graph_execution.paused = True
     for task in runtime_state.ready_queue.take_all():
         runtime_state.defer_ready_task(task)
@@ -1138,7 +895,7 @@ def test_deferred_resume_task_round_trips_and_resumes_parent_container() -> None
     restored_for_assert = RuntimeState.from_snapshot(snapshot)
     deferred_tasks = restored_for_assert.take_deferred_ready_tasks()
 
-    task_events = _resume_loop_snapshot(snapshot)
+    task_events = resume_loop_snapshot(snapshot)
 
     assert restored_for_assert.ready_queue.qsize() == 0
     assert any(isinstance(task, ResumeTask) for task in deferred_tasks)

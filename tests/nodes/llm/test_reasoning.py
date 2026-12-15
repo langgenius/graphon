@@ -3,7 +3,7 @@
 from graphon.nodes.llm.reasoning import FilterPiece, ThinkStreamFilter, split_reasoning
 
 
-def _feed_pieces(parts: list[str]) -> list[FilterPiece]:
+def filter_chunks(parts: list[str]) -> list[FilterPiece]:
     flt = ThinkStreamFilter()
     pieces: list[FilterPiece] = []
     for part in parts:
@@ -12,13 +12,15 @@ def _feed_pieces(parts: list[str]) -> list[FilterPiece]:
     return pieces
 
 
-def _feed_all(parts: list[str]) -> str:
-    return "".join(piece.chunk for piece in _feed_pieces(parts) if piece.kind == "text")
-
-
-def _feed_all_reasoning(parts: list[str]) -> str:
+def streamed_text(parts: list[str]) -> str:
     return "".join(
-        piece.chunk for piece in _feed_pieces(parts) if piece.kind == "reasoning"
+        piece.chunk for piece in filter_chunks(parts) if piece.kind == "text"
+    )
+
+
+def streamed_reasoning(parts: list[str]) -> str:
+    return "".join(
+        piece.chunk for piece in filter_chunks(parts) if piece.kind == "reasoning"
     )
 
 
@@ -46,34 +48,34 @@ def test_filter_preserves_piece_order_with_interleaved_text() -> None:
 
 
 def test_filter_passes_through_non_think_angle_brackets() -> None:
-    assert _feed_all(["<div>ok"]) == "<div>ok"
+    assert streamed_text(["<div>ok"]) == "<div>ok"
 
 
 def test_filter_passes_through_tags_with_think_prefix() -> None:
     assert (
-        _feed_all(["before<think", "ing>idea</thinking>after"])
+        streamed_text(["before<think", "ing>idea</thinking>after"])
         == "before<thinking>idea</thinking>after"
     )
 
 
 def test_filter_strips_tag_split_across_chunks() -> None:
-    assert _feed_all(["<thi", "nk>plan</thi", "nk>ans", "wer"]) == "answer"
+    assert streamed_text(["<thi", "nk>plan</thi", "nk>ans", "wer"]) == "answer"
 
 
 def test_filter_handles_tag_attributes() -> None:
-    assert _feed_all(['<think foo="x">p</think>hi']) == "hi"
+    assert streamed_text(['<think foo="x">p</think>hi']) == "hi"
 
 
 def test_filter_handles_multiple_blocks() -> None:
-    assert _feed_all(["<think>a</think>X<think>b</think>Y"]) == "XY"
+    assert streamed_text(["<think>a</think>X<think>b</think>Y"]) == "XY"
 
 
 def test_filter_drops_unclosed_trailing_think() -> None:
-    assert _feed_all(["hi<think>tail"]) == "hi"
+    assert streamed_text(["hi<think>tail"]) == "hi"
 
 
 def test_filter_strips_leading_whitespace_after_reasoning() -> None:
-    assert _feed_all(["<think>r</think>", "\n", "answer"]) == "answer"
+    assert streamed_text(["<think>r</think>", "\n", "answer"]) == "answer"
 
 
 def test_split_reasoning_strips_closed_block() -> None:
@@ -114,22 +116,22 @@ def test_split_reasoning_tagged_is_noop() -> None:
 
 
 def test_filter_is_case_insensitive() -> None:
-    assert _feed_all(["<THINK>x</THINK>y"]) == "y"
+    assert streamed_text(["<THINK>x</THINK>y"]) == "y"
 
 
 def test_filter_keeps_discarding_on_false_partial_close() -> None:
     # "</thi" looks like a closing tag start but turns into "</this", which is
     # still reasoning and must stay discarded.
-    assert _feed_all(["<think>a</thi", "s b</think>c"]) == "c"
+    assert streamed_text(["<think>a</thi", "s b</think>c"]) == "c"
 
 
 def test_filter_releases_dangling_open_bracket_as_literal() -> None:
     # A "<" that never grows into "<think" is literal text, not a held tag.
-    assert _feed_all(["a<", "b"]) == "a<b"
+    assert streamed_text(["a<", "b"]) == "a<b"
 
 
 def test_filter_keeps_malformed_open_tag_with_nested_bracket() -> None:
-    assert _feed_all(["x<think <y", ">secret</think>z"]) == (
+    assert streamed_text(["x<think <y", ">secret</think>z"]) == (
         "x<think <y>secret</think>z"
     )
 
@@ -137,7 +139,7 @@ def test_filter_keeps_malformed_open_tag_with_nested_bracket() -> None:
 def test_filter_releases_overlong_partial_open_tag_as_literal() -> None:
     partial = "<think " + ("x" * 600)
 
-    assert _feed_all(["a", partial, " end"]) == f"a{partial} end"
+    assert streamed_text(["a", partial, " end"]) == f"a{partial} end"
 
 
 def test_filter_handles_empty_input() -> None:
@@ -148,11 +150,11 @@ def test_filter_handles_empty_input() -> None:
 
 
 def test_filter_emits_nothing_for_reasoning_only_output() -> None:
-    assert _feed_all(["<think>just reasoning</think>"]) == ""
+    assert streamed_text(["<think>just reasoning</think>"]) == ""
 
 
 def test_filter_strips_block_streamed_character_by_character() -> None:
-    assert _feed_all(list("<think>plan</think>answer")) == "answer"
+    assert streamed_text(list("<think>plan</think>answer")) == "answer"
 
 
 def test_split_reasoning_is_case_insensitive() -> None:
@@ -181,20 +183,20 @@ def test_split_reasoning_keeps_malformed_open_tag_with_nested_bracket() -> None:
 
 
 def test_filter_streams_reasoning_of_single_block() -> None:
-    assert _feed_all_reasoning(["<think>plan</think>answer"]) == "plan"
+    assert streamed_reasoning(["<think>plan</think>answer"]) == "plan"
 
 
 def test_filter_streams_reasoning_split_across_chunks() -> None:
-    assert _feed_all_reasoning(["<thi", "nk>plan</thi", "nk>ans", "wer"]) == "plan"
+    assert streamed_reasoning(["<thi", "nk>plan</thi", "nk>ans", "wer"]) == "plan"
 
 
 def test_filter_streams_reasoning_with_tag_attributes() -> None:
-    assert _feed_all_reasoning(['<think foo="x">p</think>hi']) == "p"
+    assert streamed_reasoning(['<think foo="x">p</think>hi']) == "p"
 
 
 def test_filter_streams_reasoning_of_multiple_blocks_concatenated() -> None:
     # Live stream concatenates without the "\n" join split_reasoning applies.
-    assert _feed_all_reasoning(["<think>a</think>X<think>b</think>Y"]) == "ab"
+    assert streamed_reasoning(["<think>a</think>X<think>b</think>Y"]) == "ab"
 
 
 def test_filter_streams_unclosed_trailing_reasoning_on_finalize() -> None:
@@ -219,14 +221,14 @@ def test_filter_streams_reasoning_held_partial_close_on_finalize() -> None:
 
 def test_filter_streams_reasoning_across_false_partial_close() -> None:
     # "</thi" that grows into "</this" stays reasoning, content after too.
-    assert _feed_all_reasoning(["<think>a</thi", "s b</think>c"]) == "a</this b"
-    assert _feed_all(["<think>a</thi", "s b</think>c"]) == "c"
+    assert streamed_reasoning(["<think>a</thi", "s b</think>c"]) == "a</this b"
+    assert streamed_text(["<think>a</thi", "s b</think>c"]) == "c"
 
 
 def test_filter_streams_no_reasoning_without_think() -> None:
-    assert _feed_all_reasoning(["plain ", "text"]) == ""
+    assert streamed_reasoning(["plain ", "text"]) == ""
 
 
 def test_filter_streams_reasoning_only_output() -> None:
-    assert _feed_all_reasoning(["<think>just reasoning</think>"]) == "just reasoning"
-    assert _feed_all(["<think>just reasoning</think>"]) == ""
+    assert streamed_reasoning(["<think>just reasoning</think>"]) == "just reasoning"
+    assert streamed_text(["<think>just reasoning</think>"]) == ""

@@ -10,7 +10,7 @@ from graphon.dsl.entities import DslCodeSettings
 from graphon.nodes.code.entities import CodeLanguage
 
 
-class _Response:
+class StubResponse:
     def __init__(self, *, status_code: int, payload: dict[str, Any]) -> None:
         self.status_code = status_code
         self._payload = payload
@@ -24,10 +24,10 @@ def test_sandbox_code_executor_posts_dify_sandbox_payload(
 ) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_post(url: str, **kwargs: Any) -> _Response:
+    def fake_post(url: str, **kwargs: Any) -> StubResponse:
         captured["url"] = url
         captured.update(kwargs)
-        return _Response(
+        return StubResponse(
             status_code=HTTPStatus.OK,
             payload={
                 "code": 0,
@@ -64,8 +64,8 @@ def test_sandbox_code_executor_posts_dify_sandbox_payload(
 def test_sandbox_code_executor_reports_sandbox_runtime_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fake_post(_url: str, **_: Any) -> _Response:
-        return _Response(
+    def fake_post(_url: str, **_: Any) -> StubResponse:
+        return StubResponse(
             status_code=HTTPStatus.OK,
             payload={"code": 0, "data": {"stdout": "", "error": "boom"}},
         )

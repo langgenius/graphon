@@ -37,10 +37,11 @@ from graphon.runtime.container_state import (
     CustomContainerFrameState,
 )
 from graphon.runtime.ready_queue import ResumeTask
+from tests.helpers.graphs import edge_config, node_config
 from tests.helpers.workflow_events import final_outputs
 
 
-class _WorkflowNode(Node[BaseNodeData]):
+class WorkflowNode(Node[BaseNodeData]):
     node_type = "test-variable-scope-workflow"
     execution_type = NodeExecutionType.CONTAINER
 
@@ -63,7 +64,7 @@ class _WorkflowNode(Node[BaseNodeData]):
         )
 
 
-class _WaitNode(Node[BaseNodeData]):
+class WaitNode(Node[BaseNodeData]):
     node_type = "test-variable-scope-wait"
 
     @classmethod
@@ -79,15 +80,15 @@ class _WaitNode(Node[BaseNodeData]):
 
 
 @dataclass(frozen=True)
-class _NodeFactory:
+class StubNodeFactory:
     state: RuntimeState
     signals: Mapping[str, Event]
     graph_config: Mapping[str, Any] = field(default_factory=dict)
 
-    def with_runtime_state(self, runtime_state: RuntimeState) -> _NodeFactory:
+    def with_runtime_state(self, runtime_state: RuntimeState) -> StubNodeFactory:
         return replace(self, state=runtime_state)
 
-    def with_graph_config(self, graph_config: Mapping[str, Any]) -> _NodeFactory:
+    def with_graph_config(self, graph_config: Mapping[str, Any]) -> StubNodeFactory:
         return replace(self, graph_config=graph_config)
 
     @staticmethod
@@ -100,8 +101,8 @@ class _NodeFactory:
                 IterationNode,
                 IterationStartNode,
                 VariableAssignerNode,
-                _WorkflowNode,
-                _WaitNode,
+                WorkflowNode,
+                WaitNode,
             )
             if node_class.node_type == node_config["data"].type
         )
@@ -126,24 +127,16 @@ class _NodeFactory:
         )
 
 
-def _build_node_config(node_id: str, node_type: str, **data: Any) -> dict[str, Any]:
-    return {"id": node_id, "data": {"type": node_type, **data}}
-
-
-def _build_edge_config(source: str, target: str) -> dict[str, str]:
-    return {"source": source, "target": target}
-
-
-def _build_output_config(name: str, selector: list[str]) -> dict[str, Any]:
+def build_output_config(name: str, selector: list[str]) -> dict[str, Any]:
     return {"variable": name, "value_selector": selector}
 
 
-def _build_iteration_graph_config() -> dict[str, Any]:
+def build_iteration_graph_config() -> dict[str, Any]:
     return {
         "nodes": [
-            _build_node_config("start", "start"),
-            _build_node_config("main-ready", _WaitNode.node_type),
-            _build_node_config(
+            node_config("start", "start"),
+            node_config("main-ready", WaitNode.node_type),
+            node_config(
                 "iteration",
                 "iteration",
                 start_node_id="iteration-start",
@@ -151,10 +144,8 @@ def _build_iteration_graph_config() -> dict[str, Any]:
                 output_selector=["session", "status"],
                 flatten_output=False,
             ),
-            _build_node_config(
-                "iteration-start", "iteration-start", container_id="iteration"
-            ),
-            _build_node_config(
+            node_config("iteration-start", "iteration-start", container_id="iteration"),
+            node_config(
                 "assign",
                 "assigner",
                 version="2",
@@ -173,28 +164,28 @@ def _build_iteration_graph_config() -> dict[str, Any]:
                     )
                 ],
             ),
-            _build_node_config(
+            node_config(
                 "end",
                 "end",
                 outputs=[
-                    _build_output_config("status", ["session", "status"]),
-                    _build_output_config("conversation", ["conversation", "status"]),
-                    _build_output_config("counter", ["start", "counter"]),
-                    _build_output_config("inside", ["iteration", "output"]),
+                    build_output_config("status", ["session", "status"]),
+                    build_output_config("conversation", ["conversation", "status"]),
+                    build_output_config("counter", ["start", "counter"]),
+                    build_output_config("inside", ["iteration", "output"]),
                 ],
             ),
         ],
         "edges": [
-            _build_edge_config("start", "main-ready"),
-            _build_edge_config("main-ready", "iteration"),
-            _build_edge_config("iteration-start", "assign"),
-            _build_edge_config("iteration", "end"),
+            edge_config("start", "main-ready"),
+            edge_config("main-ready", "iteration"),
+            edge_config("iteration-start", "assign"),
+            edge_config("iteration", "end"),
         ],
     }
 
 
-class _WorkflowHandler:
-    node_type = _WorkflowNode.node_type
+class WorkflowHandler:
+    node_type = WorkflowNode.node_type
 
     def __init__(
         self,
@@ -242,19 +233,19 @@ class _WorkflowHandler:
             graph_execution=parent_frame.state.graph_execution,
         )
         graph_config = (
-            _build_iteration_graph_config()
+            build_iteration_graph_config()
             if is_main
             else {
                 "nodes": [
-                    _build_node_config("start", "start"),
-                    _build_node_config(self.sibling_node_id, _WaitNode.node_type),
+                    node_config("start", "start"),
+                    node_config(self.sibling_node_id, WaitNode.node_type),
                 ],
-                "edges": [_build_edge_config("start", self.sibling_node_id)],
+                "edges": [edge_config("start", self.sibling_node_id)],
             }
         )
         graph = Graph.init(
             graph_config=graph_config,
-            node_factory=_NodeFactory(state, self.signals),
+            node_factory=StubNodeFactory(state, self.signals),
             root_node_id="start",
         )
         frame = self.frames.create(
@@ -319,7 +310,7 @@ class _WorkflowHandler:
         raise AssertionError(msg)
 
 
-def _run_workflow(
+def run_workflow(
     *,
     root_graph_kind: Literal["builder", "config"] = "config",
     root_node_id: str = "source",
@@ -337,28 +328,28 @@ def _run_workflow(
     pool.add([root_node_id, "status"], "pending")
     state = RuntimeState(workflow_id="scope-test", variable_pool=pool, start_at=1)
     node_configs = [
-        _build_node_config(root_node_id, "start"),
-        _build_node_config("main-tool", _WorkflowNode.node_type),
-        _build_node_config(
+        node_config(root_node_id, "start"),
+        node_config("main-tool", WorkflowNode.node_type),
+        node_config(
             "end",
             "end",
             outputs=[
-                _build_output_config(name, ["main-tool", name])
+                build_output_config(name, ["main-tool", name])
                 for name in ("status", "conversation", "counter", "inside")
             ],
         ),
     ]
     edge_configs = [
-        _build_edge_config(root_node_id, "main-tool"),
-        _build_edge_config("main-tool", "end"),
+        edge_config(root_node_id, "main-tool"),
+        edge_config("main-tool", "end"),
     ]
     if sibling_state != "absent":
-        node_configs.append(_build_node_config("sibling-tool", _WorkflowNode.node_type))
+        node_configs.append(node_config("sibling-tool", WorkflowNode.node_type))
         edge_configs.extend([
-            _build_edge_config(root_node_id, "sibling-tool"),
-            _build_edge_config("sibling-tool", "end"),
+            edge_config(root_node_id, "sibling-tool"),
+            edge_config("sibling-tool", "end"),
         ])
-    factory = _NodeFactory(state, signals)
+    factory = StubNodeFactory(state, signals)
     if root_graph_kind == "builder":
         start, tool, end = [
             factory.create_node(NodeConfigDictAdapter.validate_python(node_config))
@@ -376,7 +367,7 @@ def _run_workflow(
         state,
         workers=3,
         container_handler_factories=[
-            lambda frames: _WorkflowHandler(
+            lambda frames: WorkflowHandler(
                 frames,
                 signals=signals,
                 inherit_pool=inherit_pool,
@@ -398,7 +389,7 @@ def _run_workflow(
 def test_iteration_preserves_inherited_node_variables(
     root_graph_kind: Literal["builder", "config"], serialize_pool: bool
 ) -> None:
-    outputs = _run_workflow(
+    outputs = run_workflow(
         root_graph_kind=root_graph_kind,
         root_node_id="session",
         inherit_pool=True,
@@ -411,7 +402,7 @@ def test_iteration_preserves_inherited_node_variables(
 def test_independent_workflow_host_variable_can_match_ancestor_node(
     serialize_pool: bool,
 ) -> None:
-    outputs = _run_workflow(root_node_id="session", serialize_pool=serialize_pool)
+    outputs = run_workflow(root_node_id="session", serialize_pool=serialize_pool)
     assert outputs["status"] == "done"
 
 
@@ -427,7 +418,5 @@ def test_independent_workflow_host_variable_can_match_ancestor_node(
 def test_sibling_workflow_does_not_change_host_variable_writes(
     sibling_state: Literal["absent", "running", "finished"], sibling_node_id: str
 ) -> None:
-    outputs = _run_workflow(
-        sibling_state=sibling_state, sibling_node_id=sibling_node_id
-    )
+    outputs = run_workflow(sibling_state=sibling_state, sibling_node_id=sibling_node_id)
     assert outputs["status"] == "done"

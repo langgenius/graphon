@@ -60,17 +60,6 @@ from .template_prompts import (
 )
 
 
-class _PassthroughPromptMessageSerializer:
-    def serialize(
-        self,
-        *,
-        model_mode: Any,
-        prompt_messages: Sequence[PromptMessage],
-    ) -> Any:
-        _ = model_mode
-        return list(prompt_messages)
-
-
 @dataclass(frozen=True)
 class _QuestionClassifierRunContext:
     inputs: dict[str, Any]
@@ -145,7 +134,7 @@ class QuestionClassifierNode(Node[QuestionClassifierNodeData]):
         self._llm_file_saver = resolved_dependencies.llm_file_saver
         self._prompt_message_serializer = (
             resolved_dependencies.prompt_message_serializer
-            or _PassthroughPromptMessageSerializer()
+            or llm_utils.PassthroughPromptMessageSerializer()
         )
 
     @classmethod

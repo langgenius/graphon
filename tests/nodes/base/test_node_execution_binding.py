@@ -8,7 +8,7 @@ from graphon.runtime.runtime_state import RuntimeState
 from tests.helpers import build_init_params, build_variable_pool
 
 
-class _RunnableNode(Node[BaseNodeData]):
+class RunnableNode(Node[BaseNodeData]):
     node_type = BuiltinNodeTypes.CODE
 
     @classmethod
@@ -20,7 +20,7 @@ class _RunnableNode(Node[BaseNodeData]):
 
 
 def test_node_run_requires_bound_execution_id() -> None:
-    node = _RunnableNode(
+    node = RunnableNode(
         node_id="node",
         data=BaseNodeData(type=BuiltinNodeTypes.CODE),
         init_params=build_init_params(),

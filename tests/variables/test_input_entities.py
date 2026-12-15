@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from graphon.variables.input_entities import VariableEntity, VariableEntityType
 
-_VALID_SCHEMA: dict = {
+VALID_SCHEMA: dict = {
     "type": "object",
     "properties": {
         "name": {"type": "string"},
@@ -15,7 +15,7 @@ _VALID_SCHEMA: dict = {
 }
 
 
-def _make_payload(json_schema: Any) -> dict[str, Any]:
+def make_payload(json_schema: Any) -> dict[str, Any]:
     return {
         "variable": "profile",
         "label": "profile",
@@ -26,8 +26,8 @@ def _make_payload(json_schema: Any) -> dict[str, Any]:
 
 class TestValidateJsonSchema:
     def test_accepts_dict_input(self) -> None:
-        entity = VariableEntity.model_validate(_make_payload(_VALID_SCHEMA))
-        assert entity.json_schema == _VALID_SCHEMA
+        entity = VariableEntity.model_validate(make_payload(VALID_SCHEMA))
+        assert entity.json_schema == VALID_SCHEMA
 
     def test_accepts_json_string_input(self) -> None:
         # The frontend's code editor persists the schema as a raw JSON string.
@@ -41,49 +41,49 @@ class TestValidateJsonSchema:
             '  "required": ["name"]\n'
             "}"
         )
-        entity = VariableEntity.model_validate(_make_payload(raw))
-        assert entity.json_schema == _VALID_SCHEMA
+        entity = VariableEntity.model_validate(make_payload(raw))
+        assert entity.json_schema == VALID_SCHEMA
 
     def test_treats_none_as_none(self) -> None:
-        entity = VariableEntity.model_validate(_make_payload(None))
+        entity = VariableEntity.model_validate(make_payload(None))
         assert entity.json_schema is None
 
     def test_treats_empty_string_as_none(self) -> None:
         # Frontend "clear schema" sends "" rather than removing the field;
         # treating it as None matches the user's intent of "no constraint".
-        entity = VariableEntity.model_validate(_make_payload(""))
+        entity = VariableEntity.model_validate(make_payload(""))
         assert entity.json_schema is None
 
     def test_treats_whitespace_string_as_none(self) -> None:
-        entity = VariableEntity.model_validate(_make_payload("  \n\t  "))
+        entity = VariableEntity.model_validate(make_payload("  \n\t  "))
         assert entity.json_schema is None
 
     def test_rejects_malformed_json_string(self) -> None:
         with pytest.raises(ValidationError) as exc_info:
-            VariableEntity.model_validate(_make_payload('{"type": "object"'))
+            VariableEntity.model_validate(make_payload('{"type": "object"'))
         assert "not valid JSON" in str(exc_info.value)
 
     @pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
     def test_rejects_non_standard_json_constant(self, constant: str) -> None:
         with pytest.raises(ValidationError) as exc_info:
             VariableEntity.model_validate(
-                _make_payload(f'{{"type": "number", "minimum": {constant}}}'),
+                make_payload(f'{{"type": "number", "minimum": {constant}}}'),
             )
         assert "invalid constant" in str(exc_info.value)
 
     def test_rejects_non_object_non_string_input(self) -> None:
         with pytest.raises(ValidationError) as exc_info:
-            VariableEntity.model_validate(_make_payload(123))
+            VariableEntity.model_validate(make_payload(123))
         assert "must be a JSON object" in str(exc_info.value)
 
     def test_rejects_semantically_invalid_schema(self) -> None:
         bad_schema = {"type": "not_a_real_type"}
         with pytest.raises(ValidationError) as exc_info:
-            VariableEntity.model_validate(_make_payload(bad_schema))
+            VariableEntity.model_validate(make_payload(bad_schema))
         assert "Invalid JSON schema" in str(exc_info.value)
 
     def test_rejects_semantically_invalid_schema_from_string(self) -> None:
         bad_schema_str = '{"type": "not_a_real_type"}'
         with pytest.raises(ValidationError) as exc_info:
-            VariableEntity.model_validate(_make_payload(bad_schema_str))
+            VariableEntity.model_validate(make_payload(bad_schema_str))
         assert "Invalid JSON schema" in str(exc_info.value)

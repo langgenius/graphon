@@ -99,7 +99,7 @@ from graphon.runtime.variable_pool import VariablePool
 from graphon.variables.variables import IntegerVariable, StringVariable
 
 
-def _variable_value(
+def variable_value(
     runtime_state: RuntimeState,
     selector: list[str],
 ) -> object:
@@ -108,7 +108,7 @@ def _variable_value(
     return variable.to_object()
 
 
-def _execution_frame(
+def execution_frame(
     *,
     frame_id: str,
     graph: Graph,
@@ -132,13 +132,13 @@ def _execution_frame(
     )
 
 
-def _event_processor(
+def build_event_processor(
     *,
     graph_execution: object,
     event_stream: object,
     frame_registry: FrameRegistry,
 ) -> NodeEventProcessor:
-    container_handlers = _container_handlers(
+    container_handlers = build_container_handlers(
         frame_registry=frame_registry,
     )
     return NodeEventProcessor(
@@ -149,13 +149,13 @@ def _event_processor(
     )
 
 
-def _event_processor_with_container(
+def event_processor_with_container(
     *,
     graph_execution: object,
     event_stream: object,
     frame_registry: FrameRegistry,
 ) -> tuple[NodeEventProcessor, dict[str, ContainerHandler]]:
-    container_handlers = _container_handlers(
+    container_handlers = build_container_handlers(
         frame_registry=frame_registry,
     )
     return (
@@ -169,7 +169,7 @@ def _event_processor_with_container(
     )
 
 
-def _container_handlers(
+def build_container_handlers(
     *,
     frame_registry: FrameRegistry,
 ) -> dict[str, ContainerHandler]:
@@ -183,7 +183,7 @@ def _container_handlers(
     }
 
 
-def _load_minimal_engine(
+def load_minimal_engine(
     *,
     command_channel: InMemoryChannel | None = None,
 ) -> Engine:
@@ -220,13 +220,13 @@ def _load_minimal_engine(
     )
 
 
-def _get_resume_task(ready_queue: InMemoryReadyQueue) -> ResumeTask:
+def get_resume_task(ready_queue: InMemoryReadyQueue) -> ResumeTask:
     task = ready_queue.get(timeout=0.01)
     assert isinstance(task, ResumeTask)
     return task
 
 
-def _start_iteration_await(
+def start_iteration(
     container_handler: ContainerHandler,
     runtime_state: RuntimeState,
     *,
@@ -261,7 +261,7 @@ def _start_iteration_await(
     )
 
 
-def _worker(
+def build_worker(
     *,
     ready_queue: InMemoryReadyQueue,
     dispatch_queue: queue.Queue[DispatchTask],
@@ -280,7 +280,7 @@ def _worker(
 
 
 @dataclass
-class _FrameNode:
+class FrameNode:
     id: str
     node_type: BuiltinNodeTypes
 
@@ -290,11 +290,11 @@ class _FrameNode:
     state: ClassVar[NodeState] = NodeState.UNKNOWN
 
 
-class _FrameFactory:
+class FrameNodeFactory:
     def with_graph_config(
         self,
         graph_config: Mapping[str, Any],
-    ) -> "_FrameFactory":
+    ) -> "FrameNodeFactory":
         """Accept graph scoping for this stateless frame test factory."""
         _ = graph_config
         return self
@@ -305,24 +305,24 @@ class _FrameFactory:
     ) -> NodeExecutionType:
         """Accept minimal frame configs and report their execution semantics."""
         _ = node_config
-        return _FrameNode.execution_type
+        return FrameNode.execution_type
 
     def with_runtime_state(
         self,
         runtime_state: RuntimeState,
-    ) -> "_FrameFactory":
+    ) -> "FrameNodeFactory":
         _ = runtime_state
         return self
 
-    def create_node(self, node_config: dict[str, object]) -> _FrameNode:
+    def create_node(self, node_config: dict[str, object]) -> FrameNode:
         node_data = cast(dict[str, object], node_config["data"])
-        return _FrameNode(
+        return FrameNode(
             str(node_config["id"]),
             cast(BuiltinNodeTypes, node_data["type"]),
         )
 
 
-class _ContainerFrameFactory(_FrameFactory):
+class ContainerNodeFactory(FrameNodeFactory):
     def validate_node(
         self,
         node_config: dict[str, object],
@@ -334,7 +334,7 @@ class _ContainerFrameFactory(_FrameFactory):
         return NodeExecutionType.EXECUTABLE
 
 
-def _node_config(
+def build_node_config(
     node_id: str,
     node_type: str,
     container_id: str = "",
@@ -491,21 +491,21 @@ def test_command_processor_directly_handles_builtin_commands() -> None:
     isolated_variable_pool = VariablePool()
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, MagicMock()),
             runtime_state=SimpleNamespace(variable_pool=variable_pool),
         ),
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="nested",
             graph=cast(Graph, MagicMock()),
             runtime_state=SimpleNamespace(variable_pool=nested_variable_pool),
         ),
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="isolated",
             graph=cast(Graph, MagicMock()),
             runtime_state=SimpleNamespace(variable_pool=isolated_variable_pool),
@@ -886,7 +886,7 @@ def test_worker_pool_pause_preserves_task_acquired_during_pause() -> None:  # ru
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(
                 Graph,
@@ -984,7 +984,7 @@ def test_worker_pool_runs_queued_siblings_with_fixed_workers() -> None:
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
@@ -1107,14 +1107,14 @@ def test_pause_requested_event_defers_current_task_for_resume() -> None:
     frame_registry = FrameRegistry()
     event_stream = MagicMock()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=root_graph,
             runtime_state=root_runtime_state,
         ),
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="child-frame",
             graph=child_graph,
             runtime_state=child_runtime_state,
@@ -1122,7 +1122,7 @@ def test_pause_requested_event_defers_current_task_for_resume() -> None:
         ),
     )
     scheduler.track_unfinished("human")
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=graph_execution,
         event_stream=cast(EventStream, event_stream),
         frame_registry=frame_registry,
@@ -1238,7 +1238,7 @@ def test_frame_registry_creates_child_frame_with_rebound_runtime() -> None:
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=root_graph,
             runtime_state=root_runtime_state,
@@ -1277,12 +1277,12 @@ def test_frame_registry_restores_child_frame() -> None:
     )
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=cast(Any, _FrameFactory()),
+        node_factory=cast(Any, FrameNodeFactory()),
         root_node_id="start",
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=root_graph,
             runtime_state=root_runtime_state,
@@ -1319,7 +1319,7 @@ def test_frame_registry_restores_child_frame() -> None:
     )
 
     assert child_frame.frame_id == "child-frame"
-    assert _variable_value(child_frame.state, ["child", "value"]) == ("saved")
+    assert variable_value(child_frame.state, ["child", "value"]) == ("saved")
     assert child_frame.state.outputs == {"answer": "saved"}
     assert child_frame.state.node_run_steps == 2
     assert child_frame.graph.nodes["start"].state == NodeState.TAKEN
@@ -1354,12 +1354,12 @@ def test_frame_registry_rejects_frame_state_with_missing_graph_state_ids() -> No
     )
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=cast(Any, _FrameFactory()),
+        node_factory=cast(Any, FrameNodeFactory()),
         root_node_id="start",
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=root_graph,
             runtime_state=root_runtime_state,
@@ -1418,12 +1418,12 @@ def test_frame_registry_copies_frame_runtime_data_from_state() -> None:
     )
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=cast(Any, _FrameFactory()),
+        node_factory=cast(Any, FrameNodeFactory()),
         root_node_id="start",
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=root_graph,
             runtime_state=root_runtime_state,
@@ -1502,13 +1502,13 @@ def test_worker_executes_node_from_ready_task() -> None:
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
         ),
     )
-    worker = _worker(
+    worker = build_worker(
         ready_queue=ready_queue,
         dispatch_queue=dispatch_queue,
         frame_registry=frame_registry,
@@ -1568,20 +1568,20 @@ def test_worker_resolves_node_from_task_frame() -> None:
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, root_graph),
             runtime_state=runtime_state,
         ),
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="child",
             graph=cast(Graph, child_graph),
             runtime_state=runtime_state,
         ),
     )
-    worker = _worker(
+    worker = build_worker(
         ready_queue=ready_queue,
         dispatch_queue=dispatch_queue,
         frame_registry=frame_registry,
@@ -1645,13 +1645,13 @@ def test_worker_binds_node_execution_id_from_task_frame() -> None:
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="child",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
         ),
     )
-    worker = _worker(
+    worker = build_worker(
         ready_queue=ready_queue,
         dispatch_queue=dispatch_queue,
         frame_registry=frame_registry,
@@ -1927,7 +1927,7 @@ def test_engine_terminal_abort_takes_precedence_over_pause() -> None:
     command_channel = InMemoryChannel()
     command_channel.send_command(PauseCommand(reason="wait"))
     command_channel.send_command(AbortCommand(reason="stop"))
-    engine = _load_minimal_engine(command_channel=command_channel)
+    engine = load_minimal_engine(command_channel=command_channel)
 
     events = list(engine.run())
 
@@ -1945,7 +1945,7 @@ def test_resume_rejects_task_for_missing_container_invocation() -> None:
     and leave workers stopped; otherwise a worker dies on ``KeyError`` and the
     dispatcher can incorrectly observe an empty scheduler as successful completion.
     """
-    engine = _load_minimal_engine()
+    engine = load_minimal_engine()
     runtime_state = engine.runtime_state
     runtime_state.graph_execution.start()
     resume_task = ResumeTask(
@@ -1981,13 +1981,13 @@ def test_event_processor_dispatches_task_event_payload() -> None:
     runtime_state = MagicMock()
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, MagicMock()),
             runtime_state=runtime_state,
         ),
     )
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=graph_execution,
         event_stream=cast(EventStream, event_stream),
         frame_registry=frame_registry,
@@ -2023,7 +2023,7 @@ def test_event_processor_stamps_frame_owner_on_node_and_edge_events() -> None:
     scheduler.process_node_success.return_value = (["next"], [taken, skipped])
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
@@ -2031,7 +2031,7 @@ def test_event_processor_stamps_frame_owner_on_node_and_edge_events() -> None:
             container_id="owner",
         ),
     )
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=graph_execution,
         event_stream=cast(EventStream, event_stream),
         frame_registry=frame_registry,
@@ -2081,13 +2081,13 @@ def test_loop_exception_preserves_default_outputs() -> None:
     event_stream = MagicMock()
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
         ),
     )
-    processor = _event_processor(
+    processor = build_event_processor(
         graph_execution=MagicMock(),
         event_stream=cast(EventStream, event_stream),
         frame_registry=frame_registry,
@@ -2151,24 +2151,24 @@ def test_parallel_iteration_preserves_aggregate_and_response_order() -> None:  #
     graph = SimpleNamespace(
         nodes={"iteration": iteration_node},
         graph_config=graph_config,
-        node_factory=_FrameFactory(),
+        node_factory=FrameNodeFactory(),
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
         ),
     )
     event_stream = MagicMock()
-    handler, container_handlers = _event_processor_with_container(
+    handler, container_handlers = event_processor_with_container(
         graph_execution=graph_execution,
         event_stream=cast(EventStream, event_stream),
         frame_registry=frame_registry,
     )
 
-    _start_iteration_await(
+    start_iteration(
         container_handlers["iteration"],
         runtime_state,
         invocation_id="iteration-invocation",
@@ -2206,7 +2206,7 @@ def test_parallel_iteration_preserves_aggregate_and_response_order() -> None:  #
         ),
     )
 
-    resume_task = _get_resume_task(ready_queue)
+    resume_task = get_resume_task(ready_queue)
     assert isinstance(resume_task.result, IterationFrameRequest)
     assert resume_task.result.indexes == (2,)
     container_handlers["iteration"].handle_request(
@@ -2252,7 +2252,7 @@ def test_parallel_iteration_preserves_aggregate_and_response_order() -> None:  #
         ),
     )
 
-    final_resume_task = _get_resume_task(ready_queue)
+    final_resume_task = get_resume_task(ready_queue)
     assert isinstance(final_resume_task.result, ContainerExecutionResult)
     assert final_resume_task.result.node_run_result.outputs["output"].to_object() == [
         "first",
@@ -2277,7 +2277,7 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
     ready_queue = InMemoryReadyQueue()
     graph_execution = GraphExecution(workflow_id="workflow")
     started_at = datetime.now(UTC).replace(tzinfo=None)
-    node_factory = cast(NodeFactory, _ContainerFrameFactory())
+    node_factory = cast(NodeFactory, ContainerNodeFactory())
     frame_registry = FrameRegistry()
     root_state = RuntimeState(
         workflow_id="workflow",
@@ -2291,7 +2291,7 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
         container_id="",
         graph=Graph.init(
             graph_config={
-                "nodes": [_node_config("tool", "workflow-tool")],
+                "nodes": [build_node_config("tool", "workflow-tool")],
                 "edges": [],
             },
             node_factory=node_factory,
@@ -2301,7 +2301,7 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
         state=root_state,
     )
     container_handlers = {
-        **_container_handlers(frame_registry=frame_registry),
+        **build_container_handlers(frame_registry=frame_registry),
         "workflow-tool": cast(ContainerHandler, MagicMock()),
     }
     processor = NodeEventProcessor(
@@ -2312,11 +2312,13 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
     )
 
     loop_node_configs = [
-        _node_config("loop-start", BuiltinNodeTypes.LOOP_START, "loop"),
-        _node_config("code", BuiltinNodeTypes.CODE, "loop"),
-        _node_config("iteration", BuiltinNodeTypes.ITERATION, "loop"),
-        _node_config("iteration-start", BuiltinNodeTypes.ITERATION_START, "iteration"),
-        _node_config("assign", BuiltinNodeTypes.VARIABLE_ASSIGNER, "iteration"),
+        build_node_config("loop-start", BuiltinNodeTypes.LOOP_START, "loop"),
+        build_node_config("code", BuiltinNodeTypes.CODE, "loop"),
+        build_node_config("iteration", BuiltinNodeTypes.ITERATION, "loop"),
+        build_node_config(
+            "iteration-start", BuiltinNodeTypes.ITERATION_START, "iteration"
+        ),
+        build_node_config("assign", BuiltinNodeTypes.VARIABLE_ASSIGNER, "iteration"),
     ]
     tool_workflow_pool = VariablePool()
     tool_workflow_pool.add(["start", "counter"], 1)
@@ -2335,8 +2337,8 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
         graph=Graph.init(
             graph_config={
                 "nodes": [
-                    _node_config("start", BuiltinNodeTypes.START),
-                    _node_config("loop", BuiltinNodeTypes.LOOP),
+                    build_node_config("start", BuiltinNodeTypes.START),
+                    build_node_config("loop", BuiltinNodeTypes.LOOP),
                     *loop_node_configs,
                 ],
                 "edges": [
@@ -2446,11 +2448,11 @@ def test_iteration_in_tool_workflow_passes_only_host_variable_writes() -> None:
             ),
         )
 
-    assert _variable_value(loop_round.state, ["start", "counter"]) == 1
-    assert _variable_value(loop_round.state, ["loop", "counter"]) == 1
-    assert _variable_value(loop_round.state, ["code", "result"]) == 1
-    assert _variable_value(loop_round.state, ["conversation", "status"]) == "done"
-    assert _variable_value(tool_workflow_state, ["conversation", "status"]) == "done"
+    assert variable_value(loop_round.state, ["start", "counter"]) == 1
+    assert variable_value(loop_round.state, ["loop", "counter"]) == 1
+    assert variable_value(loop_round.state, ["code", "result"]) == 1
+    assert variable_value(loop_round.state, ["conversation", "status"]) == "done"
+    assert variable_value(tool_workflow_state, ["conversation", "status"]) == "done"
 
 
 def test_terminated_iteration_waits_for_all_scheduled_frames() -> None:
@@ -2499,7 +2501,7 @@ def test_terminated_iteration_waits_for_all_scheduled_frames() -> None:
         parent_frame=parent_frame,
         run_state=run_state,
     )
-    resume_task = _get_resume_task(ready_queue)
+    resume_task = get_resume_task(ready_queue)
     assert isinstance(resume_task.result, ContainerExecutionResult)
     assert resume_task.result.node_run_result.error == "bad item"
 
@@ -2544,11 +2546,11 @@ def test_iteration_frame_completion_requests_next_index() -> None:
     graph = SimpleNamespace(
         nodes={"iteration": iteration_node},
         graph_config=graph_config,
-        node_factory=_FrameFactory(),
+        node_factory=FrameNodeFactory(),
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=cast(Graph, graph),
             runtime_state=runtime_state,
@@ -2557,7 +2559,7 @@ def test_iteration_frame_completion_requests_next_index() -> None:
     container_handler = IterationContainerHandler(
         frame_registry=frame_registry,
     )
-    _start_iteration_await(
+    start_iteration(
         container_handler,
         runtime_state,
         invocation_id="iteration-invocation",
@@ -2586,7 +2588,7 @@ def test_iteration_frame_completion_requests_next_index() -> None:
     assert isinstance(run_state, IterationRunState)
     assert run_state.completed_count == 1
     assert run_state.outputs["1"].to_object() == "second"
-    resume_task = _get_resume_task(ready_queue)
+    resume_task = get_resume_task(ready_queue)
     assert isinstance(resume_task.result, IterationFrameRequest)
     assert resume_task.result.indexes == (2,)
 

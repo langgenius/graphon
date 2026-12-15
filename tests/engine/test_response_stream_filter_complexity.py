@@ -14,22 +14,22 @@ from graphon.engine_events.graph import GraphRunStartedEvent
 from graphon.engine_events.node import NodeRunStreamChunkEvent
 from graphon.enums import BuiltinNodeTypes, NodeExecutionType
 from graphon.nodes.base.template import Template, TextSegment
-from tests.engine.test_response_stream_filter import (
-    _context,
-    _edge_taken,
-    _TestEdge,
-    _TestGraph,
-    _TestNode,
+from tests.helpers.filter_graph import (
+    StubEdge,
+    StubGraph,
+    StubNode,
+    edge_taken,
+    filter_context,
 )
 
-_STAGE_COUNTS = (6, 12, 24)
-_BYTES_PER_GRAPH_ITEM = 1024
+STAGE_COUNTS = (6, 12, 24)
+BYTES_PER_GRAPH_ITEM = 1024
 
 
-class _AdjacencyCallLimitGraph(_TestGraph):
+class AdjacencyCallLimitGraph(StubGraph):
     """Abort initialization before an exponential walk can hang the test worker."""
 
-    def __init__(self, graph: _TestGraph) -> None:
+    def __init__(self, graph: StubGraph) -> None:
         super().__init__(
             nodes=graph.nodes, edges=graph.edges, root_node_id=graph.root_node.id
         )
@@ -45,41 +45,41 @@ class _AdjacencyCallLimitGraph(_TestGraph):
             f"> {self.adjacency_call_limit} (V={len(self.nodes)}, E={len(self.edges)})"
         )
 
-    def get_outgoing_edges(self, node_id: str) -> Sequence[_TestEdge]:
+    def get_outgoing_edges(self, node_id: str) -> Sequence[StubEdge]:
         self._count_adjacency_call()
         return super().get_outgoing_edges(node_id)
 
-    def get_incoming_edges(self, node_id: str) -> Sequence[_TestEdge]:
+    def get_incoming_edges(self, node_id: str) -> Sequence[StubEdge]:
         self._count_adjacency_call()
         return super().get_incoming_edges(node_id)
 
 
-def _build_diamond_chain(stage_count: int) -> _TestGraph:
+def build_diamond_chain(stage_count: int) -> StubGraph:
     nodes = {
-        "start": _TestNode("start", execution_type=NodeExecutionType.ROOT),
-        "answer": _TestNode(
+        "start": StubNode("start", execution_type=NodeExecutionType.ROOT),
+        "answer": StubNode(
             "answer",
             execution_type=NodeExecutionType.RESPONSE,
             template=Template(segments=[TextSegment(text="done")]),
         ),
     }
-    edges = {"start-gate": _TestEdge("start-gate", "start", "gate-0")}
+    edges = {"start-gate": StubEdge("start-gate", "start", "gate-0")}
     for index in range(stage_count):
         node_id = f"gate-{index}"
-        nodes[node_id] = _TestNode(node_id, execution_type=NodeExecutionType.BRANCH)
+        nodes[node_id] = StubNode(node_id, execution_type=NodeExecutionType.BRANCH)
         target_node_id = f"gate-{index + 1}" if index + 1 < stage_count else "answer"
         for handle in ("true", "false"):
             edge_id = f"{node_id}-{handle}"
-            edge = _TestEdge(edge_id, node_id, target_node_id)
+            edge = StubEdge(edge_id, node_id, target_node_id)
             edge.source_handle = handle
             edges[edge_id] = edge
     # Parallel handles merge at every stage: V=n+2, E=2n+1, paths=2**n.
     assert len(nodes) == stage_count + 2
     assert len(edges) == 2 * stage_count + 1
-    return _TestGraph(nodes=nodes, edges=edges, root_node_id="start")
+    return StubGraph(nodes=nodes, edges=edges, root_node_id="start")
 
 
-def _collect_referenced_objects(root: object) -> dict[int, object]:
+def collect_referenced_objects(root: object) -> dict[int, object]:
     """Visit owned Python containers/instances without following code or classes."""
     objects_by_id: dict[int, object] = {}
     pending_objects = [root]
@@ -100,7 +100,7 @@ def _collect_referenced_objects(root: object) -> dict[int, object]:
     return objects_by_id
 
 
-def _measure_retained_bytes(
+def measure_retained_bytes(
     event_filter: ResponseStreamFilter, borrowed_object_ids: set[int]
 ) -> int:
     # Including rendering/session overhead with no buffered source payload makes
@@ -108,26 +108,26 @@ def _measure_retained_bytes(
     # only through the owned containers' reference slots, not their referents.
     return sum(
         sys.getsizeof(value)
-        for object_id, value in _collect_referenced_objects(event_filter).items()
+        for object_id, value in collect_referenced_objects(event_filter).items()
         if object_id not in borrowed_object_ids
     )
 
 
-@pytest.mark.parametrize("stage_count", _STAGE_COUNTS)
+@pytest.mark.parametrize("stage_count", STAGE_COUNTS)
 def test_diamond_initialization_and_retained_state_are_bounded(
     stage_count: int,
 ) -> None:
-    graph = _AdjacencyCallLimitGraph(_build_diamond_chain(stage_count))
-    context = _context(graph)
-    borrowed_object_ids = set(_collect_referenced_objects(context))
+    graph = AdjacencyCallLimitGraph(build_diamond_chain(stage_count))
+    context = filter_context(graph)
+    borrowed_object_ids = set(collect_referenced_objects(context))
     event_filter = ResponseStreamFilter()
     event_filter.initialize(context)
     assert 0 < graph.adjacency_calls <= graph.adjacency_call_limit
-    state_size_limit = _BYTES_PER_GRAPH_ITEM * (len(graph.nodes) + len(graph.edges))
+    state_size_limit = BYTES_PER_GRAPH_ITEM * (len(graph.nodes) + len(graph.edges))
 
     def assert_state_size_limits() -> None:
         assert (
-            _measure_retained_bytes(event_filter, borrowed_object_ids)
+            measure_retained_bytes(event_filter, borrowed_object_ids)
             <= state_size_limit
         )
         assert len(event_filter.dumps().encode()) <= state_size_limit
@@ -138,7 +138,7 @@ def test_diamond_initialization_and_retained_state_are_bounded(
         edge = graph.edges[f"gate-{index}-true"]
         list(
             event_filter.on_event(
-                _edge_taken(edge_id=edge.id, source_id=edge.tail, answer_id=edge.head)
+                edge_taken(edge_id=edge.id, source_id=edge.tail, target_id=edge.head)
             )
         )
         assert_state_size_limits()
@@ -146,9 +146,9 @@ def test_diamond_initialization_and_retained_state_are_bounded(
 
 def test_diamond_initialization_growth_ratios_do_not_increase() -> None:
     adjacency_call_counts = []
-    for stage_count in _STAGE_COUNTS:
-        graph = _AdjacencyCallLimitGraph(_build_diamond_chain(stage_count))
-        ResponseStreamFilter().initialize(_context(graph))
+    for stage_count in STAGE_COUNTS:
+        graph = AdjacencyCallLimitGraph(build_diamond_chain(stage_count))
+        ResponseStreamFilter().initialize(filter_context(graph))
         adjacency_call_counts.append(graph.adjacency_calls)
     small_calls, medium_calls, large_calls = adjacency_call_counts
     assert small_calls > 0
@@ -158,13 +158,13 @@ def test_diamond_initialization_growth_ratios_do_not_increase() -> None:
     assert large_calls * small_calls <= medium_calls * medium_calls
 
 
-@pytest.mark.parametrize("stage_count", _STAGE_COUNTS)
+@pytest.mark.parametrize("stage_count", STAGE_COUNTS)
 def test_diamond_emits_complete_sequence_before_all_blocking_edges_are_taken(
     stage_count: int,
 ) -> None:
-    graph = _AdjacencyCallLimitGraph(_build_diamond_chain(stage_count))
+    graph = AdjacencyCallLimitGraph(build_diamond_chain(stage_count))
     event_filter = ResponseStreamFilter()
-    event_filter.initialize(_context(graph))
+    event_filter.initialize(filter_context(graph))
     started = GraphRunStartedEvent()
     output_events: list[EngineEvent] = list(event_filter.on_event(started))
     assert output_events == [started]
@@ -182,7 +182,7 @@ def test_diamond_emits_complete_sequence_before_all_blocking_edges_are_taken(
         edge = graph.edges[f"gate-{index}-true"]
         emitted_events = list(
             event_filter.on_event(
-                _edge_taken(edge_id=edge.id, source_id=edge.tail, answer_id=edge.head)
+                edge_taken(edge_id=edge.id, source_id=edge.tail, target_id=edge.head)
             )
         )
         expected_events = (
@@ -210,8 +210,8 @@ def test_diamond_emits_complete_sequence_before_all_blocking_edges_are_taken(
         assert (
             list(
                 event_filter.on_event(
-                    _edge_taken(
-                        edge_id=edge.id, source_id=edge.tail, answer_id=edge.head
+                    edge_taken(
+                        edge_id=edge.id, source_id=edge.tail, target_id=edge.head
                     )
                 )
             )

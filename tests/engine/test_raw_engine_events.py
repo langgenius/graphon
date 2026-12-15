@@ -19,11 +19,11 @@ from graphon.enums import BuiltinNodeTypes, NodeExecutionType
 from graphon.node_events.base import NodeRunResult
 
 
-def _now() -> datetime:
+def now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _root_frame(
+def root_frame(
     *,
     graph: object,
     state: object,
@@ -43,7 +43,7 @@ def _root_frame(
     return frame_registry
 
 
-def _event_processor(
+def build_event_processor(
     *,
     graph_execution: object,
     event_stream: object,
@@ -59,10 +59,10 @@ def _event_processor(
 
 def test_event_processor_collects_raw_stream_chunk_without_coordinator() -> None:
     event_stream = MagicMock()
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=cast(Any, MagicMock()),
         event_stream=cast(Any, event_stream),
-        frame_registry=_root_frame(
+        frame_registry=root_frame(
             graph=MagicMock(),
             state=MagicMock(),
             scheduler=MagicMock(),
@@ -89,10 +89,10 @@ def test_event_processor_collects_reasoning_chunk_without_warning(
     # Reasoning chunks must hit the registered collect-only group, not the
     # default fallback that warns once per chunk.
     event_stream = MagicMock()
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=cast(Any, MagicMock()),
         event_stream=cast(Any, event_stream),
-        frame_registry=_root_frame(
+        frame_registry=root_frame(
             graph=MagicMock(),
             state=MagicMock(),
             scheduler=MagicMock(),
@@ -138,10 +138,10 @@ def test_event_processor_collects_traversal_events_before_node_success() -> None
     )
     scheduler = MagicMock()
     scheduler.process_node_success.return_value = ([], [edge_event])
-    handler = _event_processor(
+    handler = build_event_processor(
         graph_execution=cast(Any, graph_execution),
         event_stream=cast(Any, event_stream),
-        frame_registry=_root_frame(
+        frame_registry=root_frame(
             graph=graph,
             state=runtime_state,
             scheduler=scheduler,
@@ -152,8 +152,8 @@ def test_event_processor_collects_traversal_events_before_node_success() -> None
         id="run-1",
         node_id="node-1",
         node_type=BuiltinNodeTypes.CODE,
-        start_at=_now(),
-        finished_at=_now(),
+        start_at=now(),
+        finished_at=now(),
         node_run_result=NodeRunResult(outputs={"answer": "hello"}),
     )
 

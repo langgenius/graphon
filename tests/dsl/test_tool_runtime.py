@@ -20,7 +20,7 @@ from graphon.nodes.tool_runtime_entities import ToolRuntimeMessage
 from tests.helpers.builders import build_variable_pool
 
 
-def _node_data() -> ToolNodeData:
+def search_tool_data() -> ToolNodeData:
     return ToolNodeData.model_validate({
         "type": BuiltinNodeTypes.TOOL,
         "title": "Tool",
@@ -91,7 +91,7 @@ def test_slim_tool_runtime_uses_runtime_parameters_and_dify_merge_order() -> Non
     variable_pool = build_variable_pool(variables=[(["sys", "query"], "Graphon")])
     handle = runtime.get_runtime(
         node_id="tool",
-        node_data=_node_data(),
+        node_data=search_tool_data(),
         variable_pool=variable_pool,
     )
 

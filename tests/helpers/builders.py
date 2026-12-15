@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from graphon.runtime.init_params import InitParams
+from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
 from graphon.variables.variables import Variable
 
@@ -68,3 +69,12 @@ def build_variable_pool(
         variable_pool.add(selector, value)
 
     return variable_pool
+
+
+def build_runtime_state(start_inputs: Mapping[str, object]) -> RuntimeState:
+    variable_pool = VariablePool()
+    variable_pool.add(("sys", "workflow_execution_id"), "workflow-execution")
+    for key, value in start_inputs.items():
+        variable_pool.add(("start", key), value)
+        variable_pool.add(("sys", key), value)
+    return RuntimeState(workflow_id="workflow", variable_pool=variable_pool, start_at=0)

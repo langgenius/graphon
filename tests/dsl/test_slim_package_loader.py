@@ -13,7 +13,7 @@ from graphon.model_runtime.entities.model_entities import ModelFeature
 
 def test_slim_package_loader_selects_requested_provider(tmp_path: Path) -> None:
     plugin_root = tmp_path / "plugin"
-    _write_multi_provider_plugin(plugin_root)
+    write_multi_provider_plugin(plugin_root)
 
     loader = SlimPackageLoader(
         SlimConfig(
@@ -105,7 +105,7 @@ def test_slim_package_loader_preserves_model_feature_tri_state(
     assert model.features == expected_features
 
 
-def _write_multi_provider_plugin(plugin_root: Path) -> None:
+def write_multi_provider_plugin(plugin_root: Path) -> None:
     (plugin_root / "_assets").mkdir(parents=True, exist_ok=True)
     (plugin_root / "provider").mkdir(parents=True, exist_ok=True)
     (plugin_root / "models" / "llm").mkdir(parents=True, exist_ok=True)

@@ -43,19 +43,16 @@ from graphon.nodes.human_input.entities import (
     PauseRequested,
 )
 from graphon.runtime.runtime_state import RuntimeState
-from tests.engine.test_runtime_state_serialization import (
-    _completed_hitl,
-    _hitl_engine,
-    _new_runtime_state,
-)
+from tests.helpers.builders import build_runtime_state
+from tests.helpers.human_input import completed_hitl, hitl_engine
 from tests.helpers.workflow_events import final_outputs
 
-_FIXTURES = Path(__file__).with_name("fixtures")
-_DSL = (_FIXTURES / "response_pause_workflow.yml").read_text()
-_COMPLETE_TEXT = "before|alpha|middle|beta|after|tail"
+FIXTURES = Path(__file__).with_name("fixtures")
+DSL = (FIXTURES / "response_pause_workflow.yml").read_text()
+COMPLETE_TEXT = "before|alpha|middle|beta|after|tail"
 
 
-class _SavedChunk(BaseModel):
+class SavedChunk(BaseModel):
     """Root stream data; synthetic presentation IDs are not a resume contract."""
 
     node_id: str
@@ -64,31 +61,31 @@ class _SavedChunk(BaseModel):
     is_final: bool
 
 
-class _SavedPause(BaseModel):
+class SavedPause(BaseModel):
     runtime: str
     response_filter: str
-    chunks: list[_SavedChunk]
+    chunks: list[SavedChunk]
     pause: GraphRunPausedEvent
     started_nodes: dict[str, str]
     completed_nodes: list[str]
 
 
-class _PauseCheckpoints(BaseModel):
+class PauseCheckpoints(BaseModel):
     writer_commit: str
-    first: _SavedPause
-    second: _SavedPause
-    command: _SavedPause
+    first: SavedPause
+    second: SavedPause
+    command: SavedPause
 
 
-def _collect_stream_chunks(events: list[EngineEvent]) -> list[_SavedChunk]:
+def collect_stream_chunks(events: list[EngineEvent]) -> list[SavedChunk]:
     return [
-        _SavedChunk.model_validate(event.model_dump())
+        SavedChunk.model_validate(event.model_dump())
         for event in events
         if isinstance(event, NodeRunStreamChunkEvent)
     ]
 
 
-def _run_with_response_filter(
+def run_with_response_filter(
     engine: Engine, stream_filter: ResponseStreamFilter
 ) -> list[EngineEvent]:
     return list(
@@ -100,10 +97,10 @@ def _run_with_response_filter(
     )
 
 
-def _capture_pause(engine: Engine, stream_filter: ResponseStreamFilter) -> _SavedPause:
-    events = _run_with_response_filter(engine, stream_filter)
+def capture_pause(engine: Engine, stream_filter: ResponseStreamFilter) -> SavedPause:
+    events = run_with_response_filter(engine, stream_filter)
     assert isinstance(events[-1], GraphRunPausedEvent)
-    return _SavedPause(
+    return SavedPause(
         completed_nodes=[
             event.node_id
             for event in events
@@ -111,7 +108,7 @@ def _capture_pause(engine: Engine, stream_filter: ResponseStreamFilter) -> _Save
         ],
         runtime=engine.runtime_state.dumps(),
         response_filter=stream_filter.dumps(),
-        chunks=_collect_stream_chunks(events),
+        chunks=collect_stream_chunks(events),
         pause=events[-1],
         started_nodes={
             event.node_id: event.id
@@ -121,42 +118,42 @@ def _capture_pause(engine: Engine, stream_filter: ResponseStreamFilter) -> _Save
     )
 
 
-def _restore_pause(
-    saved: _SavedPause, callback: HITLCallback
+def restore_pause(
+    saved: SavedPause, callback: HITLCallback
 ) -> tuple[Engine, ResponseStreamFilter]:
-    engine = _hitl_engine(
-        _DSL, runtime_state=RuntimeState.from_snapshot(saved.runtime), callback=callback
+    engine = hitl_engine(
+        DSL, runtime_state=RuntimeState.from_snapshot(saved.runtime), callback=callback
     )
     stream_filter = ResponseStreamFilter()
     stream_filter.loads(saved.response_filter)
     return engine, stream_filter
 
 
-def _request_hitl_pause(context: HITLContext) -> PauseRequested:
+def request_hitl_pause(context: HITLContext) -> PauseRequested:
     return PauseRequested(session_id=f"session-{context.node_id}")
 
 
-def _complete_first(context: HITLContext) -> Completed | PauseRequested:
+def complete_first(context: HITLContext) -> Completed | PauseRequested:
     return (
-        _completed_hitl("alpha")
+        completed_hitl("alpha")
         if context.node_id == "first"
-        else _request_hitl_pause(context)
+        else request_hitl_pause(context)
     )
 
 
 def test_legacy_checkpoint_streams_loop_and_iteration_replies_after_approval() -> None:
-    saved = json.loads((_FIXTURES / "response_pause_58e5c31.json").read_text())
-    engine = _hitl_engine(
+    saved = json.loads((FIXTURES / "response_pause_58e5c31.json").read_text())
+    engine = hitl_engine(
         json.dumps(saved["workflow"]),
         runtime_state=RuntimeState.from_snapshot(saved["runtime"]),
-        callback=lambda _: _completed_hitl("approved"),
+        callback=lambda _: completed_hitl("approved"),
     )
     stream_filter = ResponseStreamFilter()
     stream_filter.loads(saved["response_filter"])
-    events = _run_with_response_filter(engine, stream_filter)
+    events = run_with_response_filter(engine, stream_filter)
     assert isinstance(events[-1], GraphRunSucceededEvent)
     assert (
-        "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+        "".join(chunk.chunk for chunk in collect_stream_chunks(events))
         == "loop|loop|one|two|done"
     )
 
@@ -165,11 +162,11 @@ def test_legacy_checkpoint_streams_loop_and_iteration_replies_after_approval() -
 def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
     paused_at: str,
 ) -> None:
-    saved = json.loads((_FIXTURES / "response_pause_v0.5.3.json").read_text())
-    engine = _hitl_engine(
+    saved = json.loads((FIXTURES / "response_pause_v0.5.3.json").read_text())
+    engine = hitl_engine(
         json.dumps(saved["workflow"]),
         runtime_state=RuntimeState.from_snapshot(saved[paused_at]),
-        callback=_request_hitl_pause,
+        callback=request_hitl_pause,
     )
     # A slow consumer can see a live graph that has already reached the last Answer.
     raw_events = list(engine.run())
@@ -187,7 +184,7 @@ def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
     assert started_node_ids == (
         ["earlier", "done"] if paused_at == "branch" else ["done"]
     )
-    text = "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+    text = "".join(chunk.chunk for chunk in collect_stream_chunks(events))
     if paused_at == "branch":
         assert text == "earlier|done"
         first_start_index = next(
@@ -196,7 +193,7 @@ def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
             if isinstance(event, NodeRunStartedEvent)
         )
         assert "done" not in "".join(
-            chunk.chunk for chunk in _collect_stream_chunks(events[:first_start_index])
+            chunk.chunk for chunk in collect_stream_chunks(events[:first_start_index])
         )
     else:
         # The runtime alone cannot tell whether the earlier reply was displayed.
@@ -204,64 +201,64 @@ def test_runtime_only_resume_streams_remaining_answers_on_selected_path(
 
 
 def test_resume_without_filter_snapshot_saves_reply_progress_at_next_pause() -> None:
-    first = _PauseCheckpoints.model_validate_json(
-        (_FIXTURES / "response_pause_069cd55.json").read_text()
+    first = PauseCheckpoints.model_validate_json(
+        (FIXTURES / "response_pause_069cd55.json").read_text()
     ).first
-    engine = _hitl_engine(
-        _DSL,
+    engine = hitl_engine(
+        DSL,
         runtime_state=RuntimeState.from_snapshot(first.runtime),
-        callback=_complete_first,
+        callback=complete_first,
     )
     stream_filter = ResponseStreamFilter.for_legacy_resume()
-    second = _capture_pause(engine, stream_filter)
+    second = capture_pause(engine, stream_filter)
     assert not set(first.completed_nodes).intersection(second.completed_nodes)
     assert "".join(chunk.chunk for chunk in second.chunks) in {
         "alpha|middle|",
         "before|alpha|middle|",
     }
 
-    engine, stream_filter = _restore_pause(second, lambda _: _completed_hitl("beta"))
-    events = _run_with_response_filter(engine, stream_filter)
+    engine, stream_filter = restore_pause(second, lambda _: completed_hitl("beta"))
+    events = run_with_response_filter(engine, stream_filter)
     assert isinstance(events[-1], GraphRunSucceededEvent)
     assert (
-        "".join(chunk.chunk for chunk in _collect_stream_chunks(events))
+        "".join(chunk.chunk for chunk in collect_stream_chunks(events))
         == "beta|after|tail"
     )
 
 
 @pytest.fixture(scope="module", params=["c3870df", "069cd55", "current"])
-def checkpoints(request: pytest.FixtureRequest) -> _PauseCheckpoints:
+def checkpoints(request: pytest.FixtureRequest) -> PauseCheckpoints:
     if request.param != "current":
-        return _PauseCheckpoints.model_validate_json(
-            (_FIXTURES / f"response_pause_{request.param}.json").read_text()
+        return PauseCheckpoints.model_validate_json(
+            (FIXTURES / f"response_pause_{request.param}.json").read_text()
         )
-    first = _capture_pause(
-        _hitl_engine(
-            _DSL, runtime_state=_new_runtime_state({}), callback=_request_hitl_pause
+    first = capture_pause(
+        hitl_engine(
+            DSL, runtime_state=build_runtime_state({}), callback=request_hitl_pause
         ),
         ResponseStreamFilter(),
     )
-    engine, stream_filter = _restore_pause(first, _complete_first)
-    second = _capture_pause(engine, stream_filter)
+    engine, stream_filter = restore_pause(first, complete_first)
+    second = capture_pause(engine, stream_filter)
     channel = InMemoryChannel()
     channel.send_command(PauseCommand(reason="host checkpoint"))
-    command = _capture_pause(
-        _hitl_engine(
-            _DSL,
-            runtime_state=_new_runtime_state({}),
-            callback=_request_hitl_pause,
+    command = capture_pause(
+        hitl_engine(
+            DSL,
+            runtime_state=build_runtime_state({}),
+            callback=request_hitl_pause,
             command_channel=channel,
         ),
         ResponseStreamFilter(),
     )
-    return _PauseCheckpoints(
+    return PauseCheckpoints(
         writer_commit="current", first=first, second=second, command=command
     )
 
 
-def _assert_resumed_stream(
+def assert_resumed_stream(
     events: list[EngineEvent],
-    saved: _SavedPause,
+    saved: SavedPause,
     expected_chunks: list[tuple[str, str, bool]],
 ) -> None:
     assert isinstance(events[0], GraphRunStartedEvent)
@@ -273,7 +270,7 @@ def _assert_resumed_stream(
     }
     for node_id in started_node_run_ids.keys() & saved.started_nodes.keys():
         assert started_node_run_ids[node_id] == saved.started_nodes[node_id]
-    chunks = _collect_stream_chunks(events)
+    chunks = collect_stream_chunks(events)
     assert [
         (chunk.node_id, chunk.selector, chunk.chunk, chunk.is_final) for chunk in chunks
     ] == [
@@ -284,7 +281,7 @@ def _assert_resumed_stream(
 
 @pytest.mark.parametrize("paused_at", ["first", "second"])
 def test_hitl_snapshots_resume_stream_without_replaying_prefix(
-    checkpoints: _PauseCheckpoints, paused_at: Literal["first", "second"]
+    checkpoints: PauseCheckpoints, paused_at: Literal["first", "second"]
 ) -> None:
     saved = checkpoints.first if paused_at == "first" else checkpoints.second
     assert saved.pause.reasons == [
@@ -300,25 +297,25 @@ def test_hitl_snapshots_resume_stream_without_replaying_prefix(
     def resolve(context: HITLContext) -> Completed | PauseRequested:
         callback_node_ids.append(context.node_id)
         if paused_at == "first" and context.node_id == "second":
-            return _request_hitl_pause(context)
-        return _completed_hitl("alpha" if context.node_id == "first" else "beta")
+            return request_hitl_pause(context)
+        return completed_hitl("alpha" if context.node_id == "first" else "beta")
 
-    engine, stream_filter = _restore_pause(saved, resolve)
-    events = _run_with_response_filter(engine, stream_filter)
+    engine, stream_filter = restore_pause(saved, resolve)
+    events = run_with_response_filter(engine, stream_filter)
     assert "start" not in [
         event.node_id for event in events if isinstance(event, NodeRunStartedEvent)
     ]
     if paused_at == "first":
         assert callback_node_ids == ["first", "second"]
-        _assert_resumed_stream(
+        assert_resumed_stream(
             events,
             saved,
             [("first", "alpha", False), ("reply", "|middle|", False)],
         )
         assert isinstance(events[-1], GraphRunPausedEvent)
         assert events[-1].reasons == checkpoints.second.pause.reasons
-        prior_chunks.extend(_collect_stream_chunks(events))
-        saved = _SavedPause(
+        prior_chunks.extend(collect_stream_chunks(events))
+        saved = SavedPause(
             completed_nodes=[
                 event.node_id
                 for event in events
@@ -326,7 +323,7 @@ def test_hitl_snapshots_resume_stream_without_replaying_prefix(
             ],
             runtime=engine.runtime_state.dumps(),
             response_filter=stream_filter.dumps(),
-            chunks=_collect_stream_chunks(events),
+            chunks=collect_stream_chunks(events),
             pause=events[-1],
             started_nodes={
                 event.node_id: event.id
@@ -334,14 +331,14 @@ def test_hitl_snapshots_resume_stream_without_replaying_prefix(
                 if isinstance(event, NodeRunStartedEvent)
             },
         )
-        engine, stream_filter = _restore_pause(
-            saved, lambda _context: _completed_hitl("beta")
+        engine, stream_filter = restore_pause(
+            saved, lambda _context: completed_hitl("beta")
         )
-        events = _run_with_response_filter(engine, stream_filter)
+        events = run_with_response_filter(engine, stream_filter)
     else:
         assert callback_node_ids == ["second"]
         prior_chunks.extend(checkpoints.second.chunks)
-    _assert_resumed_stream(
+    assert_resumed_stream(
         events,
         saved,
         [("second", "beta", False), ("reply", "|after", True), ("tail", "|tail", True)],
@@ -350,18 +347,18 @@ def test_hitl_snapshots_resume_stream_without_replaying_prefix(
     assert [
         event.node_id for event in events if isinstance(event, NodeRunStartedEvent)
     ] == ["second", "reply", "tail"]
-    assert final_outputs(events)["answer"] == _COMPLETE_TEXT
+    assert final_outputs(events)["answer"] == COMPLETE_TEXT
     assert (
         "".join(
-            chunk.chunk for chunk in [*prior_chunks, *_collect_stream_chunks(events)]
+            chunk.chunk for chunk in [*prior_chunks, *collect_stream_chunks(events)]
         )
-        == _COMPLETE_TEXT
+        == COMPLETE_TEXT
     )
     assert list(stream_filter.flush()) == []
 
 
 def test_command_pause_restores_deferred_work_and_stream(
-    checkpoints: _PauseCheckpoints,
+    checkpoints: PauseCheckpoints,
 ) -> None:
     saved = checkpoints.command
     assert saved.pause.reasons == [SchedulingPause(message="host checkpoint")]
@@ -369,15 +366,15 @@ def test_command_pause_restores_deferred_work_and_stream(
 
     def resolve(context: HITLContext) -> Completed:
         callback_node_ids.append(context.node_id)
-        return _completed_hitl("alpha" if context.node_id == "first" else "beta")
+        return completed_hitl("alpha" if context.node_id == "first" else "beta")
 
-    engine, stream_filter = _restore_pause(saved, resolve)
-    events = _run_with_response_filter(engine, stream_filter)
+    engine, stream_filter = restore_pause(saved, resolve)
+    events = run_with_response_filter(engine, stream_filter)
     assert callback_node_ids == ["first", "second"]
     assert not set(saved.completed_nodes) & {
         event.node_id for event in events if isinstance(event, NodeRunStartedEvent)
     }
-    _assert_resumed_stream(
+    assert_resumed_stream(
         events,
         saved,
         [
@@ -389,11 +386,11 @@ def test_command_pause_restores_deferred_work_and_stream(
         ],
     )
     assert isinstance(events[-1], GraphRunSucceededEvent)
-    assert final_outputs(events)["answer"] == _COMPLETE_TEXT
+    assert final_outputs(events)["answer"] == COMPLETE_TEXT
     assert (
         "".join(
-            chunk.chunk for chunk in [*saved.chunks, *_collect_stream_chunks(events)]
+            chunk.chunk for chunk in [*saved.chunks, *collect_stream_chunks(events)]
         )
-        == _COMPLETE_TEXT
+        == COMPLETE_TEXT
     )
     assert list(stream_filter.flush()) == []

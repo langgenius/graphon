@@ -8,12 +8,12 @@ from typing import Protocol
 logger = logging.getLogger(__name__)
 
 
-class _TokenizerProtocol(Protocol):
+class TokenEncoder(Protocol):
     @abstractmethod
     def encode(self, text: str) -> Sequence[int]: ...
 
 
-def _try_load_tiktoken_encoder() -> _TokenizerProtocol | None:
+def _try_load_tiktoken_encoder() -> TokenEncoder | None:
     try:
         import tiktoken  # ruff:ignore[import-outside-top-level]
 
@@ -28,13 +28,13 @@ def _try_load_tiktoken_encoder() -> _TokenizerProtocol | None:
 
 class GPT2Tokenizer:
     def __init__(self) -> None:
-        self._encoder: _TokenizerProtocol | None = None
+        self._encoder: TokenEncoder | None = None
         self._lock = Lock()
 
     def get_num_tokens(self, text: str) -> int:
         return len(self.get_encoder().encode(text))
 
-    def get_encoder(self) -> _TokenizerProtocol:
+    def get_encoder(self) -> TokenEncoder:
         if self._encoder is not None:
             return self._encoder
         with self._lock:

@@ -376,20 +376,15 @@ class Executor:
             ),
         ]
 
-    def _assembling_headers(
-        self,
-        source: dict[str, str] | None = None,
-    ) -> dict[str, Any]:
-        # ``source`` defaults to the real request headers; pass ``_log_headers`` to
-        # assemble the log-safe (obfuscated) variant.
+    def _assemble_headers(self, source: dict[str, str]) -> dict[str, Any]:
         authorization = deepcopy(self.auth)
-        headers = deepcopy(self.headers if source is None else source) or {}
+        headers = deepcopy(source) or {}
         headers.update(self._build_authorization_headers(authorization))
         return self._apply_content_type_header(headers)
 
     def build_headers(self) -> dict[str, Any]:
         """Build the request headers for the current executor state."""
-        return self._assembling_headers()
+        return self._assemble_headers(self.headers)
 
     def _build_authorization_headers(
         self,
@@ -508,7 +503,7 @@ class Executor:
 
     def invoke(self) -> Response:
         # assemble headers
-        headers = self._assembling_headers()
+        headers = self.build_headers()
         # do http request
         response = self._do_http_request(headers)
         # validate response
@@ -541,7 +536,7 @@ class Executor:
         return path
 
     def _build_log_headers(self, boundary: str) -> dict[str, Any]:
-        headers = self._assembling_headers(self._log_headers)
+        headers = self._assemble_headers(self._log_headers)
         body = self.node_data.body
         if body is None:
             return headers

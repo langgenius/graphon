@@ -13,7 +13,7 @@ from graphon.runtime.runtime_state import RuntimeState
 type GraphTraversalEvent = GraphEdgeTakenEvent | GraphEdgeSkippedEvent
 
 
-class _EdgeStateAnalysis(TypedDict):
+class EdgeStateAnalysis(TypedDict):
     """Analysis result for edge states."""
 
     has_unknown: bool
@@ -112,7 +112,7 @@ class Scheduler:
         """
         self._graph.edges[edge_id].state = NodeState.SKIPPED
 
-    def analyze_edge_states(self, edges: list[Edge]) -> _EdgeStateAnalysis:
+    def analyze_edge_states(self, edges: list[Edge]) -> EdgeStateAnalysis:
         """Analyze the states of edges and return summary flags.
 
         Args:
@@ -123,7 +123,7 @@ class Scheduler:
 
         """
         states = {edge.state for edge in edges}
-        return _EdgeStateAnalysis(
+        return EdgeStateAnalysis(
             has_unknown=NodeState.UNKNOWN in states,
             has_taken=NodeState.TAKEN in states,
             all_skipped=(states == frozenset((NodeState.SKIPPED,)) if states else True),

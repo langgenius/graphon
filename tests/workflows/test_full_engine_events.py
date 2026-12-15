@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from threading import Event, Thread
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-import yaml
 
 from graphon.dsl import loads
 from graphon.engine import Engine
@@ -62,6 +61,8 @@ from graphon.variables.variables import (
     StringVariable,
 )
 from graphon.workflow_type_encoder import WorkflowRuntimeTypeConverter
+from tests.helpers.dsl_nodes import openai_credentials, openai_dependency
+from tests.helpers.graphs import edge_config, end_node, graph_dsl, start_node
 from tests.helpers.workflow_events import (
     event_path,
     fake_slim_llm,
@@ -69,42 +70,13 @@ from tests.helpers.workflow_events import (
     run_workflow,
 )
 
-_OPENAI_PLUGIN_ID = "langgenius/openai:0.3.8@test"
-_ENGINE_TIMEOUT_SECONDS = 2
+ENGINE_TIMEOUT_SECONDS = 2
 
 
-def _graph_dsl(
-    *,
-    nodes: list[dict[str, Any]],
-    edges: list[dict[str, Any]],
-    dependencies: Sequence[dict[str, Any]] = (),
-) -> str:
-    return yaml.safe_dump({
-        "kind": "graph",
-        "dependencies": list(dependencies),
-        "graph": {
-            "nodes": nodes,
-            "edges": edges,
-        },
-    })
-
-
-def _start_node() -> dict[str, Any]:
-    return {"id": "start", "data": {"type": "start", "variables": []}}
-
-
-def _end_node(outputs: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"id": "end", "data": {"type": "end", "outputs": outputs}}
-
-
-def _edge(source: str, target: str) -> dict[str, str]:
-    return {"source": source, "target": target}
-
-
-def _iteration_dsl(*, is_parallel: bool, parallel_nums: int) -> str:
-    return _graph_dsl(
+def iteration_dsl(*, is_parallel: bool, parallel_nums: int) -> str:
+    return graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "iteration",
                 "data": {
@@ -137,7 +109,7 @@ def _iteration_dsl(*, is_parallel: bool, parallel_nums: int) -> str:
                     "template": "{{ item }}!",
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "items",
                     "value_selector": ["iteration", "output"],
@@ -145,14 +117,14 @@ def _iteration_dsl(*, is_parallel: bool, parallel_nums: int) -> str:
             ]),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration-start", "render"),
-            _edge("iteration", "end"),
+            edge_config("start", "iteration"),
+            edge_config("iteration-start", "render"),
+            edge_config("iteration", "end"),
         ],
     )
 
 
-def _event(
+def expected_event(
     event_type: str,
     subject: str = "",
     container_id: str = "",
@@ -160,7 +132,7 @@ def _event(
     return event_type, subject, container_id
 
 
-def _run_failed_workflow(
+def run_failed_workflow(
     dsl: str,
     *,
     start_inputs: Mapping[str, object],
@@ -172,14 +144,14 @@ def _run_failed_workflow(
     return events
 
 
-def _use_bounded_ready_queue(engine: Engine) -> InMemoryReadyQueue:
+def use_bounded_ready_queue(engine: Engine) -> InMemoryReadyQueue:
     ready_queue = InMemoryReadyQueue(maxsize=1)
     engine.runtime_state._ready_queue = ready_queue
     engine._worker_pool._ready_queue = ready_queue
     return ready_queue
 
 
-def _run_with_timeout(engine: Engine) -> list[EngineEvent]:
+def run_with_timeout(engine: Engine) -> list[EngineEvent]:
     events: list[EngineEvent] = []
     errors: list[Exception] = []
     finished = Event()
@@ -194,12 +166,12 @@ def _run_with_timeout(engine: Engine) -> list[EngineEvent]:
 
     thread = Thread(target=run, daemon=True)
     thread.start()
-    completed_in_time = finished.wait(timeout=_ENGINE_TIMEOUT_SECONDS)
+    completed_in_time = finished.wait(timeout=ENGINE_TIMEOUT_SECONDS)
     if not completed_in_time:
         engine.runtime_state.ready_queue.take_all()
         engine.request_abort("bounded ready queue test timed out")
-        finished.wait(timeout=_ENGINE_TIMEOUT_SECONDS)
-    thread.join(timeout=_ENGINE_TIMEOUT_SECONDS)
+        finished.wait(timeout=ENGINE_TIMEOUT_SECONDS)
+    thread.join(timeout=ENGINE_TIMEOUT_SECONDS)
 
     assert completed_in_time, "graph execution blocked on the bounded ready queue"
     assert not thread.is_alive()
@@ -208,7 +180,7 @@ def _run_with_timeout(engine: Engine) -> list[EngineEvent]:
     return events
 
 
-def _failing_assigner(*, container_field: str, container_id: str) -> dict[str, Any]:
+def failing_assigner(*, container_field: str, container_id: str) -> dict[str, Any]:
     return {
         "id": "fail",
         "data": {
@@ -227,7 +199,7 @@ def _failing_assigner(*, container_field: str, container_id: str) -> dict[str, A
     }
 
 
-def _iteration_nodes(
+def build_iteration_nodes(
     node_id: str,
     *,
     container_id: str = "",
@@ -256,7 +228,7 @@ def _iteration_nodes(
     ]
 
 
-def _loop_nodes(node_id: str, *, container_id: str = "") -> list[dict[str, Any]]:
+def build_loop_nodes(node_id: str, *, container_id: str = "") -> list[dict[str, Any]]:
     return [
         {
             "id": node_id,
@@ -276,7 +248,7 @@ def _loop_nodes(node_id: str, *, container_id: str = "") -> list[dict[str, Any]]
     ]
 
 
-def _append_item_node(
+def append_item_node(
     *,
     container_id: str,
     namespace: str = "conversation",
@@ -300,7 +272,7 @@ def _append_item_node(
     }
 
 
-def _write_item_node(node_id: str, *, variable_name: str) -> dict[str, Any]:
+def write_item_node(node_id: str, *, variable_name: str) -> dict[str, Any]:
     return {
         "id": node_id,
         "data": {
@@ -319,46 +291,28 @@ def _write_item_node(node_id: str, *, variable_name: str) -> dict[str, Any]:
     }
 
 
-def _openai_dependency() -> dict[str, Any]:
-    return {
-        "type": "marketplace",
-        "value": {"marketplace_plugin_unique_identifier": _OPENAI_PLUGIN_ID},
-    }
-
-
-def _openai_credentials() -> Mapping[str, Any]:
-    return {
-        "model_credentials": [
-            {
-                "vendor": "openai",
-                "values": {"api_key": "secret-key"},
-            },
-        ],
-    }
-
-
 def test_full_answer_graph_is_verified_from_events() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "answer",
                 "data": {"type": "answer", "answer": "Hello {{#start.name#}}"},
             },
         ],
-        edges=[_edge("start", "answer")],
+        edges=[edge_config("start", "answer")],
     )
 
     events = run_workflow(dsl, start_inputs={"name": "Graphon"})
 
     assert event_path(events) == [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->answer"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "answer"),
-        _event("NodeRunSucceededEvent", "answer"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->answer"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "answer"),
+        expected_event("NodeRunSucceededEvent", "answer"),
+        expected_event("GraphRunSucceededEvent"),
     ]
     outputs = final_outputs(events)
     assert set(outputs) == {"answer", "files"}
@@ -372,7 +326,7 @@ def test_full_answer_graph_is_verified_from_events() -> None:
 def test_saved_and_streamed_answers_omit_skipped_branch_output(
     choice: str, expected_answer: str
 ) -> None:
-    start = _start_node()
+    start = start_node()
     start["data"]["variables"] = [
         {"type": "text-input", "variable": "choice", "label": "Choice"}
     ]
@@ -387,7 +341,7 @@ def test_saved_and_streamed_answers_omit_skipped_branch_output(
             }
         ],
     }
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
             start,
             {"id": "branch", "data": {"type": "if-else", "cases": [case]}},
@@ -405,10 +359,10 @@ def test_saved_and_streamed_answers_omit_skipped_branch_output(
             },
         ],
         edges=[
-            _edge("start", "branch"),
+            edge_config("start", "branch"),
             {"source": "branch", "target": "source", "sourceHandle": "true"},
             {"source": "branch", "target": "answer", "sourceHandle": "false"},
-            _edge("source", "answer"),
+            edge_config("source", "answer"),
         ],
     )
     engine = loads(dsl, start_inputs={"choice": choice})
@@ -428,18 +382,18 @@ def test_saved_and_streamed_answers_omit_skipped_branch_output(
 
 
 def test_resume_replays_tasks_through_a_bounded_ready_queue() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {"id": "answer", "data": {"type": "answer", "answer": "done"}},
         ],
-        edges=[_edge("start", "answer")],
+        edges=[edge_config("start", "answer")],
     )
     engine = loads(
         dsl,
         workers=1,
     )
-    ready_queue = _use_bounded_ready_queue(engine)
+    ready_queue = use_bounded_ready_queue(engine)
     engine.runtime_state.graph_execution.start()
     ready_queue.put(StartTask(frame_id="root", node_id="start"))
     engine.runtime_state.defer_ready_task(
@@ -466,12 +420,12 @@ def test_resume_replays_tasks_through_a_bounded_ready_queue() -> None:
 
     thread = Thread(target=run_resumed_engine, daemon=True)
     thread.start()
-    completed_in_time = finished.wait(timeout=_ENGINE_TIMEOUT_SECONDS)
+    completed_in_time = finished.wait(timeout=ENGINE_TIMEOUT_SECONDS)
     if not completed_in_time:
         ready_queue.take_all()
         engine.request_abort("bounded ready queue replay timed out")
-        finished.wait(timeout=_ENGINE_TIMEOUT_SECONDS)
-    thread.join(timeout=_ENGINE_TIMEOUT_SECONDS)
+        finished.wait(timeout=ENGINE_TIMEOUT_SECONDS)
+    thread.join(timeout=ENGINE_TIMEOUT_SECONDS)
 
     assert completed_in_time, "resume blocked while replaying bounded queue tasks"
     assert not thread.is_alive()
@@ -481,39 +435,39 @@ def test_resume_replays_tasks_through_a_bounded_ready_queue() -> None:
 
 
 def test_full_iteration_graph_records_process_and_final_outputs() -> None:
-    dsl = _iteration_dsl(is_parallel=False, parallel_nums=1)
+    dsl = iteration_dsl(is_parallel=False, parallel_nums=1)
 
     events = run_workflow(dsl, start_inputs={"items": ["alpha", "beta"]})
 
     assert event_path(events) == [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->iteration"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "iteration"),
-        _event("NodeRunIterationStartedEvent", "iteration"),
-        _event("NodeRunIterationNextEvent", "iteration"),
-        _event(
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->iteration"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "iteration"),
+        expected_event("NodeRunIterationStartedEvent", "iteration"),
+        expected_event("NodeRunIterationNextEvent", "iteration"),
+        expected_event(
             "GraphEdgeTakenEvent",
             "iteration-start->render",
             container_id="iteration",
         ),
-        _event("NodeRunStartedEvent", "render", container_id="iteration"),
-        _event("NodeRunSucceededEvent", "render", container_id="iteration"),
-        _event("NodeRunIterationNextEvent", "iteration"),
-        _event(
+        expected_event("NodeRunStartedEvent", "render", container_id="iteration"),
+        expected_event("NodeRunSucceededEvent", "render", container_id="iteration"),
+        expected_event("NodeRunIterationNextEvent", "iteration"),
+        expected_event(
             "GraphEdgeTakenEvent",
             "iteration-start->render",
             container_id="iteration",
         ),
-        _event("NodeRunStartedEvent", "render", container_id="iteration"),
-        _event("NodeRunSucceededEvent", "render", container_id="iteration"),
-        _event("NodeRunIterationSucceededEvent", "iteration"),
-        _event("GraphEdgeTakenEvent", "iteration->end"),
-        _event("NodeRunSucceededEvent", "iteration"),
-        _event("NodeRunStartedEvent", "end"),
-        _event("NodeRunSucceededEvent", "end"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("NodeRunStartedEvent", "render", container_id="iteration"),
+        expected_event("NodeRunSucceededEvent", "render", container_id="iteration"),
+        expected_event("NodeRunIterationSucceededEvent", "iteration"),
+        expected_event("GraphEdgeTakenEvent", "iteration->end"),
+        expected_event("NodeRunSucceededEvent", "iteration"),
+        expected_event("NodeRunStartedEvent", "end"),
+        expected_event("NodeRunSucceededEvent", "end"),
+        expected_event("GraphRunSucceededEvent"),
     ]
     progress = [
         event.index for event in events if isinstance(event, NodeRunIterationNextEvent)
@@ -528,15 +482,15 @@ def test_full_iteration_graph_records_process_and_final_outputs() -> None:
 
 
 def test_parallel_iteration_with_one_worker_and_a_bounded_ready_queue() -> None:
-    dsl = _iteration_dsl(is_parallel=True, parallel_nums=2)
+    dsl = iteration_dsl(is_parallel=True, parallel_nums=2)
     engine = loads(
         dsl,
         start_inputs={"items": ["alpha", "beta"]},
         workers=1,
     )
-    _use_bounded_ready_queue(engine)
+    use_bounded_ready_queue(engine)
 
-    events = _run_with_timeout(engine)
+    events = run_with_timeout(engine)
 
     progress = [
         event.index for event in events if isinstance(event, NodeRunIterationNextEvent)
@@ -560,9 +514,9 @@ def test_full_loop_graph_breaks_at_the_configured_condition(
     external_update: int | None,
     expected_counter: int,
 ) -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -612,7 +566,7 @@ def test_full_loop_graph_breaks_at_the_configured_condition(
                     ],
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "counter",
                     "value_selector": ["loop", "counter"],
@@ -620,9 +574,9 @@ def test_full_loop_graph_breaks_at_the_configured_condition(
             ]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "increment"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "increment"),
+            edge_config("loop", "end"),
         ],
     )
 
@@ -671,34 +625,36 @@ def test_full_loop_graph_breaks_at_the_configured_condition(
         assert update_sent
 
     expected_path = [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->loop"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "loop"),
-        _event("NodeRunVariableUpdatedEvent", "loop"),
-        _event("NodeRunLoopStartedEvent", "loop"),
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->loop"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "loop"),
+        expected_event("NodeRunVariableUpdatedEvent", "loop"),
+        expected_event("NodeRunLoopStartedEvent", "loop"),
     ]
     for index in range(completed_rounds):
         expected_path.extend([
-            _event(
+            expected_event(
                 "GraphEdgeTakenEvent",
                 "loop-start->increment",
                 container_id="loop",
             ),
-            _event("NodeRunStartedEvent", "increment", container_id="loop"),
-            _event("NodeRunVariableUpdatedEvent", "increment", container_id="loop"),
-            _event("NodeRunSucceededEvent", "increment", container_id="loop"),
+            expected_event("NodeRunStartedEvent", "increment", container_id="loop"),
+            expected_event(
+                "NodeRunVariableUpdatedEvent", "increment", container_id="loop"
+            ),
+            expected_event("NodeRunSucceededEvent", "increment", container_id="loop"),
         ])
         if index + 1 < completed_rounds:
-            expected_path.append(_event("NodeRunLoopNextEvent", "loop"))
+            expected_path.append(expected_event("NodeRunLoopNextEvent", "loop"))
     expected_path.extend([
-        _event("NodeRunLoopSucceededEvent", "loop"),
-        _event("GraphEdgeTakenEvent", "loop->end"),
-        _event("NodeRunSucceededEvent", "loop"),
-        _event("NodeRunStartedEvent", "end"),
-        _event("NodeRunSucceededEvent", "end"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("NodeRunLoopSucceededEvent", "loop"),
+        expected_event("GraphEdgeTakenEvent", "loop->end"),
+        expected_event("NodeRunSucceededEvent", "loop"),
+        expected_event("NodeRunStartedEvent", "end"),
+        expected_event("NodeRunSucceededEvent", "end"),
+        expected_event("GraphRunSucceededEvent"),
     ])
 
     succeeded = next(
@@ -716,9 +672,9 @@ def test_full_loop_graph_breaks_at_the_configured_condition(
 
 
 def test_full_loop_graph_persists_variable_assignments_between_rounds() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -764,7 +720,7 @@ def test_full_loop_graph_persists_variable_assignments_between_rounds() -> None:
                     ],
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "counter",
                     "value_selector": ["start", "counter"],
@@ -772,10 +728,10 @@ def test_full_loop_graph_persists_variable_assignments_between_rounds() -> None:
             ]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "local"),
-            _edge("local", "increment"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "local"),
+            edge_config("local", "increment"),
+            edge_config("loop", "end"),
         ],
     )
 
@@ -802,9 +758,9 @@ def test_nested_containers_preserve_external_updates_and_iteration_isolation() -
     Its increment of the root Start node's counter must stay private as well,
     even though the Start node is outside the outer Loop.
     """
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "outer-loop",
                 "data": {
@@ -901,7 +857,7 @@ def test_nested_containers_preserve_external_updates_and_iteration_isolation() -
                     ],
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "counter",
                     "value_selector": ["inner-loop", "counter"],
@@ -913,12 +869,12 @@ def test_nested_containers_preserve_external_updates_and_iteration_isolation() -
             ]),
         ],
         edges=[
-            _edge("start", "outer-loop"),
-            _edge("outer-start", "inner-loop"),
-            _edge("inner-start", "loop-increment"),
-            _edge("inner-loop", "iteration"),
-            _edge("iteration-start", "iteration-increment"),
-            _edge("outer-loop", "end"),
+            edge_config("start", "outer-loop"),
+            edge_config("outer-start", "inner-loop"),
+            edge_config("inner-start", "loop-increment"),
+            edge_config("inner-loop", "iteration"),
+            edge_config("iteration-start", "iteration-increment"),
+            edge_config("outer-loop", "end"),
         ],
     )
 
@@ -987,7 +943,7 @@ def test_nested_containers_preserve_external_updates_and_iteration_isolation() -
         assert updated_frame_ids == [iteration_frame_id]
 
 
-def _run_append_item_workflow(
+def run_append_item_workflow(
     *,
     nodes: list[dict[str, Any]],
     edges: list[dict[str, str]],
@@ -1003,11 +959,11 @@ def _run_append_item_workflow(
         The outputs of the successful run.
 
     """
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             *nodes,
-            _end_node([
+            end_node([
                 {
                     "variable": "history",
                     "value_selector": [namespace, "history"],
@@ -1033,15 +989,15 @@ def test_serial_iteration_rounds_share_host_variable_writes(namespace: str) -> N
     value, and the End node after the Iteration must read every item.
     ``conversation`` is not special: another host namespace behaves the same.
     """
-    outputs = _run_append_item_workflow(
+    outputs = run_append_item_workflow(
         nodes=[
-            *_iteration_nodes("iteration"),
-            _append_item_node(container_id="iteration", namespace=namespace),
+            *build_iteration_nodes("iteration"),
+            append_item_node(container_id="iteration", namespace=namespace),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration-start", "append-item"),
-            _edge("iteration", "end"),
+            edge_config("start", "iteration"),
+            edge_config("iteration-start", "append-item"),
+            edge_config("iteration", "end"),
         ],
         namespace=namespace,
     )
@@ -1054,45 +1010,45 @@ def test_serial_iteration_rounds_share_host_variable_writes(namespace: str) -> N
     [
         pytest.param(
             [
-                *_loop_nodes("loop"),
-                *_iteration_nodes("iteration", container_id="loop"),
-                _append_item_node(container_id="iteration"),
+                *build_loop_nodes("loop"),
+                *build_iteration_nodes("iteration", container_id="loop"),
+                append_item_node(container_id="iteration"),
             ],
             [
-                _edge("start", "loop"),
-                _edge("loop-start", "iteration"),
-                _edge("iteration-start", "append-item"),
-                _edge("loop", "end"),
+                edge_config("start", "loop"),
+                edge_config("loop-start", "iteration"),
+                edge_config("iteration-start", "append-item"),
+                edge_config("loop", "end"),
             ],
             ["a", "b", "c"],
             id="iteration-in-loop",
         ),
         pytest.param(
             [
-                *_iteration_nodes("iteration"),
-                *_loop_nodes("loop", container_id="iteration"),
-                _append_item_node(container_id="loop"),
+                *build_iteration_nodes("iteration"),
+                *build_loop_nodes("loop", container_id="iteration"),
+                append_item_node(container_id="loop"),
             ],
             [
-                _edge("start", "iteration"),
-                _edge("iteration-start", "loop"),
-                _edge("loop-start", "append-item"),
-                _edge("iteration", "end"),
+                edge_config("start", "iteration"),
+                edge_config("iteration-start", "loop"),
+                edge_config("loop-start", "append-item"),
+                edge_config("iteration", "end"),
             ],
             ["a", "b", "c"],
             id="loop-in-iteration",
         ),
         pytest.param(
             [
-                *_iteration_nodes("outer-iteration"),
-                *_iteration_nodes("iteration", container_id="outer-iteration"),
-                _append_item_node(container_id="iteration"),
+                *build_iteration_nodes("outer-iteration"),
+                *build_iteration_nodes("iteration", container_id="outer-iteration"),
+                append_item_node(container_id="iteration"),
             ],
             [
-                _edge("start", "outer-iteration"),
-                _edge("outer-iteration-start", "iteration"),
-                _edge("iteration-start", "append-item"),
-                _edge("outer-iteration", "end"),
+                edge_config("start", "outer-iteration"),
+                edge_config("outer-iteration-start", "iteration"),
+                edge_config("iteration-start", "append-item"),
+                edge_config("outer-iteration", "end"),
             ],
             ["a", "b", "c"] * 3,
             id="iteration-in-iteration",
@@ -1111,7 +1067,7 @@ def test_nested_containers_pass_host_variable_writes_to_root(
     enclosing container must pass the write on until the End node after the
     outer container reads every append.
     """
-    outputs = _run_append_item_workflow(nodes=nodes, edges=edges)
+    outputs = run_append_item_workflow(nodes=nodes, edges=edges)
 
     assert outputs == {"history": expected_history}
 
@@ -1123,10 +1079,10 @@ def test_parallel_iteration_rounds_keep_each_host_variable_write() -> None:
     ``conversation.first`` and round ``b`` writes ``conversation.second``; each
     write must reach the parent without the other round's stale copy undoing it.
     """
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
-            *_iteration_nodes("iteration", is_parallel=True, parallel_nums=2),
+            start_node(),
+            *build_iteration_nodes("iteration", is_parallel=True, parallel_nums=2),
             {
                 "id": "route",
                 "data": {
@@ -1147,19 +1103,19 @@ def test_parallel_iteration_rounds_keep_each_host_variable_write() -> None:
                     ],
                 },
             },
-            _write_item_node("write-first", variable_name="first"),
-            _write_item_node("write-second", variable_name="second"),
-            _end_node([
+            write_item_node("write-first", variable_name="first"),
+            write_item_node("write-second", variable_name="second"),
+            end_node([
                 {"variable": "first", "value_selector": ["conversation", "first"]},
                 {"variable": "second", "value_selector": ["conversation", "second"]},
             ]),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration-start", "route"),
+            edge_config("start", "iteration"),
+            edge_config("iteration-start", "route"),
             {"source": "route", "target": "write-first", "sourceHandle": "true"},
             {"source": "route", "target": "write-second", "sourceHandle": "false"},
-            _edge("iteration", "end"),
+            edge_config("iteration", "end"),
         ],
     )
     engine = loads(dsl, start_inputs={"items": ["a", "b"]})
@@ -1175,9 +1131,9 @@ def test_parallel_iteration_rounds_keep_each_host_variable_write() -> None:
 
 
 def test_full_loop_graph_stops_at_loop_end_node() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1196,37 +1152,37 @@ def test_full_loop_graph_stops_at_loop_end_node() -> None:
                 "id": "stop",
                 "data": {"type": "loop-end", "container_id": "loop"},
             },
-            _end_node([]),
+            end_node([]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "stop"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "stop"),
+            edge_config("loop", "end"),
         ],
     )
 
     events = run_workflow(dsl)
 
     assert event_path(events) == [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->loop"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "loop"),
-        _event("NodeRunLoopStartedEvent", "loop"),
-        _event(
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->loop"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "loop"),
+        expected_event("NodeRunLoopStartedEvent", "loop"),
+        expected_event(
             "GraphEdgeTakenEvent",
             "loop-start->stop",
             container_id="loop",
         ),
-        _event("NodeRunStartedEvent", "stop", container_id="loop"),
-        _event("NodeRunSucceededEvent", "stop", container_id="loop"),
-        _event("NodeRunLoopSucceededEvent", "loop"),
-        _event("GraphEdgeTakenEvent", "loop->end"),
-        _event("NodeRunSucceededEvent", "loop"),
-        _event("NodeRunStartedEvent", "end"),
-        _event("NodeRunSucceededEvent", "end"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("NodeRunStartedEvent", "stop", container_id="loop"),
+        expected_event("NodeRunSucceededEvent", "stop", container_id="loop"),
+        expected_event("NodeRunLoopSucceededEvent", "loop"),
+        expected_event("GraphEdgeTakenEvent", "loop->end"),
+        expected_event("NodeRunSucceededEvent", "loop"),
+        expected_event("NodeRunStartedEvent", "end"),
+        expected_event("NodeRunSucceededEvent", "end"),
+        expected_event("GraphRunSucceededEvent"),
     ]
     succeeded = next(
         event for event in events if isinstance(event, NodeRunLoopSucceededEvent)
@@ -1236,9 +1192,9 @@ def test_full_loop_graph_stops_at_loop_end_node() -> None:
 
 
 def test_loop_keeps_empty_typed_array_outputs_in_the_parent_pool() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1265,12 +1221,12 @@ def test_loop_keeps_empty_typed_array_outputs_in_the_parent_pool() -> None:
                 "id": "stop",
                 "data": {"type": "loop-end", "container_id": "loop"},
             },
-            _end_node([]),
+            end_node([]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "stop"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "stop"),
+            edge_config("loop", "end"),
         ],
     )
     engine = loads(dsl)
@@ -1287,13 +1243,13 @@ def test_loop_keeps_empty_typed_array_outputs_in_the_parent_pool() -> None:
 
 
 def test_loop_completes_after_integer_division_produces_a_fraction() -> None:
-    loop_nodes = _loop_nodes("loop")
+    loop_nodes = build_loop_nodes("loop")
     loop_nodes[0]["data"]["loop_variables"] = [
         {"label": "number", "var_type": "number", "value_type": "constant", "value": 1},
     ]
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             *loop_nodes,
             {
                 "id": "divide",
@@ -1311,12 +1267,12 @@ def test_loop_completes_after_integer_division_produces_a_fraction() -> None:
                     ],
                 },
             },
-            _end_node([{"variable": "number", "value_selector": ["loop", "number"]}]),
+            end_node([{"variable": "number", "value_selector": ["loop", "number"]}]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "divide"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "divide"),
+            edge_config("loop", "end"),
         ],
     )
 
@@ -1342,7 +1298,7 @@ def test_loop_secret_can_be_assigned_and_cleared(
     value: object,
     expected_value: str,
 ) -> None:
-    loop_nodes = _loop_nodes("loop")
+    loop_nodes = build_loop_nodes("loop")
     loop_nodes[0]["data"]["loop_variables"] = [
         {
             "label": "token",
@@ -1351,9 +1307,9 @@ def test_loop_secret_can_be_assigned_and_cleared(
             "value": ["env", "token"],
         },
     ]
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             *loop_nodes,
             {
                 "id": "assign",
@@ -1371,12 +1327,12 @@ def test_loop_secret_can_be_assigned_and_cleared(
                     ],
                 },
             },
-            _end_node([{"variable": "token", "value_selector": ["loop", "token"]}]),
+            end_node([{"variable": "token", "value_selector": ["loop", "token"]}]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "assign"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "assign"),
+            edge_config("loop", "end"),
         ],
     )
     engine = loads(dsl, start_inputs={"replacement": "replacement-token"})
@@ -1463,19 +1419,22 @@ def test_iteration_preserves_array_output_types(
     expected_type: str,
     expected_value: list[object],
 ) -> None:
-    iteration_nodes = _iteration_nodes(
+    iteration_nodes = build_iteration_nodes(
         "iteration", is_parallel=is_parallel, parallel_nums=2
     )
     iteration_nodes[0]["data"]["flatten_output"] = flatten_output
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             *iteration_nodes,
-            _end_node([
+            end_node([
                 {"variable": "items", "value_selector": ["iteration", "output"]}
             ]),
         ],
-        edges=[_edge("start", "iteration"), _edge("iteration", "end")],
+        edges=[
+            edge_config("start", "iteration"),
+            edge_config("iteration", "end"),
+        ],
     )
     engine = loads(dsl, start_inputs={"items": items})
 
@@ -1499,11 +1458,14 @@ def test_iteration_any_array_files_survive_snapshot(flatten_output: bool) -> Non
         reference="example-record",
         filename="report.txt",
     )
-    iteration_nodes = _iteration_nodes("iteration")
+    iteration_nodes = build_iteration_nodes("iteration")
     iteration_nodes[0]["data"]["flatten_output"] = flatten_output
-    dsl = _graph_dsl(
-        nodes=[_start_node(), *iteration_nodes, _end_node([])],
-        edges=[_edge("start", "iteration"), _edge("iteration", "end")],
+    dsl = graph_dsl(
+        nodes=[start_node(), *iteration_nodes, end_node([])],
+        edges=[
+            edge_config("start", "iteration"),
+            edge_config("iteration", "end"),
+        ],
     )
     engine = loads(dsl, start_inputs={"items": [ArrayAnySegment(value=[file])]})
     list(engine.run())
@@ -1524,11 +1486,11 @@ def test_iteration_any_array_files_survive_snapshot(flatten_output: bool) -> Non
 
 
 def test_empty_iteration_output_is_independent_of_its_input() -> None:
-    iteration_nodes = _iteration_nodes("iteration")
+    iteration_nodes = build_iteration_nodes("iteration")
     iteration_nodes[0]["data"]["iterator_selector"] = ["host", "items"]
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             *iteration_nodes,
             {
                 "id": "append",
@@ -1545,15 +1507,15 @@ def test_empty_iteration_output_is_independent_of_its_input() -> None:
                     ],
                 },
             },
-            _end_node([
+            end_node([
                 {"variable": "input", "value_selector": ["host", "items"]},
                 {"variable": "output", "value_selector": ["iteration", "output"]},
             ]),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration", "append"),
-            _edge("append", "end"),
+            edge_config("start", "iteration"),
+            edge_config("iteration", "append"),
+            edge_config("append", "end"),
         ],
     )
     engine = loads(dsl, start_inputs={"item": "appended"})
@@ -1574,9 +1536,9 @@ def test_empty_iteration_output_is_independent_of_its_input() -> None:
 
 
 def test_full_loop_graph_uses_custom_container_handler_factory() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1591,11 +1553,11 @@ def test_full_loop_graph_uses_custom_container_handler_factory() -> None:
                 "id": "loop-start",
                 "data": {"type": "loop-start", "loop_id": "loop"},
             },
-            _end_node([]),
+            end_node([]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop", "end"),
         ],
     )
     loaded_handlers: list[LoopContainerHandler] = []
@@ -1619,9 +1581,9 @@ def test_full_loop_graph_uses_custom_container_handler_factory() -> None:
 
 
 def test_nested_iteration_loop_end_stops_ancestor_loop() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1664,13 +1626,13 @@ def test_nested_iteration_loop_end_stops_ancestor_loop() -> None:
                     "container_id": "iteration",
                 },
             },
-            _end_node([]),
+            end_node([]),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "iteration"),
-            _edge("iteration-start", "stop"),
-            _edge("loop", "end"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "iteration"),
+            edge_config("iteration-start", "stop"),
+            edge_config("loop", "end"),
         ],
     )
 
@@ -1694,9 +1656,9 @@ def test_nested_iteration_loop_end_stops_ancestor_loop() -> None:
 
 
 def test_loop_condition_error_uses_node_failure_lifecycle() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1718,15 +1680,15 @@ def test_loop_condition_error_uses_node_failure_lifecycle() -> None:
                 "data": {"type": "loop-start", "loop_id": "loop"},
             },
         ],
-        edges=[_edge("start", "loop")],
+        edges=[edge_config("start", "loop")],
     )
 
-    events = _run_failed_workflow(dsl, start_inputs={})
+    events = run_failed_workflow(dsl, start_inputs={})
 
     assert event_path(events)[-3:] == [
-        _event("NodeRunLoopFailedEvent", "loop"),
-        _event("NodeRunFailedEvent", "loop"),
-        _event("GraphRunFailedEvent"),
+        expected_event("NodeRunLoopFailedEvent", "loop"),
+        expected_event("NodeRunFailedEvent", "loop"),
+        expected_event("GraphRunFailedEvent"),
     ]
     terminal = events[-1]
     assert isinstance(terminal, GraphRunFailedEvent)
@@ -1734,9 +1696,9 @@ def test_loop_condition_error_uses_node_failure_lifecycle() -> None:
 
 
 def test_full_loop_graph_propagates_child_failure() -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "loop",
                 "data": {
@@ -1765,12 +1727,12 @@ def test_full_loop_graph_propagates_child_failure() -> None:
                     ],
                 },
             },
-            _failing_assigner(container_field="loop_id", container_id="loop"),
+            failing_assigner(container_field="loop_id", container_id="loop"),
         ],
         edges=[
-            _edge("start", "loop"),
-            _edge("loop-start", "child-response"),
-            _edge("child-response", "fail"),
+            edge_config("start", "loop"),
+            edge_config("loop-start", "child-response"),
+            edge_config("child-response", "fail"),
         ],
     )
 
@@ -1780,29 +1742,29 @@ def test_full_loop_graph_propagates_child_failure() -> None:
         events.extend(engine.run())
 
     assert event_path(events) == [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->loop"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "loop"),
-        _event("NodeRunLoopStartedEvent", "loop"),
-        _event(
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->loop"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "loop"),
+        expected_event("NodeRunLoopStartedEvent", "loop"),
+        expected_event(
             "GraphEdgeTakenEvent",
             "loop-start->child-response",
             container_id="loop",
         ),
-        _event("NodeRunStartedEvent", "child-response", container_id="loop"),
-        _event(
+        expected_event("NodeRunStartedEvent", "child-response", container_id="loop"),
+        expected_event(
             "GraphEdgeTakenEvent",
             "child-response->fail",
             container_id="loop",
         ),
-        _event("NodeRunSucceededEvent", "child-response", container_id="loop"),
-        _event("NodeRunStartedEvent", "fail", container_id="loop"),
-        _event("NodeRunFailedEvent", "fail", container_id="loop"),
-        _event("NodeRunLoopFailedEvent", "loop"),
-        _event("NodeRunFailedEvent", "loop"),
-        _event("GraphRunFailedEvent"),
+        expected_event("NodeRunSucceededEvent", "child-response", container_id="loop"),
+        expected_event("NodeRunStartedEvent", "fail", container_id="loop"),
+        expected_event("NodeRunFailedEvent", "fail", container_id="loop"),
+        expected_event("NodeRunLoopFailedEvent", "loop"),
+        expected_event("NodeRunFailedEvent", "loop"),
+        expected_event("GraphRunFailedEvent"),
     ]
     failed = next(
         event for event in events if isinstance(event, NodeRunLoopFailedEvent)
@@ -1828,9 +1790,9 @@ def test_full_iteration_graph_handles_empty_and_nested_outputs(
     flatten_output: bool,
     expected_output: list[object],
 ) -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "iteration",
                 "data": {
@@ -1852,7 +1814,7 @@ def test_full_iteration_graph_handles_empty_and_nested_outputs(
                     "iteration_id": "iteration",
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "items",
                     "value_selector": ["iteration", "output"],
@@ -1860,30 +1822,30 @@ def test_full_iteration_graph_handles_empty_and_nested_outputs(
             ]),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration", "end"),
+            edge_config("start", "iteration"),
+            edge_config("iteration", "end"),
         ],
     )
 
     events = run_workflow(dsl, start_inputs={"items": items})
     expected_path = [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->iteration"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "iteration"),
-        _event("NodeRunIterationStartedEvent", "iteration"),
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->iteration"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "iteration"),
+        expected_event("NodeRunIterationStartedEvent", "iteration"),
     ]
     expected_path.extend(
-        _event("NodeRunIterationNextEvent", "iteration") for _ in items
+        expected_event("NodeRunIterationNextEvent", "iteration") for _ in items
     )
     expected_path.extend([
-        _event("NodeRunIterationSucceededEvent", "iteration"),
-        _event("GraphEdgeTakenEvent", "iteration->end"),
-        _event("NodeRunSucceededEvent", "iteration"),
-        _event("NodeRunStartedEvent", "end"),
-        _event("NodeRunSucceededEvent", "end"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("NodeRunIterationSucceededEvent", "iteration"),
+        expected_event("GraphEdgeTakenEvent", "iteration->end"),
+        expected_event("NodeRunSucceededEvent", "iteration"),
+        expected_event("NodeRunStartedEvent", "end"),
+        expected_event("NodeRunSucceededEvent", "end"),
+        expected_event("GraphRunSucceededEvent"),
     ])
 
     succeeded = next(
@@ -1910,9 +1872,9 @@ def test_full_iteration_graph_applies_error_handling_mode(
     error_handle_mode: str,
     expected_output: list[object],
 ) -> None:
-    dsl = _graph_dsl(
+    dsl = graph_dsl(
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "iteration",
                 "data": {
@@ -1947,11 +1909,11 @@ def test_full_iteration_graph_applies_error_handling_mode(
                     ],
                 },
             },
-            _failing_assigner(
+            failing_assigner(
                 container_field="iteration_id",
                 container_id="iteration",
             ),
-            _end_node([
+            end_node([
                 {
                     "variable": "items",
                     "value_selector": ["iteration", "output"],
@@ -1959,58 +1921,58 @@ def test_full_iteration_graph_applies_error_handling_mode(
             ]),
         ],
         edges=[
-            _edge("start", "iteration"),
-            _edge("iteration-start", "child-response"),
-            _edge("child-response", "fail"),
-            _edge("iteration", "end"),
+            edge_config("start", "iteration"),
+            edge_config("iteration-start", "child-response"),
+            edge_config("child-response", "fail"),
+            edge_config("iteration", "end"),
         ],
     )
     start_inputs = {"items": ["a", "b"]}
     events = (
-        _run_failed_workflow(dsl, start_inputs=start_inputs)
+        run_failed_workflow(dsl, start_inputs=start_inputs)
         if error_handle_mode == "terminated"
         else run_workflow(dsl, start_inputs=start_inputs)
     )
     executed_items = 1 if error_handle_mode == "terminated" else 2
     expected_path = [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->iteration"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "iteration"),
-        _event("NodeRunIterationStartedEvent", "iteration"),
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->iteration"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "iteration"),
+        expected_event("NodeRunIterationStartedEvent", "iteration"),
     ]
     for _ in range(executed_items):
-        expected_path.append(_event("NodeRunIterationNextEvent", "iteration"))
+        expected_path.append(expected_event("NodeRunIterationNextEvent", "iteration"))
         expected_path.extend([
-            _event(
+            expected_event(
                 "GraphEdgeTakenEvent",
                 "iteration-start->child-response",
                 container_id="iteration",
             ),
-            _event(
+            expected_event(
                 "NodeRunStartedEvent",
                 "child-response",
                 container_id="iteration",
             ),
-            _event(
+            expected_event(
                 "GraphEdgeTakenEvent",
                 "child-response->fail",
                 container_id="iteration",
             ),
-            _event(
+            expected_event(
                 "NodeRunSucceededEvent",
                 "child-response",
                 container_id="iteration",
             ),
-            _event("NodeRunStartedEvent", "fail", container_id="iteration"),
-            _event("NodeRunFailedEvent", "fail", container_id="iteration"),
+            expected_event("NodeRunStartedEvent", "fail", container_id="iteration"),
+            expected_event("NodeRunFailedEvent", "fail", container_id="iteration"),
         ])
     if error_handle_mode == "terminated":
         expected_path.extend([
-            _event("NodeRunIterationFailedEvent", "iteration"),
-            _event("NodeRunFailedEvent", "iteration"),
-            _event("GraphRunFailedEvent"),
+            expected_event("NodeRunIterationFailedEvent", "iteration"),
+            expected_event("NodeRunFailedEvent", "iteration"),
+            expected_event("GraphRunFailedEvent"),
         ])
         failed = next(
             event for event in events if isinstance(event, NodeRunIterationFailedEvent)
@@ -2021,12 +1983,12 @@ def test_full_iteration_graph_applies_error_handling_mode(
         assert terminal.exceptions_count == 2
     else:
         expected_path.extend([
-            _event("NodeRunIterationSucceededEvent", "iteration"),
-            _event("GraphEdgeTakenEvent", "iteration->end"),
-            _event("NodeRunSucceededEvent", "iteration"),
-            _event("NodeRunStartedEvent", "end"),
-            _event("NodeRunSucceededEvent", "end"),
-            _event("GraphRunPartialSucceededEvent"),
+            expected_event("NodeRunIterationSucceededEvent", "iteration"),
+            expected_event("GraphEdgeTakenEvent", "iteration->end"),
+            expected_event("NodeRunSucceededEvent", "iteration"),
+            expected_event("NodeRunStartedEvent", "end"),
+            expected_event("NodeRunSucceededEvent", "end"),
+            expected_event("GraphRunPartialSucceededEvent"),
         ])
         succeeded = next(
             event
@@ -2048,10 +2010,10 @@ def test_full_llm_graph_uses_mocked_slim_runtime(
         monkeypatch,
         responses={"gpt-test": ["mocked answer"]},
     )
-    dsl = _graph_dsl(
-        dependencies=[_openai_dependency()],
+    dsl = graph_dsl(
+        dependencies=[openai_dependency()],
         nodes=[
-            _start_node(),
+            start_node(),
             {
                 "id": "llm",
                 "data": {
@@ -2069,34 +2031,34 @@ def test_full_llm_graph_uses_mocked_slim_runtime(
                     "context": {"enabled": False},
                 },
             },
-            _end_node([
+            end_node([
                 {
                     "variable": "text",
                     "value_selector": ["llm", "text"],
                 },
             ]),
         ],
-        edges=[_edge("start", "llm"), _edge("llm", "end")],
+        edges=[edge_config("start", "llm"), edge_config("llm", "end")],
     )
 
     events = run_workflow(
         dsl,
-        credentials=_openai_credentials(),
+        credentials=openai_credentials(),
         start_inputs={"query": "Graphon"},
     )
 
     assert event_path(events) == [
-        _event("GraphRunStartedEvent"),
-        _event("NodeRunStartedEvent", "start"),
-        _event("GraphEdgeTakenEvent", "start->llm"),
-        _event("NodeRunSucceededEvent", "start"),
-        _event("NodeRunStartedEvent", "llm"),
-        _event("NodeRunStreamChunkEvent", "llm"),
-        _event("GraphEdgeTakenEvent", "llm->end"),
-        _event("NodeRunSucceededEvent", "llm"),
-        _event("NodeRunStartedEvent", "end"),
-        _event("NodeRunSucceededEvent", "end"),
-        _event("GraphRunSucceededEvent"),
+        expected_event("GraphRunStartedEvent"),
+        expected_event("NodeRunStartedEvent", "start"),
+        expected_event("GraphEdgeTakenEvent", "start->llm"),
+        expected_event("NodeRunSucceededEvent", "start"),
+        expected_event("NodeRunStartedEvent", "llm"),
+        expected_event("NodeRunStreamChunkEvent", "llm"),
+        expected_event("GraphEdgeTakenEvent", "llm->end"),
+        expected_event("NodeRunSucceededEvent", "llm"),
+        expected_event("NodeRunStartedEvent", "end"),
+        expected_event("NodeRunSucceededEvent", "end"),
+        expected_event("GraphRunSucceededEvent"),
     ]
     assert final_outputs(events) == {"text": "mocked answer"}
     assert fake_llm.instances[-1].invoke_calls[-1]["stream"] is True

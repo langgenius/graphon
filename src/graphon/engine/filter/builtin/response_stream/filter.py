@@ -35,8 +35,8 @@ from graphon.runtime.runtime_state import GraphProtocol
 
 from . import snapshot, v4
 from .frame_graph import build_child_graph, find_response_container_ids
-from .frame_session import _FrameSession
-from .reply_order import _ReplyOrder
+from .frame_session import FrameSession
+from .reply_order import ReplyOrder
 from .snapshot import ResponseStreamFilterSnapshot, SnapshotHeader
 
 __all__ = ["ResponseStreamFilter"]
@@ -49,8 +49,8 @@ class ResponseStreamFilter:
         self._pass_unmatched_chunks = pass_unmatched_chunks
         self._file_runtime: WorkflowFileRuntimeProtocol | None = None
         self._pending_state: SnapshotHeader | None = None
-        self._root_session: _FrameSession | None = None
-        self._frame_sessions: dict[str, _FrameSession] = {}
+        self._root_session: FrameSession | None = None
+        self._frame_sessions: dict[str, FrameSession] = {}
         self._graph_config: Mapping[str, Any] | None = None
         self._awaiting_root_baseline = False
         self._context: EngineEventFilterContext | None = None
@@ -59,7 +59,7 @@ class ResponseStreamFilter:
         self._resume_without_progress = False
         self._require_container_start = False
         self._finished_frame_ids: set[str] = set()
-        self._reply_order = _ReplyOrder()
+        self._reply_order = ReplyOrder()
         self._response_container_ids: set[str] = set()
 
     @classmethod
@@ -99,9 +99,9 @@ class ResponseStreamFilter:
                 run_started = state.started
                 finished_frame_ids = set(state.finished_frames)
             else:
-                reply_order = _ReplyOrder()
+                reply_order = ReplyOrder()
                 awaiting_baseline = context.run_id is not None
-                root = _FrameSession(
+                root = FrameSession(
                     cast(GraphProtocol, context.graph),
                     None if awaiting_baseline else context.runtime_state.variable_pool,
                     reply_order=reply_order,
@@ -276,7 +276,7 @@ class ResponseStreamFilter:
         if graph is None:
             return []
         parent = self._frame_sessions.get(event.parent_frame_id or ROOT_FRAME_ID)
-        session = _FrameSession(
+        session = FrameSession(
             graph,
             None,
             reply_order=self._reply_order,
@@ -322,7 +322,7 @@ class ResponseStreamFilter:
             raise RuntimeError(msg)
 
     @property
-    def _initialized_root_session(self) -> _FrameSession:
+    def _initialized_root_session(self) -> FrameSession:
         if self._root_session is None:
             msg = "ResponseStreamFilter must be initialized before use."
             raise RuntimeError(msg)

@@ -1,9 +1,6 @@
-from collections.abc import Callable
-from typing import Any
-
 import pytest
 
-import graphon.file.tool_file_parser as tool_file_parser_module
+from graphon.file import tool_file_parser
 from graphon.file.tool_file_parser import (
     ToolFileManagerFactoryNotSetError,
     get_tool_file_manager_factory,
@@ -11,33 +8,15 @@ from graphon.file.tool_file_parser import (
     set_tool_file_manager_factory,
 )
 
-_pytestmark = pytest.mark.usefixtures("_reset_tool_file_manager_factory_registry")
-
-
-class _RegistryHarness:
-    def __init__(self) -> None:
-        self._factory: Callable[[], Any] | None = None
-
-    def get(self) -> Callable[[], Any] | None:
-        return self._factory
-
-    def require(self) -> Callable[[], Any]:
-        if self._factory is None:
-            raise ToolFileManagerFactoryNotSetError
-        return self._factory
-
-    def set(self, factory: Callable[[], Any]) -> None:
-        self._factory = factory
+pytestmark = pytest.mark.usefixtures("reset_file_manager_registry")
 
 
 @pytest.fixture
-def _reset_tool_file_manager_factory_registry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def reset_file_manager_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        tool_file_parser_module,
+        tool_file_parser,
         "_tool_file_manager_factory_registry",
-        _RegistryHarness(),
+        tool_file_parser._ToolFileManagerFactoryRegistry(),
     )
 
 

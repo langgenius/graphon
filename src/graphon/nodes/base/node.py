@@ -277,50 +277,30 @@ class _NodeDataModelMixin[NodeDataT: BaseNodeData]:
     def retry(self) -> bool:
         return False
 
-    def _get_error_strategy(self) -> ErrorStrategy | None:
-        """Get the error strategy for this node."""
-        return self._node_data.error_strategy
-
-    def _get_retry_config(self) -> RetryConfig:
-        """Get the retry configuration for this node."""
-        return self._node_data.retry_config
-
-    def _get_title(self) -> str:
-        """Get the node title."""
-        return self._node_data.title
-
-    def _get_description(self) -> str | None:
-        """Get the node description."""
-        return self._node_data.desc
-
-    def _get_default_value_dict(self) -> dict[str, Any]:
-        """Get the default values dictionary for this node."""
-        return self._node_data.default_value_dict
-
     @property
     def error_strategy(self) -> ErrorStrategy | None:
         """Get the error strategy for this node."""
-        return self._get_error_strategy()
+        return self._node_data.error_strategy
 
     @property
     def retry_config(self) -> RetryConfig:
         """Get the retry configuration for this node."""
-        return self._get_retry_config()
+        return self._node_data.retry_config
 
     @property
     def title(self) -> str:
         """Get the node title."""
-        return self._get_title()
+        return self._node_data.title
 
     @property
     def description(self) -> str | None:
         """Get the node description."""
-        return self._get_description()
+        return self._node_data.desc
 
     @property
     def default_value_dict(self) -> dict[str, Any]:
         """Get the default values dictionary for this node."""
-        return self._get_default_value_dict()
+        return self._node_data.default_value_dict
 
     @property
     def node_data(self) -> NodeDataT:
@@ -426,8 +406,7 @@ class Node[NodeDataT: BaseNodeData](
         3. Validates that `T` is a proper `BaseNodeData` subclass
         4. Stores it in `_node_data_type` for automatic hydration in `__init__`
 
-        This eliminates the need for subclasses to manually implement boilerplate
-        accessor methods like `_get_title()`, `_get_error_strategy()`, etc.
+        Node properties such as `title` and `error_strategy` read this data directly.
 
         How it works:
         ::
@@ -477,7 +456,6 @@ class Node[NodeDataT: BaseNodeData](
         Example:
             class CodeNode(Node[CodeNodeData]):  # CodeNodeData is auto-extracted
                 node_type = BuiltinNodeTypes.CODE
-                # No need to implement _get_title, _get_error_strategy, etc.
 
         Raises:
             TypeError: If the subclass does not parameterize `Node` with a valid

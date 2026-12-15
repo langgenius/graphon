@@ -6,38 +6,38 @@ from graphon.engine_events.graph import GraphRunStartedEvent
 from graphon.engine_events.node import NodeRunStreamChunkEvent
 from graphon.enums import BuiltinNodeTypes, NodeExecutionType
 from graphon.nodes.base.template import Template, TextSegment
-from tests.engine.test_response_stream_filter import (
-    _context,
-    _edge_taken,
-    _TestEdge,
-    _TestGraph,
-    _TestNode,
+from tests.helpers.filter_graph import (
+    StubEdge,
+    StubGraph,
+    StubNode,
+    edge_taken,
+    filter_context,
 )
 
 
 def test_first_response_precedes_the_last_blocking_edge() -> None:
-    graph = _TestGraph(
+    graph = StubGraph(
         nodes={
-            "root": _TestNode("root", execution_type=NodeExecutionType.ROOT),
-            "first": _TestNode(
+            "root": StubNode("root", execution_type=NodeExecutionType.ROOT),
+            "first": StubNode(
                 "first",
                 execution_type=NodeExecutionType.RESPONSE,
                 template=Template(segments=[TextSegment(text="first")]),
             ),
-            "last": _TestNode(
+            "last": StubNode(
                 "last",
                 execution_type=NodeExecutionType.RESPONSE,
                 template=Template(segments=[TextSegment(text="last")]),
             ),
         },
         edges={
-            "nonblocking": _TestEdge("nonblocking", "root", "first"),
-            "blocking": _TestEdge("blocking", "first", "last"),
+            "nonblocking": StubEdge("nonblocking", "root", "first"),
+            "blocking": StubEdge("blocking", "first", "last"),
         },
         root_node_id="root",
     )
     stream_filter = ResponseStreamFilter()
-    stream_filter.initialize(_context(graph))
+    stream_filter.initialize(filter_context(graph))
     assert list(
         stream_filter.on_event(
             FrameStartedEvent(
@@ -60,14 +60,14 @@ def test_first_response_precedes_the_last_blocking_edge() -> None:
     assert (
         list(
             stream_filter.on_event(
-                _edge_taken(edge_id="nonblocking", source_id="root", answer_id="first")
+                edge_taken(edge_id="nonblocking", source_id="root", target_id="first")
             )
         )
         == []
     )
     assert list(
         stream_filter.on_event(
-            _edge_taken(edge_id="blocking", source_id="first", answer_id="last")
+            edge_taken(edge_id="blocking", source_id="first", target_id="last")
         )
     ) == [
         NodeRunStreamChunkEvent(
@@ -114,14 +114,14 @@ def test_interleaved_frames_gate_distinct_response_targets_independently() -> No
             ]
         ],
     }
-    graph = _TestGraph(
-        nodes={"root": _TestNode("root", execution_type=NodeExecutionType.ROOT)},
+    graph = StubGraph(
+        nodes={"root": StubNode("root", execution_type=NodeExecutionType.ROOT)},
         edges={},
         root_node_id="root",
         graph_config=graph_config,
     )
     stream_filter = ResponseStreamFilter()
-    stream_filter.initialize(_context(graph))
+    stream_filter.initialize(filter_context(graph))
     started = GraphRunStartedEvent()
     assert list(stream_filter.on_event(started)) == [started]
     for frame_id, reply_node_id in [("a", "reply-a"), ("b", "reply-b")]:
@@ -169,8 +169,8 @@ def test_interleaved_frames_gate_distinct_response_targets_independently() -> No
     }
     # B's local gate opens first, without opening A's identically named gate.
     # Its reply waits for frame A's place in the presentation order to finish.
-    frame_b_gate_event = _edge_taken(
-        edge_id="open", source_id="gate", answer_id="tail", frame_id="b"
+    frame_b_gate_event = edge_taken(
+        edge_id="open", source_id="gate", target_id="tail", frame_id="b"
     )
     assert list(stream_filter.on_event(frame_b_gate_event)) == []
     assert list(stream_filter.on_event(frame_b_gate_event)) == []

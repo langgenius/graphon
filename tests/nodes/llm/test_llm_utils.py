@@ -18,7 +18,7 @@ from graphon.template_rendering import TemplateRenderError
 from ...helpers import build_variable_pool
 
 
-def _model_instance() -> MagicMock:
+def mock_model() -> MagicMock:
     model_schema = MagicMock()
     model_schema.supports_prompt_content_type.return_value = True
     return MagicMock(get_model_schema=MagicMock(return_value=model_schema))
@@ -35,7 +35,7 @@ def test_fetch_prompt_messages_renders_basic_variables_and_context() -> None:
         ],
         sys_files=[],
         context="Graphon",
-        model_instance=_model_instance(),
+        model_instance=mock_model(),
         stop=["done"],
         vision_detail=ImagePromptMessageContent.DETAIL.HIGH,
         variable_pool=build_variable_pool(
@@ -58,7 +58,7 @@ def test_fetch_prompt_messages_preserves_history_content_opaque_body(
     history_message = AssistantPromptMessage(content=[block])
     memory = MagicMock()
     memory.get_history_prompt_messages.return_value = [history_message]
-    model_instance = _model_instance()
+    model_instance = mock_model()
     model_instance.get_model_schema().model_properties = {}
 
     prompt_messages, _ = llm_utils.fetch_prompt_messages(
@@ -81,7 +81,7 @@ def test_fetch_prompt_messages_preserves_opaque_body_without_content() -> None:
     memory.get_history_prompt_messages.return_value = [
         AssistantPromptMessage(content=[], opaque_body={}),
     ]
-    model_instance = _model_instance()
+    model_instance = mock_model()
     model_instance.get_model_schema().model_properties = {}
 
     prompt_messages, _ = llm_utils.fetch_prompt_messages(
@@ -110,7 +110,7 @@ def test_fetch_prompt_messages_rejects_empty_jinja_prompt() -> None:
                 ),
             ],
             sys_files=[],
-            model_instance=_model_instance(),
+            model_instance=mock_model(),
             vision_detail=ImagePromptMessageContent.DETAIL.HIGH,
             variable_pool=build_variable_pool(),
             jinja2_variables=[],
@@ -129,7 +129,7 @@ def test_fetch_prompt_messages_requires_jinja_renderer() -> None:
                 ),
             ],
             sys_files=[],
-            model_instance=_model_instance(),
+            model_instance=mock_model(),
             vision_detail=ImagePromptMessageContent.DETAIL.HIGH,
             variable_pool=build_variable_pool(),
             jinja2_variables=[],

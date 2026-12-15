@@ -39,21 +39,19 @@ from graphon.variables.variables import Variable
 
 from . import snapshot
 from .ids import EdgeID, NodeID
-from .reachability import _EdgeDecision, _ResponseReachability
-from .reply_order import _Reply, _ReplyOrder
+from .reachability import EdgeDecision, ResponseReachability
+from .reply_order import Reply, ReplyOrder
 from .snapshot import ResponseSessionState, ResponseStreamFilterSnapshot, Selector
 from .template_stream import (
-    _ResponseSession,
-    _SourceStream,
-    _StreamBuffers,
-    _TemplateStream,
+    ResponseSession,
+    SourceStream,
+    StreamBuffers,
+    TemplateStream,
 )
-
-type _Selector = Selector
 
 
 @dataclass
-class _BlockingPath:
+class BlockingPath:
     """Blocking traversal edges that must be taken before a response can stream."""
 
     edge_ids: list[EdgeID] = field(default_factory=list)
@@ -67,23 +65,23 @@ class _BlockingPath:
 
 
 @dataclass
-class _ReachabilityState:
+class ReachabilityState:
     """Frame-owned first decisions and response-local reachability caches."""
 
-    first_edge_decisions: dict[EdgeID, _EdgeDecision] = field(default_factory=dict)
-    reachability_by_response: dict[NodeID, _ResponseReachability] = field(
+    first_edge_decisions: dict[EdgeID, EdgeDecision] = field(default_factory=dict)
+    reachability_by_response: dict[NodeID, ResponseReachability] = field(
         default_factory=dict
     )
 
 
 @dataclass
-class _LegacyPathState:
+class LegacyPathState:
     """Residual conditions retained from an imported legacy checkpoint."""
 
-    paths_by_response: dict[NodeID, list[_BlockingPath]]
+    paths_by_response: dict[NodeID, list[BlockingPath]]
 
 
-class _FrameSession:
+class FrameSession:
     """Traversal, captured values, and response cursors for one execution frame."""
 
     def __init__(
@@ -91,7 +89,7 @@ class _FrameSession:
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool | None,
         *,
-        reply_order: _ReplyOrder,
+        reply_order: ReplyOrder,
         frame_id: str = ROOT_FRAME_ID,
         container_id: str = "",
         skipped_outer_node_ids: frozenset[str] = frozenset(),
@@ -103,26 +101,26 @@ class _FrameSession:
         self.variable_pool = variable_pool
         self.frame_id = frame_id
         self._reply_order = reply_order
-        self._replies: dict[str, _Reply] = {}
-        self._completed_sessions: dict[str, _ResponseSession] = {}
+        self._replies: dict[str, Reply] = {}
+        self._completed_sessions: dict[str, ResponseSession] = {}
         self._pass_unmatched_chunks = pass_unmatched_chunks
         self._observed_values: VariablePool | None = None
         self._skipped_edge_ids: set[EdgeID] | None = None
-        self._active_session: _ResponseSession | None = None
-        self._waiting_sessions: deque[_ResponseSession] = deque()
-        self._template_stream = _TemplateStream(
+        self._active_session: ResponseSession | None = None
+        self._waiting_sessions: deque[ResponseSession] = deque()
+        self._template_stream = TemplateStream(
             frame_id=frame_id,
             container_id=container_id,
             skipped_outer_node_ids=skipped_outer_node_ids,
         )
         self._response_node_ids: set[NodeID] = set()
-        self._gating_state: _ReachabilityState | _LegacyPathState = _ReachabilityState()
-        self._response_sessions: dict[NodeID, _ResponseSession] = {}
-        self._referenced_selectors: set[_Selector] = set()
+        self._gating_state: ReachabilityState | LegacyPathState = ReachabilityState()
+        self._response_sessions: dict[NodeID, ResponseSession] = {}
+        self._referenced_selectors: set[Selector] = set()
 
     def register_responses(self) -> None:
         gating_state = self._gating_state
-        if not isinstance(gating_state, _ReachabilityState):
+        if not isinstance(gating_state, ReachabilityState):
             msg = "Cannot register fresh responses in legacy path state"
             raise TypeError(msg)
         for node in self.graph.nodes.values():
@@ -161,25 +159,25 @@ class _FrameSession:
             self.register_responses()
         elif event.reason == WorkflowStartReason.INITIAL:
             self._skipped_edge_ids = set()
-        self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
+        self._template_stream.skipped_node_ids = self.find_skipped_node_ids()
         self._template_stream.node_execution_ids.update(event.node_execution_ids)
         self._replace_values(event.variables)
-        return [*self.activate_initial_sessions(), *self._try_flush()]
+        return [*self.activate_initial_sessions(), *self.flush()]
 
     def _restore_edge_decisions(self, edge_states: Mapping[str, NodeState]) -> None:
         # GraphExecution lacks committed history and per-frame reply positions.
         # The detached resume baseline restores reachability but cannot prove
         # delivery, so earlier text may replay. Replace this fallback when #477
         # lets us restore decisions and release positions from the execution.
-        decisions: dict[EdgeID, _EdgeDecision] = {}
+        decisions: dict[EdgeID, EdgeDecision] = {}
         self._skipped_edge_ids = set()
         for edge_id, state in edge_states.items():
             if state == NodeState.TAKEN:
-                decisions[EdgeID(edge_id)] = _EdgeDecision.TAKEN
+                decisions[EdgeID(edge_id)] = EdgeDecision.TAKEN
             elif state == NodeState.SKIPPED:
-                decisions[EdgeID(edge_id)] = _EdgeDecision.SKIPPED
+                decisions[EdgeID(edge_id)] = EdgeDecision.SKIPPED
                 self._skipped_edge_ids.add(EdgeID(edge_id))
-        self._gating_state = _ReachabilityState(first_edge_decisions=decisions)
+        self._gating_state = ReachabilityState(first_edge_decisions=decisions)
 
     def _replace_values(self, variables: Iterable[Variable]) -> None:
         if self._observed_values is not None:
@@ -239,12 +237,12 @@ class _FrameSession:
             case FrameVariablesUpdatedEvent():
                 self._replace_values(event.variables)
                 self._observe_output_commit(event)
-                return self._try_flush()
+                return self.flush()
             case NodeRunRetryEvent():
                 self._template_stream.close_previous_attempts(event)
                 self._restart_hidden_replies(event)
                 self._template_stream.node_execution_ids[event.node_id] = event.id
-                return [*self._try_flush(), event]
+                return [*self.flush(), event]
             case NodeRunStartedEvent():
                 self._template_stream.node_execution_ids[event.node_id] = event.id
             case NodeRunStreamChunkEvent():
@@ -273,7 +271,7 @@ class _FrameSession:
                         (result.output_segment_ends or {}).get("answer"),
                         error_handled=isinstance(event, NodeRunExceptionEvent),
                     )
-                return [*self._try_flush(), event]
+                return [*self.flush(), event]
         return [event]
 
     def _record_answer(
@@ -293,7 +291,7 @@ class _FrameSession:
         session = next(
             (
                 session
-                for session in self._reached_sessions()
+                for session in self.active_and_waiting_sessions()
                 if session.node_id == node_id
             ),
             self._response_sessions.get(NodeID(node_id))
@@ -319,7 +317,7 @@ class _FrameSession:
                 ):
                     del session.segment_streams[index]
 
-    def _apply_default_answer(self, session: _ResponseSession) -> None:
+    def _apply_default_answer(self, session: ResponseSession) -> None:
         answer = session.answer_text or ""
         reply = self._replies.get(session.node_id)
         if reply is not None:
@@ -349,20 +347,17 @@ class _FrameSession:
                 self._template_stream.finish_response(session, graph=self.graph)
             )
 
-    def flush(self) -> list[EngineEvent]:
-        return self._try_flush()
-
     def finish(self, *, succeeded: bool) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         if succeeded:
             for session in (
-                *self._reached_sessions(),
+                *self.active_and_waiting_sessions(),
                 *self._completed_sessions.values(),
             ):
                 if session.default_pending:
                     self._apply_default_answer(session)
             self._template_stream.finish_frame()
-            events.extend(self._try_flush())
+            events.extend(self.flush())
         if self._active_session is not None and self._active_session.emitted:
             self._replies[self._active_session.node_id].events.extend(
                 self._template_stream.finish_response(
@@ -399,7 +394,7 @@ class _FrameSession:
             and edge.head in stream.skipped_node_ids
         )
 
-    def _find_skipped_node_ids(self) -> set[str] | None:
+    def find_skipped_node_ids(self) -> set[str] | None:
         if self._skipped_edge_ids is None:
             return None
         reachable: set[str] = set()
@@ -420,16 +415,16 @@ class _FrameSession:
         edge_id = EdgeID(event.edge_id)
         if self._skipped_edge_ids is not None:
             self._skipped_edge_ids.add(edge_id)
-            self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
+            self._template_stream.skipped_node_ids = self.find_skipped_node_ids()
         gating_state = self._gating_state
-        if isinstance(gating_state, _LegacyPathState):
+        if isinstance(gating_state, LegacyPathState):
             for node_id, paths in gating_state.paths_by_response.items():
                 gating_state.paths_by_response[node_id] = [
                     path for path in paths if edge_id not in path.edge_ids
                 ]
         elif edge_id in self.graph.edges:
-            gating_state.first_edge_decisions.setdefault(edge_id, _EdgeDecision.SKIPPED)
-        return self._try_flush()
+            gating_state.first_edge_decisions.setdefault(edge_id, EdgeDecision.SKIPPED)
+        return self.flush()
 
     def load_state(self, state: ResponseStreamFilterSnapshot) -> None:
         state = snapshot.for_graph(state, self.graph)
@@ -443,7 +438,7 @@ class _FrameSession:
         response_node_ids = {NodeID(node_id) for node_id in state.response_nodes}
         node_execution_ids = dict(state.node_execution_ids)
 
-        stream_buffers = _StreamBuffers.from_state(
+        stream_buffers = StreamBuffers.from_state(
             buffers=state.stream_buffers,
             positions=state.stream_positions,
             closed_selectors=state.closed_streams,
@@ -462,31 +457,29 @@ class _FrameSession:
             else None
         )
 
-        referenced_selectors: set[_Selector] = set()
+        referenced_selectors: set[Selector] = set()
         for response_node_id in response_node_ids:
-            referenced_selectors.update(
-                self._get_referenced_selectors(response_node_id)
-            )
+            referenced_selectors.update(self.get_referenced_selectors(response_node_id))
 
-        gating_state: _ReachabilityState | _LegacyPathState
+        gating_state: ReachabilityState | LegacyPathState
         if state.legacy_paths_map is not None:
-            gating_state = _LegacyPathState({
+            gating_state = LegacyPathState({
                 node_id: [
-                    _BlockingPath(edge_ids=list(path_edges)) for path_edges in paths
+                    BlockingPath(edge_ids=list(path_edges)) for path_edges in paths
                 ]
                 for node_id, paths in state.legacy_paths_map.items()
             })
         else:
-            first_edge_decisions = dict.fromkeys(state.taken_edges, _EdgeDecision.TAKEN)
+            first_edge_decisions = dict.fromkeys(state.taken_edges, EdgeDecision.TAKEN)
             # Earlier v3 writers also recorded takes after a first skip. Preserve
             # that input: rejection wins when an edge occurs in both wire lists.
             first_edge_decisions.update(
-                dict.fromkeys(state.rejected_edges, _EdgeDecision.SKIPPED)
+                dict.fromkeys(state.rejected_edges, EdgeDecision.SKIPPED)
             )
-            gating_state = _ReachabilityState(
+            gating_state = ReachabilityState(
                 first_edge_decisions=first_edge_decisions,
                 reachability_by_response={
-                    node_id: self._build_reachability(node_id, first_edge_decisions)
+                    node_id: self.build_reachability(node_id, first_edge_decisions)
                     for node_id in response_node_ids
                 },
             )
@@ -496,10 +489,10 @@ class _FrameSession:
         )
         self._active_session = active_session
         self._waiting_sessions = waiting_sessions
-        self._template_stream = _TemplateStream(
+        self._template_stream = TemplateStream(
             stream_buffers=stream_buffers,
             node_execution_ids=node_execution_ids,
-            skipped_node_ids=self._find_skipped_node_ids(),
+            skipped_node_ids=self.find_skipped_node_ids(),
         )
         self._response_node_ids = response_node_ids
         self._gating_state = gating_state
@@ -509,59 +502,57 @@ class _FrameSession:
         self._completed_sessions.clear()
         self._replies = {
             session.node_id: self._reply_order.add_reply(self.frame_id)
-            for session in self._reached_sessions()
+            for session in self.active_and_waiting_sessions()
         }
 
     def _register_response(
-        self, response_node_id: NodeID, gating_state: _ReachabilityState
+        self, response_node_id: NodeID, gating_state: ReachabilityState
     ) -> None:
         if response_node_id in self._response_node_ids:
             return
         self._response_node_ids.add(response_node_id)
         gating_state.reachability_by_response[response_node_id] = (
-            self._build_reachability(
-                response_node_id, gating_state.first_edge_decisions
-            )
+            self.build_reachability(response_node_id, gating_state.first_edge_decisions)
         )
 
         response_node = self.graph.nodes[response_node_id]
-        self._response_sessions[response_node_id] = _ResponseSession.from_node(
+        self._response_sessions[response_node_id] = ResponseSession.from_node(
             response_node,
         )
         self._record_referenced_selectors(response_node_id)
 
     def _record_referenced_selectors(self, response_node_id: NodeID) -> None:
         self._referenced_selectors.update(
-            self._get_referenced_selectors(response_node_id)
+            self.get_referenced_selectors(response_node_id)
         )
 
-    def _get_referenced_selectors(
+    def get_referenced_selectors(
         self,
         response_node_id: NodeID,
-    ) -> set[_Selector]:
+    ) -> set[Selector]:
         response_node = self.graph.nodes.get(response_node_id)
         if response_node is None:
             return set()
 
-        response_session = _ResponseSession.from_node(response_node)
+        response_session = ResponseSession.from_node(response_node)
         return {
             tuple(segment.selector)
             for segment in response_session.template.segments
             if isinstance(segment, VariableSegment)
         }
 
-    def _build_reachability(
+    def build_reachability(
         self,
         response_node_id: NodeID,
-        first_edge_decisions: Mapping[EdgeID, _EdgeDecision],
-    ) -> _ResponseReachability:
+        first_edge_decisions: Mapping[EdgeID, EdgeDecision],
+    ) -> ResponseReachability:
         variable_selectors = self._get_response_variable_selectors(response_node_id)
         blocking_edge_ids = {
             edge_id
             for edge_id in map(EdgeID, self.graph.edges)
             if self._is_blocking_edge(edge_id, variable_selectors)
         }
-        return _ResponseReachability(
+        return ResponseReachability(
             self.graph,
             response_node_id,
             blocking_edge_ids,
@@ -571,9 +562,9 @@ class _FrameSession:
     def _get_response_variable_selectors(
         self,
         response_node_id: NodeID,
-    ) -> set[_Selector]:
+    ) -> set[Selector]:
         response_node = self.graph.nodes[response_node_id]
-        response_session = _ResponseSession.from_node(response_node)
+        response_session = ResponseSession.from_node(response_node)
         return {
             tuple(segment.selector[:2])
             for segment in response_session.template.segments
@@ -583,7 +574,7 @@ class _FrameSession:
     def _is_blocking_edge(
         self,
         edge_id: EdgeID,
-        variable_selectors: set[_Selector],
+        variable_selectors: set[Selector],
     ) -> bool:
         edge = self.graph.edges[edge_id]
         source_node = self.graph.nodes[edge.tail]
@@ -621,7 +612,7 @@ class _FrameSession:
 
     def _is_response_ready(self, response_node_id: NodeID) -> bool:
         gating_state = self._gating_state
-        if isinstance(gating_state, _LegacyPathState):
+        if isinstance(gating_state, LegacyPathState):
             return any(
                 path.is_empty()
                 for path in gating_state.paths_by_response.get(response_node_id, [])
@@ -631,10 +622,10 @@ class _FrameSession:
     def _handle_edge_taken(self, edge_id: EdgeID) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         gating_state = self._gating_state
-        if isinstance(gating_state, _ReachabilityState) and edge_id in self.graph.edges:
-            gating_state.first_edge_decisions.setdefault(edge_id, _EdgeDecision.TAKEN)
+        if isinstance(gating_state, ReachabilityState) and edge_id in self.graph.edges:
+            gating_state.first_edge_decisions.setdefault(edge_id, EdgeDecision.TAKEN)
         for response_node_id in sorted(self._response_node_ids):
-            if isinstance(gating_state, _LegacyPathState):
+            if isinstance(gating_state, LegacyPathState):
                 for path in gating_state.paths_by_response.get(response_node_id, []):
                     path.remove_edge(edge_id)
                 ready = self._is_response_ready(response_node_id)
@@ -657,7 +648,7 @@ class _FrameSession:
         self._replies[node_id] = self._reply_order.add_reply(self.frame_id)
         if self._active_session is None:
             self._active_session = session
-            return self._try_flush()
+            return self.flush()
 
         self._waiting_sessions.append(session)
         return []
@@ -669,7 +660,7 @@ class _FrameSession:
         selector_key = tuple(event.selector)
         if selector_key in self._referenced_selectors:
             self._template_stream.append(event)
-            return self._try_flush()
+            return self.flush()
         if self._pass_unmatched_chunks:
             return [event]
         return []
@@ -711,11 +702,11 @@ class _FrameSession:
                 session,
                 selector_prefixes={reasoning_key, companion_text_key},
             )
-            for session in self._reached_sessions()
+            for session in self.active_and_waiting_sessions()
         )
 
-    def _reached_sessions(self) -> tuple[_ResponseSession, ...]:
-        sessions: list[_ResponseSession] = []
+    def active_and_waiting_sessions(self) -> tuple[ResponseSession, ...]:
+        sessions: list[ResponseSession] = []
         if self._active_session is not None:
             sessions.append(self._active_session)
         sessions.extend(self._waiting_sessions)
@@ -723,8 +714,8 @@ class _FrameSession:
 
     @staticmethod
     def _session_references_reasoning_source(
-        session: _ResponseSession,
-        selector_prefixes: set[_Selector],
+        session: ResponseSession,
+        selector_prefixes: set[Selector],
     ) -> bool:
         return any(
             isinstance(segment, VariableSegment)
@@ -732,7 +723,7 @@ class _FrameSession:
             for segment in session.template.segments
         )
 
-    def _try_flush(self) -> list[EngineEvent]:
+    def flush(self) -> list[EngineEvent]:
         if not self._active_session or self.variable_pool is None:
             return []
 
@@ -768,7 +759,7 @@ class _FrameSession:
         self._active_session = None
         if self._waiting_sessions:
             self._active_session = self._waiting_sessions.popleft()
-            self._try_flush()
+            self.flush()
 
     def _release_displayed_sessions(self) -> None:
         for node_id in list(self._completed_sessions):
@@ -789,7 +780,7 @@ class _FrameSession:
             if execution_id == event.id and attempt < event.retry_index
         ]
         pending_sessions = {
-            session.node_id: session for session in self._reached_sessions()
+            session.node_id: session for session in self.active_and_waiting_sessions()
         }
         sessions = {**self._completed_sessions, **pending_sessions}
         for node_id, session in sessions.items():
@@ -810,7 +801,7 @@ class _FrameSession:
                     selector = tuple(segment.selector)
                     key = (event.id, event.retry_index, selector)
                     replacement = self._template_stream.source_streams.setdefault(
-                        key, _SourceStream()
+                        key, SourceStream()
                     )
                     self._template_stream.latest_streams[selector] = replacement
                     session.segment_streams[index] = replacement
@@ -832,12 +823,12 @@ class _FrameSession:
     def _session_from_state(
         self,
         session_state: ResponseSessionState,
-    ) -> _ResponseSession:
+    ) -> ResponseSession:
         node = self.graph.nodes.get(session_state.node_id)
         if node is None:
             msg = f"Unknown response node '{session_state.node_id}' in serialized state"
             raise ValueError(msg)
 
-        session = _ResponseSession.from_node(node)
+        session = ResponseSession.from_node(node)
         session.index = session_state.index
         return session

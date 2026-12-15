@@ -188,17 +188,17 @@ class TestVariablePoolGetAndNestedAttribute:
 
 
 class TestVariablePoolGetNotModifyVariableDictionary:
-    _NODE_ID = "start"
-    _VAR_NAME = "name"
+    NODE_ID = "start"
+    VAR_NAME = "name"
 
     def test_get_should_not_modify_variable_dictionary(self) -> None:
         pool = VariablePool.empty()
-        pool.get([self._NODE_ID, self._VAR_NAME])
+        pool.get([self.NODE_ID, self.VAR_NAME])
         assert len(pool.variable_dictionary) == 0
         assert "start" not in pool.variable_dictionary
 
         pool = VariablePool.empty()
-        pool.add([self._NODE_ID, self._VAR_NAME], "Joe")
-        pool.get([self._NODE_ID, "count"])
-        start_subdict = pool.variable_dictionary[self._NODE_ID]
+        pool.add([self.NODE_ID, self.VAR_NAME], "Joe")
+        pool.get([self.NODE_ID, "count"])
+        start_subdict = pool.variable_dictionary[self.NODE_ID]
         assert "count" not in start_subdict

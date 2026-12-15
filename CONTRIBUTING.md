@@ -51,6 +51,10 @@ labels that hide the actual action or data.
 Prefer concrete names such as `load_graph`, `Graph`, `node_ids`, and `graph.py`.
 Keep names concise without obscure abbreviations or loss of meaning.
 
+Reserve leading underscores for implementation details such as internal state and subclass hooks like `Node._run`.
+Use plain names for helpers shared across modules, types in public signatures, and test helpers such as [`StubGraph`](tests/helpers/filter_graph.py).
+Keep shared test builders and doubles in [tests/helpers](tests/helpers/).
+
 ### Zero values and `None`
 
 Use the type's zero value for known absence and `None` when you don't know

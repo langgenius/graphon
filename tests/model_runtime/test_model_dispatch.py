@@ -67,7 +67,7 @@ from graphon.model_runtime.protocols.llm_runtime import LLMModelRuntime
 from graphon.model_runtime.protocols.tts_runtime import TTSChunk, TTSModelVoice
 
 
-class _ProviderRuntimeStub:
+class ProviderRuntimeStub:
     def __init__(
         self,
         *,
@@ -151,7 +151,7 @@ class _ProviderRuntimeStub:
         return self._model_schema
 
 
-class _LLMRuntimeStub(_ProviderRuntimeStub):
+class LLMRuntimeStub(ProviderRuntimeStub):
     def invoke_llm(
         self,
         *,
@@ -212,7 +212,7 @@ class _LLMRuntimeStub(_ProviderRuntimeStub):
         )
 
 
-class _StreamingLLMRuntimeStub(_LLMRuntimeStub):
+class StreamingLLMRuntimeStub(LLMRuntimeStub):
     def __init__(
         self,
         chunks: Sequence[LLMResultChunk],
@@ -220,7 +220,7 @@ class _StreamingLLMRuntimeStub(_LLMRuntimeStub):
         fail_after_chunks: bool = False,
     ) -> None:
         super().__init__()
-        self._chunks = tuple(chunks)
+        self.chunks = tuple(chunks)
         self._fail_after_chunks = fail_after_chunks
 
     def invoke_llm(
@@ -238,13 +238,13 @@ class _StreamingLLMRuntimeStub(_LLMRuntimeStub):
     ) -> Generator[LLMResultChunk, None, None]:
         _ = provider, model, credentials, model_parameters, prompt_messages
         _ = tools, stop, stream, request_metadata
-        yield from self._chunks
+        yield from self.chunks
         if self._fail_after_chunks:
             msg = "stream failed"
             raise RuntimeError(msg)
 
 
-class _RecordingCallback(Callback):
+class RecordingCallback(Callback):
     def __init__(self) -> None:
         self.after_results: list[LLMResult] = []
         self.invoke_errors: list[Exception] = []
@@ -360,20 +360,21 @@ class _RecordingCallback(Callback):
         self.invoke_errors.append(ex)
 
 
-def _make_chunk(
+def make_chunk(
     *,
     model: str,
     content: str | list[PromptMessageContentUnionTypes] | None,
     usage: LLMUsage | None = None,
     system_fingerprint: str | None = None,
     tool_calls: list[AssistantPromptMessage.ToolCall] | None = None,
+    opaque_body: JsonValue = None,
 ) -> LLMResultChunk:
     return LLMResultChunk(
         model=model,
         delta=LLMResultChunkDelta(
             index=0,
             message=AssistantPromptMessage(
-                content=content, tool_calls=tool_calls or []
+                content=content, tool_calls=tool_calls or [], opaque_body=opaque_body
             ),
             usage=usage,
         ),
@@ -381,7 +382,7 @@ def _make_chunk(
     )
 
 
-class _EmbeddingRuntimeStub(_ProviderRuntimeStub):
+class EmbeddingRuntimeStub(ProviderRuntimeStub):
     def invoke_text_embedding(
         self,
         *,
@@ -444,7 +445,7 @@ class _EmbeddingRuntimeStub(_ProviderRuntimeStub):
         return [3]
 
 
-class _TTSRuntimeStub(_ProviderRuntimeStub):
+class TTSRuntimeStub(ProviderRuntimeStub):
     def invoke_tts(
         self,
         *,
@@ -470,7 +471,7 @@ class _TTSRuntimeStub(_ProviderRuntimeStub):
         return [{"name": "Nova", "value": "nova"}]
 
 
-class _ModerationRuntimeStub(_ProviderRuntimeStub):
+class ModerationRuntimeStub(ProviderRuntimeStub):
     def invoke_moderation(
         self,
         *,
@@ -484,7 +485,7 @@ class _ModerationRuntimeStub(_ProviderRuntimeStub):
         return True
 
 
-class _RerankRuntimeStub(_ProviderRuntimeStub):
+class RerankRuntimeStub(ProviderRuntimeStub):
     def invoke_rerank(
         self,
         *,
@@ -522,7 +523,7 @@ class _RerankRuntimeStub(_ProviderRuntimeStub):
         )
 
 
-class _SpeechToTextRuntimeStub(_ProviderRuntimeStub):
+class SpeechToTextRuntimeStub(ProviderRuntimeStub):
     def invoke_speech_to_text(
         self,
         *,
@@ -601,7 +602,7 @@ def test_model_provider_factory_accepts_provider_only_runtime_surface() -> None:
             credential_form_schemas=[],
         ),
     )
-    runtime = _ProviderRuntimeStub(
+    runtime = ProviderRuntimeStub(
         providers=[provider],
         provider_icon=(b"icon-bytes", "svg"),
     )
@@ -666,7 +667,7 @@ def test_large_language_model_accepts_llm_only_runtime_surface() -> None:
         supported_model_types=[ModelType.LLM],
         configurate_methods=[],
     )
-    runtime = cast("LLMModelRuntime", _LLMRuntimeStub())
+    runtime = cast("LLMModelRuntime", LLMRuntimeStub())
     model = LargeLanguageModel(provider_schema=provider, model_runtime=runtime)
 
     result = cast(
@@ -731,14 +732,14 @@ def test_large_language_model_stream_after_invoke_preserves_chunk_state(
         )
     runtime = cast(
         "LLMModelRuntime",
-        _StreamingLLMRuntimeStub([
-            _make_chunk(
+        StreamingLLMRuntimeStub([
+            make_chunk(
                 model="first-model",
                 content="hi",
                 system_fingerprint="fp-1",
                 tool_calls=first_chunk_tool_calls,
             ),
-            _make_chunk(
+            make_chunk(
                 model="second-model",
                 content=list_content,
                 usage=usage,
@@ -749,7 +750,7 @@ def test_large_language_model_stream_after_invoke_preserves_chunk_state(
     )
     model = LargeLanguageModel(provider_schema=provider, model_runtime=runtime)
     prompt_messages: Sequence[PromptMessage] = (UserPromptMessage(content="hello"),)
-    callback = _RecordingCallback()
+    callback = RecordingCallback()
 
     result = model.invoke(
         model="fake-chat",
@@ -804,13 +805,13 @@ def test_large_language_model_replaces_named_tool_call_snapshots(stream: bool) -
             ("third", "", '"}'),
         )
     ]
-    runtime = _StreamingLLMRuntimeStub([
-        _make_chunk(model="test-model", content="", tool_calls=[call]) for call in calls
+    runtime = StreamingLLMRuntimeStub([
+        make_chunk(model="test-model", content="", tool_calls=[call]) for call in calls
     ])
     model = LargeLanguageModel(
         provider_schema=provider, model_runtime=cast("LLMModelRuntime", runtime)
     )
-    callback = _RecordingCallback()
+    callback = RecordingCallback()
 
     result = model.invoke(
         model="test-model",
@@ -843,12 +844,12 @@ def test_large_language_model_without_callbacks_releases_consumed_content(
     )
     references: list[weakref.ReferenceType[TextPromptMessageContent]] = []
 
-    class TextChunkRuntime(_LLMRuntimeStub):
+    class TextChunkRuntime(LLMRuntimeStub):
         def invoke_llm(self, **_: Any) -> Generator[LLMResultChunk, None, None]:
             for index in range(8):
                 content = TextPromptMessageContent(data=str(index))
                 references.append(weakref.ref(content))
-                yield _make_chunk(model="test-model", content=[content])
+                yield make_chunk(model="test-model", content=[content])
 
     provider = ProviderEntity(
         provider="test-provider",
@@ -875,6 +876,53 @@ def test_large_language_model_without_callbacks_releases_consumed_content(
     assert chunk_count == 8
 
 
+SIGNED_RESPONSE: JsonValue = {
+    "assistant_blocks": [{"type": "thinking", "signature": "sig-1"}]
+}
+REDACTED_RESPONSE: JsonValue = {
+    "assistant_blocks": [{"type": "redacted_thinking", "data": "enc-1"}]
+}
+
+
+@pytest.mark.parametrize(
+    ("bodies", "expected"),
+    [
+        ([None, SIGNED_RESPONSE], SIGNED_RESPONSE),
+        ([None], None),
+        ([REDACTED_RESPONSE, None], REDACTED_RESPONSE),
+    ],
+    ids=["last-chunk", "no-body", "first-chunk"],
+)
+def test_stream_callback_preserves_assistant_blocks(
+    bodies: list[JsonValue], expected: JsonValue
+) -> None:
+    provider = ProviderEntity(
+        provider="test-provider",
+        label=I18nObject(en_US="Test Provider"),
+        supported_model_types=[ModelType.LLM],
+        configurate_methods=[],
+    )
+    runtime = StreamingLLMRuntimeStub([
+        make_chunk(model="test-model", content="hello", opaque_body=body)
+        for body in bodies
+    ])
+    model = LargeLanguageModel(
+        provider_schema=provider, model_runtime=cast("LLMModelRuntime", runtime)
+    )
+    callback = RecordingCallback()
+    chunks = model.invoke(
+        model="test-model",
+        credentials={},
+        prompt_messages=[UserPromptMessage(content="hi")],
+        stream=True,
+        callbacks=[callback],
+    )
+    assert not isinstance(chunks, LLMResult)
+    list(chunks)
+
+    assert callback.after_results[0].message.opaque_body == expected
+
+
 @pytest.mark.parametrize("stream", [True, False])
 @pytest.mark.parametrize("mixed_content", [True, False])
 @pytest.mark.parametrize("opaque_body", [{"signature": "s"}, {}, [], "", 0, False])
@@ -889,12 +937,12 @@ def test_large_language_model_uses_last_opaque_body_per_invocation(
         supported_model_types=[ModelType.LLM],
         configurate_methods=[],
     )
-    runtime = _StreamingLLMRuntimeStub([])
+    runtime = StreamingLLMRuntimeStub([])
     model = LargeLanguageModel(
         provider_schema=provider,
         model_runtime=cast("LLMModelRuntime", runtime),
     )
-    callback = _RecordingCallback()
+    callback = RecordingCallback()
     for snapshot in (opaque_body, None):
         content_block = TextPromptMessageContent(data="", opaque_body=snapshot)
         chunk_contents: list[str | list[PromptMessageContentUnionTypes]] = (
@@ -902,7 +950,7 @@ def test_large_language_model_uses_last_opaque_body_per_invocation(
             if mixed_content
             else ["answer", "", "", ""]
         )
-        runtime._chunks = tuple(
+        runtime.chunks = tuple(
             LLMResultChunk.model_validate({
                 "model": "test-model",
                 "delta": {
@@ -977,13 +1025,13 @@ def test_large_language_model_stream_failures_notify_callbacks(
     )
     runtime = cast(
         "LLMModelRuntime",
-        _StreamingLLMRuntimeStub(
-            [_make_chunk(model="first-model", content="hi")] if emit_chunk else [],
+        StreamingLLMRuntimeStub(
+            [make_chunk(model="first-model", content="hi")] if emit_chunk else [],
             fail_after_chunks=True,
         ),
     )
     model = LargeLanguageModel(provider_schema=provider, model_runtime=runtime)
-    callback = _RecordingCallback()
+    callback = RecordingCallback()
 
     with pytest.raises(InvokeError, match="stream failed") as raised:
         list(
@@ -1007,7 +1055,7 @@ def test_text_embedding_model_accepts_embedding_only_runtime_surface() -> None:
         supported_model_types=[ModelType.TEXT_EMBEDDING],
         configurate_methods=[],
     )
-    runtime = _EmbeddingRuntimeStub()
+    runtime = EmbeddingRuntimeStub()
     model = TextEmbeddingModel(provider_schema=provider, model_runtime=runtime)
 
     assert model.get_num_tokens(
@@ -1024,7 +1072,7 @@ def test_tts_model_accepts_tts_only_runtime_surface() -> None:
         supported_model_types=[ModelType.TTS],
         configurate_methods=[],
     )
-    runtime = _TTSRuntimeStub()
+    runtime = TTSRuntimeStub()
     model = TTSModel(provider_schema=provider, model_runtime=runtime)
 
     assert list(
@@ -1049,7 +1097,7 @@ def test_moderation_model_accepts_moderation_only_runtime_surface() -> None:
         supported_model_types=[ModelType.MODERATION],
         configurate_methods=[],
     )
-    runtime = _ModerationRuntimeStub()
+    runtime = ModerationRuntimeStub()
     model = ModerationModel(provider_schema=provider, model_runtime=runtime)
 
     assert (
@@ -1069,7 +1117,7 @@ def test_rerank_model_accepts_rerank_only_runtime_surface() -> None:
         supported_model_types=[ModelType.RERANK],
         configurate_methods=[],
     )
-    runtime = _RerankRuntimeStub()
+    runtime = RerankRuntimeStub()
     model = RerankModel(provider_schema=provider, model_runtime=runtime)
 
     result = model.invoke(
@@ -1089,7 +1137,7 @@ def test_speech_to_text_model_accepts_speech_only_runtime_surface() -> None:
         supported_model_types=[ModelType.SPEECH2TEXT],
         configurate_methods=[],
     )
-    runtime = _SpeechToTextRuntimeStub()
+    runtime = SpeechToTextRuntimeStub()
     model = Speech2TextModel(provider_schema=provider, model_runtime=runtime)
 
     assert (
@@ -1102,7 +1150,7 @@ def test_speech_to_text_model_accepts_speech_only_runtime_surface() -> None:
     )
 
 
-class _RequestMetadataRecordingLLMRuntimeStub(_LLMRuntimeStub):
+class RequestMetadataRecorder(LLMRuntimeStub):
     def __init__(self) -> None:
         super().__init__()
         self.received_request_metadata: list[Mapping[str, object] | None] = []
@@ -1141,7 +1189,7 @@ def test_large_language_model_forwards_request_metadata_to_runtime() -> None:
         supported_model_types=[ModelType.LLM],
         configurate_methods=[],
     )
-    stub = _RequestMetadataRecordingLLMRuntimeStub()
+    stub = RequestMetadataRecorder()
     model = LargeLanguageModel(
         provider_schema=provider,
         model_runtime=cast("LLMModelRuntime", stub),
@@ -1165,7 +1213,7 @@ def test_large_language_model_defaults_request_metadata_to_none() -> None:
         supported_model_types=[ModelType.LLM],
         configurate_methods=[],
     )
-    stub = _RequestMetadataRecordingLLMRuntimeStub()
+    stub = RequestMetadataRecorder()
     model = LargeLanguageModel(
         provider_schema=provider,
         model_runtime=cast("LLMModelRuntime", stub),

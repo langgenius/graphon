@@ -14,13 +14,13 @@ VARIABLE_PATTERN = re.compile(
 )
 
 
-class _TemplateLookupPool(Protocol):
+class TemplateLookupPool(Protocol):
     @abstractmethod
     def get(self, selector: Sequence[str], /) -> Segment | None: ...
 
 
 def convert_template(
-    pool: _TemplateLookupPool,
+    pool: TemplateLookupPool,
     template: str,
     /,
 ) -> SegmentGroup:

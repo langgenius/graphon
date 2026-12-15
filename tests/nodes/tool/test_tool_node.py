@@ -41,13 +41,13 @@ from graphon.runtime.runtime_state import RuntimeState
 from tests.helpers.builders import build_init_params, build_variable_pool
 
 
-def _message_stream(
+def message_stream(
     *messages: ToolRuntimeMessage,
 ) -> Generator[ToolRuntimeMessage, None, None]:
     yield from messages
 
 
-class _StubToolRuntime:
+class StubToolRuntime:
     def __init__(self) -> None:
         self.get_usage = MagicMock(return_value=LLMUsage.empty_usage())
         self.build_file_reference = MagicMock()
@@ -64,10 +64,10 @@ class _StubToolRuntime:
         raise AssertionError(msg)
 
 
-class _RunStubToolRuntime:
+class RecordingToolRuntime:
     def __init__(self) -> None:
         self.runtime_handle = ToolRuntimeHandle(raw=object())
-        self.messages = _message_stream()
+        self.messages = message_stream()
         self.usage = LLMUsage.empty_usage()
         self.last_get_runtime_kwargs: dict[str, object] | None = None
 
@@ -90,10 +90,10 @@ class _RunStubToolRuntime:
         return self.usage
 
 
-class _RuntimeWithoutExecutionId:
+class RuntimeWithoutExecutionId:
     def __init__(self) -> None:
         self.runtime_handle = ToolRuntimeHandle(raw=object())
-        self.messages = _message_stream()
+        self.messages = message_stream()
         self.usage = LLMUsage.empty_usage()
         self.last_get_runtime_kwargs: dict[str, object] | None = None
 
@@ -126,7 +126,7 @@ class _RuntimeWithoutExecutionId:
         return self.usage
 
 
-class _StubToolFileManager:
+class StubToolFileManager:
     def __init__(self) -> None:
         self.get_file_generator_by_tool_file_id = MagicMock(return_value=(None, None))
         self.create_file_by_raw: MagicMock = MagicMock(
@@ -134,7 +134,7 @@ class _StubToolFileManager:
         )
 
 
-def _tool_node_data(*, tool_node_version: str | None = None) -> ToolNodeData:
+def tool_node_data(*, tool_node_version: str | None = None) -> ToolNodeData:
     return ToolNodeData(
         type=BuiltinNodeTypes.TOOL,
         title="Tool node",
@@ -150,12 +150,12 @@ def _tool_node_data(*, tool_node_version: str | None = None) -> ToolNodeData:
     )
 
 
-def _build_tool_node() -> tuple[ToolNode, _StubToolRuntime, _StubToolFileManager]:
-    runtime = _StubToolRuntime()
-    tool_file_manager = _StubToolFileManager()
+def build_tool_node() -> tuple[ToolNode, StubToolRuntime, StubToolFileManager]:
+    runtime = StubToolRuntime()
+    tool_file_manager = StubToolFileManager()
     node = ToolNode(
         node_id="node-1",
-        data=_tool_node_data(),
+        data=tool_node_data(),
         init_params=build_init_params(),
         runtime_state=RuntimeState(
             workflow_id="workflow",
@@ -169,7 +169,7 @@ def _build_tool_node() -> tuple[ToolNode, _StubToolRuntime, _StubToolFileManager
     return node, runtime, tool_file_manager
 
 
-def _build_run_tool_node(
+def build_tool_node_with_runtime(
     *,
     runtime: object,
     tool_node_version: str | None,
@@ -180,10 +180,10 @@ def _build_run_tool_node(
     )
     node = ToolNode(
         node_id="node-1",
-        data=_tool_node_data(tool_node_version=tool_node_version),
+        data=tool_node_data(tool_node_version=tool_node_version),
         init_params=build_init_params(),
         runtime_state=runtime_state,
-        tool_file_manager=cast(Any, _StubToolFileManager()),
+        tool_file_manager=cast(Any, StubToolFileManager()),
         runtime=cast(Any, runtime),
     )
     node.bind_execution_id("bound-execution")
@@ -191,14 +191,14 @@ def _build_run_tool_node(
 
 
 def test_transform_message_dispatches_text_variable_and_file_messages() -> None:
-    node, _runtime, _tool_file_manager = _build_tool_node()
+    node, _, _ = build_tool_node()
     file_obj = File(
         file_type=FileType.DOCUMENT,
         transfer_method=FileTransferMethod.LOCAL_FILE,
         reference="file-ref",
         filename="doc.txt",
     )
-    messages = _message_stream(
+    messages = message_stream(
         ToolRuntimeMessage(
             type=ToolRuntimeMessage.MessageType.TEXT,
             message=ToolRuntimeMessage.TextMessage(text="hello"),
@@ -253,10 +253,10 @@ def test_transform_message_dispatches_text_variable_and_file_messages() -> None:
     "value", ["sess_example", "", 0, 0.5, False, None, {"key": "value"}, [1, 2]]
 )
 def test_transform_message_preserves_non_streamed_variables(value: Any) -> None:
-    node, _runtime, _tool_file_manager = _build_tool_node()
+    node, _, _ = build_tool_node()
     events = list(
         node.transform_message(
-            messages=_message_stream(
+            messages=message_stream(
                 ToolRuntimeMessage(
                     type=ToolRuntimeMessage.MessageType.VARIABLE,
                     message=ToolRuntimeMessage.VariableMessage(
@@ -307,8 +307,8 @@ def test_tool_session_id_is_preserved_in_filtered_answer(
         init_params=init_params,
         runtime_state=runtime_state,
     )
-    session_runtime = _RunStubToolRuntime()
-    session_runtime.messages = _message_stream(
+    session_runtime = RecordingToolRuntime()
+    session_runtime.messages = message_stream(
         ToolRuntimeMessage(
             type=ToolRuntimeMessage.MessageType.VARIABLE,
             message=ToolRuntimeMessage.VariableMessage(
@@ -320,14 +320,14 @@ def test_tool_session_id_is_preserved_in_filtered_answer(
     )
     session_node = ToolNode(
         node_id="session",
-        data=_tool_node_data(),
+        data=tool_node_data(),
         init_params=init_params,
         runtime_state=runtime_state,
-        tool_file_manager=cast(Any, _StubToolFileManager()),
+        tool_file_manager=cast(Any, StubToolFileManager()),
         runtime=session_runtime,
     )
-    forward_runtime = _RunStubToolRuntime()
-    forward_runtime.messages = _message_stream(
+    forward_runtime = RecordingToolRuntime()
+    forward_runtime.messages = message_stream(
         ToolRuntimeMessage(
             type=ToolRuntimeMessage.MessageType.TEXT,
             message=ToolRuntimeMessage.TextMessage(text="Hello"),
@@ -335,10 +335,10 @@ def test_tool_session_id_is_preserved_in_filtered_answer(
     )
     forward_node = ToolNode(
         node_id="forward",
-        data=_tool_node_data(),
+        data=tool_node_data(),
         init_params=init_params,
         runtime_state=runtime_state,
-        tool_file_manager=cast(Any, _StubToolFileManager()),
+        tool_file_manager=cast(Any, StubToolFileManager()),
         runtime=forward_runtime,
     )
     answer_node = AnswerNode(
@@ -377,7 +377,7 @@ def test_tool_session_id_is_preserved_in_filtered_answer(
 
 
 def test_transform_message_dispatches_image_link_with_handler_map() -> None:
-    node, runtime, tool_file_manager = _build_tool_node()
+    node, runtime, tool_file_manager = build_tool_node()
     tool_file = File(
         file_type=FileType.IMAGE,
         transfer_method=FileTransferMethod.TOOL_FILE,
@@ -397,7 +397,7 @@ def test_transform_message_dispatches_image_link_with_handler_map() -> None:
 
     events = list(
         node.transform_message(
-            messages=_message_stream(
+            messages=message_stream(
                 ToolRuntimeMessage(
                     type=ToolRuntimeMessage.MessageType.IMAGE_LINK,
                     message=ToolRuntimeMessage.TextMessage(
@@ -427,7 +427,7 @@ def test_transform_message_dispatches_image_link_with_handler_map() -> None:
 
 
 def test_transform_message_saves_raw_blob_message_as_tool_file() -> None:
-    node, runtime, tool_file_manager = _build_tool_node()
+    node, runtime, tool_file_manager = build_tool_node()
     built_file = File(
         file_type=FileType.CUSTOM,
         transfer_method=FileTransferMethod.TOOL_FILE,
@@ -441,7 +441,7 @@ def test_transform_message_saves_raw_blob_message_as_tool_file() -> None:
 
     events = list(
         node.transform_message(
-            messages=_message_stream(
+            messages=message_stream(
                 ToolRuntimeMessage(
                     type=ToolRuntimeMessage.MessageType.BLOB,
                     message=ToolRuntimeMessage.BlobMessage(blob=b"raw bytes"),
@@ -475,7 +475,7 @@ def test_transform_message_saves_raw_blob_message_as_tool_file() -> None:
 
 
 def test_transform_message_merges_blob_chunks_before_saving_file() -> None:
-    node, runtime, tool_file_manager = _build_tool_node()
+    node, runtime, tool_file_manager = build_tool_node()
     built_file = File(
         file_type=FileType.CUSTOM,
         transfer_method=FileTransferMethod.TOOL_FILE,
@@ -489,7 +489,7 @@ def test_transform_message_merges_blob_chunks_before_saving_file() -> None:
 
     events = list(
         node.transform_message(
-            messages=_message_stream(
+            messages=message_stream(
                 ToolRuntimeMessage(
                     type=ToolRuntimeMessage.MessageType.BLOB_CHUNK,
                     message=ToolRuntimeMessage.BlobChunkMessage(
@@ -530,12 +530,12 @@ def test_transform_message_merges_blob_chunks_before_saving_file() -> None:
 
 
 def test_transform_message_rejects_non_file_payload_in_file_message() -> None:
-    node, _runtime, _tool_file_manager = _build_tool_node()
+    node, _, _ = build_tool_node()
 
     with pytest.raises(ToolNodeError, match="Expected File object"):
         list(
             node.transform_message(
-                messages=_message_stream(
+                messages=message_stream(
                     ToolRuntimeMessage(
                         type=ToolRuntimeMessage.MessageType.FILE,
                         message=ToolRuntimeMessage.FileMessage(),
@@ -562,8 +562,8 @@ def test_run_passes_variable_pool_and_bound_execution_id_to_runtime(
     tool_node_version: str | None,
     expects_variable_pool: bool,
 ) -> None:
-    runtime = _RunStubToolRuntime()
-    node, variable_pool = _build_run_tool_node(
+    runtime = RecordingToolRuntime()
+    node, variable_pool = build_tool_node_with_runtime(
         runtime=runtime,
         tool_node_version=tool_node_version,
     )
@@ -583,8 +583,8 @@ def test_run_passes_variable_pool_and_bound_execution_id_to_runtime(
 
 
 def test_run_requires_runtime_adapter_to_accept_execution_id() -> None:
-    runtime = _RuntimeWithoutExecutionId()
-    node, _variable_pool = _build_run_tool_node(
+    runtime = RuntimeWithoutExecutionId()
+    node, _ = build_tool_node_with_runtime(
         runtime=runtime,
         tool_node_version=None,
     )

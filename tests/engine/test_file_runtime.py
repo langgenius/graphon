@@ -6,7 +6,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from itertools import zip_longest
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -21,97 +20,26 @@ from graphon.engine_events.graph import (
     GraphRunSucceededEvent,
 )
 from graphon.engine_events.node import NodeRunStreamChunkEvent
-from graphon.file import File, FileTransferMethod, FileType
+from graphon.file import File
 from graphon.file.file_manager import to_prompt_message_content
-from graphon.file.protocols import WorkflowFileRuntimeProtocol
 from graphon.file.runtime import use_workflow_file_runtime
-from graphon.graph.graph import Graph
 from graphon.model_runtime.entities.message_entities import DocumentPromptMessageContent
-from graphon.nodes.base.entities import OutputVariableEntity
 from graphon.nodes.base.node import Node
 from graphon.nodes.base.template import Template, TextSegment
-from graphon.nodes.document_extractor.entities import DocumentExtractorNodeData
-from graphon.nodes.document_extractor.node import DocumentExtractorNode
-from graphon.nodes.end.end_node import EndNode
-from graphon.nodes.end.entities import EndNodeData
 from graphon.nodes.human_input.entities import Completed, HITLContext, PauseRequested
-from graphon.nodes.start.entities import StartNodeData
-from graphon.nodes.start.start_node import StartNode
-from graphon.runtime.init_params import InitParams
 from graphon.runtime.runtime_state import RuntimeState
-from tests.engine.test_runtime_state_serialization import (
-    _completed_hitl,
-    _hitl_engine,
-    _loop_dsl,
-    _new_runtime_state,
-    _snapshot_after_hitl_pause,
+from tests.helpers.builders import build_runtime_state
+from tests.helpers.file_runtime import make_file, make_file_adapter, make_file_engine
+from tests.helpers.human_input import (
+    completed_hitl,
+    hitl_engine,
+    loop_dsl,
+    snapshot_after_hitl_pause,
 )
 from tests.helpers.workflow_events import final_outputs
 
 
-def _make_file_adapter(name: str, *, send_format: str = "url") -> MagicMock:
-    return MagicMock(
-        multimodal_send_format=send_format,
-        resolve_file_url=MagicMock(return_value=f"https://{name}.example/report.txt"),
-        load_file_bytes=MagicMock(return_value=f"Document from {name}".encode()),
-    )
-
-
-def _make_file() -> File:
-    return File(
-        file_type=FileType.DOCUMENT,
-        transfer_method=FileTransferMethod.LOCAL_FILE,
-        reference="shared-upload",
-        filename="report.txt",
-        extension=".txt",
-        mime_type="text/plain",
-    )
-
-
-def _make_file_engine(
-    file: File, *, file_runtime: WorkflowFileRuntimeProtocol | None = None
-) -> Engine:
-    state = _new_runtime_state({"file": file})
-    params = InitParams(
-        workflow_id="workflow", graph_config={}, run_context={}, call_depth=0
-    )
-    graph = (
-        Graph
-        .new()
-        .add_root(
-            StartNode("start", StartNodeData(), init_params=params, runtime_state=state)
-        )
-        .add_node(
-            DocumentExtractorNode(
-                "extract",
-                DocumentExtractorNodeData(variable_selector=["sys", "file"]),
-                init_params=params,
-                runtime_state=state,
-            )
-        )
-        .add_node(
-            EndNode(
-                "end",
-                EndNodeData(
-                    outputs=[
-                        OutputVariableEntity(
-                            variable="text", value_selector=["extract", "text"]
-                        ),
-                        OutputVariableEntity(
-                            variable="url", value_selector=["sys", "file", "url"]
-                        ),
-                    ]
-                ),
-                init_params=params,
-                runtime_state=state,
-            )
-        )
-        .build()
-    )
-    return Engine(graph, state, workers=1, file_runtime=file_runtime)
-
-
-class _FileLayer(Layer):
+class FileAccessRecorder(Layer):
     def __init__(self, file: File) -> None:
         super().__init__()
         self.file = file
@@ -155,18 +83,18 @@ class _FileLayer(Layer):
 def test_interleaved_engines_retain_file_adapters_without_changing_shared_files() -> (
     None
 ):
-    file = _make_file()
+    file = make_file()
     persisted_file = file.model_dump(mode="json")
-    adapters = [_make_file_adapter("a"), _make_file_adapter("b", send_format="base64")]
+    adapters = [make_file_adapter("a"), make_file_adapter("b", send_format="base64")]
     engines = []
     layers = []
     for adapter in adapters:
-        engine = _make_file_engine(file, file_runtime=adapter)
-        layer = _FileLayer(file)
+        engine = make_file_engine(file, file_runtime=adapter)
+        layer = FileAccessRecorder(file)
         engine.add_layer(layer)
         engines.append(engine)
         layers.append(layer)
-    caller = _make_file_adapter("caller")
+    caller = make_file_adapter("caller")
     with use_workflow_file_runtime(caller):
         streams = [engine.run() for engine in engines]
         events: list[list[EngineEvent]] = [[], []]
@@ -217,17 +145,17 @@ def test_interleaved_engines_retain_file_adapters_without_changing_shared_files(
 
 @pytest.mark.parametrize("configured", [False, True])
 def test_engine_captures_scoped_or_unconfigured_file_runtime(configured: bool) -> None:
-    file = _make_file()
-    adapter = _make_file_adapter("scoped")
+    file = make_file()
+    adapter = make_file_adapter("scoped")
     if configured:
         with use_workflow_file_runtime(adapter):
-            engine = _make_file_engine(file)
+            engine = make_file_engine(file)
             engine = Engine(
                 engine.graph, engine.runtime_state, workers=1, file_runtime=None
             )
     else:
-        engine = _make_file_engine(file)
-    with use_workflow_file_runtime(_make_file_adapter("caller")):
+        engine = make_file_engine(file)
+    with use_workflow_file_runtime(make_file_adapter("caller")):
         if configured:
             assert final_outputs(list(engine.run())) == {
                 "text": "Document from scoped",
@@ -245,12 +173,12 @@ def test_engine_captures_scoped_or_unconfigured_file_runtime(configured: bool) -
 def test_engine_restores_caller_file_runtime_after_close_or_failure(
     finish: str,
 ) -> None:
-    file = _make_file()
-    adapter = _make_file_adapter("engine")
-    engine = _make_file_engine(file, file_runtime=adapter)
-    layer = _FileLayer(file)
+    file = make_file()
+    adapter = make_file_adapter("engine")
+    engine = make_file_engine(file, file_runtime=adapter)
+    layer = FileAccessRecorder(file)
     engine.add_layer(layer)
-    caller = _make_file_adapter("caller")
+    caller = make_file_adapter("caller")
     with use_workflow_file_runtime(caller):
         stream = engine.run()
         try:
@@ -272,7 +200,7 @@ def test_engine_restores_caller_file_runtime_after_close_or_failure(
 
 
 def test_paused_child_files_restore_with_an_explicit_engine_adapter() -> None:
-    file = _make_file()
+    file = make_file()
     observed_urls: list[str] = []
 
     def pause(context: HITLContext) -> PauseRequested:
@@ -281,14 +209,14 @@ def test_paused_child_files_restore_with_an_explicit_engine_adapter() -> None:
         observed_urls.append(value.text)
         return PauseRequested(session_id="file-approval")
 
-    with use_workflow_file_runtime(_make_file_adapter("original")):
-        engine = _hitl_engine(
-            _loop_dsl(),
-            runtime_state=_new_runtime_state({"file": file}),
+    with use_workflow_file_runtime(make_file_adapter("original")):
+        engine = hitl_engine(
+            loop_dsl(),
+            runtime_state=build_runtime_state({"file": file}),
             callback=pause,
         )
-    with use_workflow_file_runtime(_make_file_adapter("caller")):
-        snapshot, _ = _snapshot_after_hitl_pause(engine)
+    with use_workflow_file_runtime(make_file_adapter("caller")):
+        snapshot, _ = snapshot_after_hitl_pause(engine)
         assert observed_urls == ["https://original.example/report.txt"]
         assert "original.example" not in snapshot
         restored = RuntimeState.from_snapshot(snapshot)
@@ -301,12 +229,12 @@ def test_paused_child_files_restore_with_an_explicit_engine_adapter() -> None:
         def complete(context: HITLContext) -> Completed:
             value = context.variable_pool.get(("sys", "file", "url"))
             assert value is not None
-            return _completed_hitl(value.text)
+            return completed_hitl(value.text)
 
-        rebuilt = _hitl_engine(_loop_dsl(), runtime_state=restored, callback=complete)
-        adapter = _make_file_adapter("restored")
+        rebuilt = hitl_engine(loop_dsl(), runtime_state=restored, callback=complete)
+        adapter = make_file_adapter("restored")
         resumed = Engine(rebuilt.graph, restored, workers=1, file_runtime=adapter)
-        layer = _FileLayer(restored_file.value)
+        layer = FileAccessRecorder(restored_file.value)
         resumed.add_layer(layer)
         events = list(resumed.run())
         assert isinstance(events[-1], GraphRunSucceededEvent)
@@ -323,8 +251,8 @@ def test_paused_child_files_restore_with_an_explicit_engine_adapter() -> None:
 def test_response_filter_renders_files_with_its_engine_adapter(
     restore_before_flush: bool,
 ) -> None:
-    file = _make_file()
-    adapter = _make_file_adapter("response")
+    file = make_file()
+    adapter = make_file_adapter("response")
     with use_workflow_file_runtime(adapter):
         engine = loads(
             json.dumps({
@@ -344,7 +272,7 @@ def test_response_filter_renders_files_with_its_engine_adapter(
         )
         # This exercises legacy manual streams without frame observations.
         context = replace(EngineEventFilterContext.from_engine(engine), run_id=None)
-    with use_workflow_file_runtime(_make_file_adapter("caller")):
+    with use_workflow_file_runtime(make_file_adapter("caller")):
         stream_filter = ResponseStreamFilter()
         stream_filter.initialize(context)
         if restore_before_flush:
@@ -376,9 +304,9 @@ def test_response_filter_renders_files_with_its_engine_adapter(
 def test_response_template_callbacks_use_the_filter_adapter(
     monkeypatch: pytest.MonkeyPatch, operation: str, fail: bool
 ) -> None:
-    file = _make_file()
-    adapter = _make_file_adapter("response")
-    engine = _make_file_engine(file, file_runtime=adapter)
+    file = make_file()
+    adapter = make_file_adapter("response")
+    engine = make_file_engine(file, file_runtime=adapter)
     context = EngineEventFilterContext.from_engine(engine)
     stream_filter = ResponseStreamFilter()
     stream_filter.initialize(context)
@@ -395,7 +323,7 @@ def test_response_template_callbacks_use_the_filter_adapter(
     monkeypatch.setattr(
         engine.graph.nodes["end"], "get_streaming_template", get_template
     )
-    with use_workflow_file_runtime(_make_file_adapter("caller")):
+    with use_workflow_file_runtime(make_file_adapter("caller")):
 
         def apply_template() -> None:
             if operation == "initialize":

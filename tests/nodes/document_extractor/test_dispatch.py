@@ -19,7 +19,7 @@ from graphon.nodes.document_extractor.exc import (
     UnsupportedFileTypeError,
 )
 
-_PDF_BYTES = b"%PDF"
+PDF_BYTES = b"%PDF"
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,7 @@ def test_unstructured_api_config_accepts_max_timeout() -> None:
     assert config.timeout_seconds == 3600
 
 
-def _minimal_text_pdf(text: str) -> bytes:
+def minimal_text_pdf(text: str) -> bytes:
     stream = f"BT /F1 24 Tf 72 720 Td ({text}) Tj ET".encode()
     objects = [
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
@@ -152,7 +152,7 @@ def test_extract_text_from_file_prefers_extension_over_mime_type(
 
     monkeypatch.setattr(
         document_extractor_node,
-        "_download_file_content",
+        "download_file_content",
         lambda _http_client, _file: b'{"name":"graphon"}',
     )
 
@@ -208,7 +208,7 @@ def test_extract_text_from_excel_reads_memory_workbook() -> None:
 
 @pytest.mark.parametrize("route_kind", ["direct", "extension", "mime_type"])
 def test_pdf_extractors_read_real_text_pdf(route_kind: str) -> None:
-    file_content = _minimal_text_pdf("Graphon PDF")
+    file_content = minimal_text_pdf("Graphon PDF")
 
     if route_kind == "direct":
         extracted = document_extractor_node._extract_text_from_pdf(file_content)
@@ -260,10 +260,10 @@ def test_extract_text_from_pdf_uses_fallback_only_for_empty_pdfium_text(
         read_fallback,
     )
 
-    extracted = document_extractor_node._extract_text_from_pdf(_PDF_BYTES)
+    extracted = document_extractor_node._extract_text_from_pdf(PDF_BYTES)
 
     assert extracted == expected
-    assert fallback_inputs == [_PDF_BYTES] * fallback_calls
+    assert fallback_inputs == [PDF_BYTES] * fallback_calls
 
 
 @pytest.mark.parametrize("fallback_text", ["", "  "])
@@ -282,7 +282,7 @@ def test_extract_text_from_pdf_keeps_pdfium_empty_text_when_fallback_is_empty(
         lambda _file_content: fallback_text,
     )
 
-    extracted = document_extractor_node._extract_text_from_pdf(_PDF_BYTES)
+    extracted = document_extractor_node._extract_text_from_pdf(PDF_BYTES)
 
     assert extracted == "\n  "
 
@@ -305,7 +305,7 @@ def test_extract_text_from_pdf_keeps_pdfium_empty_text_when_fallback_fails(
         raise_fallback_error,
     )
 
-    extracted = document_extractor_node._extract_text_from_pdf(_PDF_BYTES)
+    extracted = document_extractor_node._extract_text_from_pdf(PDF_BYTES)
 
     assert extracted == "\n  "
 
@@ -338,7 +338,7 @@ def test_extract_text_from_pdf_closes_reader_when_fallback_page_fails(
         lambda *_args, **_kwargs: Reader(),
     )
 
-    extracted = document_extractor_node._extract_text_from_pdf(_PDF_BYTES)
+    extracted = document_extractor_node._extract_text_from_pdf(PDF_BYTES)
 
     assert extracted == "\n  "
     assert events == ["reader.close"]
@@ -377,7 +377,7 @@ def test_read_pdf_text_with_pdfium_closes_resources_when_text_page_fails(
     )
 
     with pytest.raises(RuntimeError, match="missing text page"):
-        document_extractor_node._read_pdf_text_with_pdfium(_PDF_BYTES)
+        document_extractor_node._read_pdf_text_with_pdfium(PDF_BYTES)
 
     assert events == [
         "document.enter",

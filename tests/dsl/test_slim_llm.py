@@ -22,7 +22,7 @@ from graphon.model_runtime.entities.message_entities import (
 from graphon.model_runtime.model_providers.base.tokenizers import gpt2_tokenizer
 
 
-class _RecordingSlimClient:
+class RecordingSlimClient:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, Mapping[str, Any]]] = []
 
@@ -48,7 +48,7 @@ class _RecordingSlimClient:
         return [chunk]
 
 
-class _FailingSlimClient:
+class FailingSlimClient:
     def invoke_chunks(
         self,
         *,
@@ -61,7 +61,7 @@ class _FailingSlimClient:
         raise SlimClientError(message)
 
 
-class _TimeoutSlimClient:
+class TimeoutSlimClient:
     def __init__(
         self,
         *,
@@ -86,12 +86,12 @@ class _TimeoutSlimClient:
         )
 
 
-def _patch_recording_slim_client(
+def patch_recording_slim_client(
     monkeypatch: pytest.MonkeyPatch,
-) -> _RecordingSlimClient:
-    client = _RecordingSlimClient()
+) -> RecordingSlimClient:
+    client = RecordingSlimClient()
 
-    def slim_client_factory(*, config: SlimClientConfig) -> _RecordingSlimClient:
+    def slim_client_factory(*, config: SlimClientConfig) -> RecordingSlimClient:
         _ = config
         return client
 
@@ -99,7 +99,7 @@ def _patch_recording_slim_client(
     return client
 
 
-def _build_llm(tmp_path: Path) -> SlimLLM:
+def build_llm(tmp_path: Path) -> SlimLLM:
     return SlimLLM(
         config=SlimClientConfig(folder=tmp_path),
         plugin_id="author/provider:0.0.1@test",
@@ -117,9 +117,9 @@ def test_slim_llm_constructs_slim_client_eagerly(
 ) -> None:
     constructed_configs: list[SlimClientConfig] = []
 
-    def slim_client_factory(*, config: SlimClientConfig) -> _RecordingSlimClient:
+    def slim_client_factory(*, config: SlimClientConfig) -> RecordingSlimClient:
         constructed_configs.append(config)
-        return _RecordingSlimClient()
+        return RecordingSlimClient()
 
     monkeypatch.setattr(slim_llm_module, "SlimClient", slim_client_factory)
     config = SlimClientConfig(folder=tmp_path)
@@ -139,7 +139,7 @@ def test_slim_llm_protects_parameter_and_stop_copies(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    _patch_recording_slim_client(monkeypatch)
+    patch_recording_slim_client(monkeypatch)
     parameters = {"temperature": 0.2}
     stop = ["END"]
     llm = SlimLLM(
@@ -167,8 +167,8 @@ def test_slim_llm_counts_tokens_and_collects_blocking_result(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    client = _patch_recording_slim_client(monkeypatch)
-    llm = _build_llm(tmp_path)
+    client = patch_recording_slim_client(monkeypatch)
+    llm = build_llm(tmp_path)
 
     token_count = llm.get_llm_num_tokens([])
     result = llm.invoke_llm(
@@ -195,8 +195,8 @@ def test_slim_llm_passes_merged_parameters_and_json_schema(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    client = _patch_recording_slim_client(monkeypatch)
-    llm = _build_llm(tmp_path)
+    client = patch_recording_slim_client(monkeypatch)
+    llm = build_llm(tmp_path)
     schema = {"type": "object", "required": ["ok"]}
 
     result = llm.invoke_llm_with_structured_output(
@@ -222,7 +222,7 @@ def test_slim_llm_collects_mixed_content_and_latest_opaque_body(
     use_structured_output: bool,
     opaque_body: JsonValue,
 ) -> None:
-    client = _patch_recording_slim_client(monkeypatch)
+    client = patch_recording_slim_client(monkeypatch)
     block = TextPromptMessageContent(data="", opaque_body={"signature": "block"})
     chunks: list[dict[str, Any]] = [
         {
@@ -254,7 +254,7 @@ def test_slim_llm_collects_mixed_content_and_latest_opaque_body(
     chunks[-2]["system_fingerprint"] = ""
     chunks[-1]["delta"]["usage"] = {"prompt_tokens": 3, "completion_tokens": 2}
     monkeypatch.setattr(client, "invoke_chunks", lambda **_: iter(chunks))
-    llm = _build_llm(tmp_path)
+    llm = build_llm(tmp_path)
 
     if use_structured_output:
         result = llm.invoke_llm_with_structured_output(
@@ -304,12 +304,12 @@ def test_slim_llm_preserves_slim_client_errors(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def slim_client_factory(*, config: SlimClientConfig) -> _FailingSlimClient:
+    def slim_client_factory(*, config: SlimClientConfig) -> FailingSlimClient:
         _ = config
-        return _FailingSlimClient()
+        return FailingSlimClient()
 
     monkeypatch.setattr(slim_llm_module, "SlimClient", slim_client_factory)
-    llm = _build_llm(tmp_path)
+    llm = build_llm(tmp_path)
 
     with pytest.raises(SlimClientError, match="daemon down"):
         llm.get_llm_num_tokens([])
@@ -319,12 +319,12 @@ def test_slim_llm_estimates_tokens_when_slim_token_count_times_out(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def slim_client_factory(*, config: SlimClientConfig) -> _TimeoutSlimClient:
+    def slim_client_factory(*, config: SlimClientConfig) -> TimeoutSlimClient:
         _ = config
-        return _TimeoutSlimClient()
+        return TimeoutSlimClient()
 
     monkeypatch.setattr(slim_llm_module, "SlimClient", slim_client_factory)
-    llm = _build_llm(tmp_path)
+    llm = build_llm(tmp_path)
 
     token_count = llm.get_llm_num_tokens([
         SystemPromptMessage(content="classify this short prompt"),
@@ -337,12 +337,12 @@ def test_slim_llm_estimates_tokens_when_timeout_is_only_in_message(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def slim_client_factory(*, config: SlimClientConfig) -> _TimeoutSlimClient:
+    def slim_client_factory(*, config: SlimClientConfig) -> TimeoutSlimClient:
         _ = config
-        return _TimeoutSlimClient(message="killed by timeout", code=None)
+        return TimeoutSlimClient(message="killed by timeout", code=None)
 
     monkeypatch.setattr(slim_llm_module, "SlimClient", slim_client_factory)
-    llm = _build_llm(tmp_path)
+    llm = build_llm(tmp_path)
 
     token_count = llm.get_llm_num_tokens([
         SystemPromptMessage(content="classify this short prompt"),
@@ -383,9 +383,9 @@ def test_slim_llms_lazily_load_and_reuse_separate_tokenizers(
         _ = name
         return load_encoder("transformers")
 
-    def create_timeout_client(*, config: SlimClientConfig) -> _TimeoutSlimClient:
+    def create_timeout_client(*, config: SlimClientConfig) -> TimeoutSlimClient:
         _ = config
-        return _TimeoutSlimClient()
+        return TimeoutSlimClient()
 
     monkeypatch.setitem(
         sys.modules, "tiktoken", SimpleNamespace(get_encoding=load_tiktoken_encoder)
@@ -398,8 +398,8 @@ def test_slim_llms_lazily_load_and_reuse_separate_tokenizers(
         ),
     )
     monkeypatch.setattr(slim_llm_module, "SlimClient", create_timeout_client)
-    first = _build_llm(tmp_path)
-    second = _build_llm(tmp_path)
+    first = build_llm(tmp_path)
+    second = build_llm(tmp_path)
     messages = [SystemPromptMessage(content="classify this prompt")]
 
     assert encoders == []
@@ -472,22 +472,22 @@ def test_slim_llm_token_estimate_returns_zero_for_empty_prompt(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def create_timeout_client(*, config: SlimClientConfig) -> _TimeoutSlimClient:
+    def create_timeout_client(*, config: SlimClientConfig) -> TimeoutSlimClient:
         _ = config
-        return _TimeoutSlimClient()
+        return TimeoutSlimClient()
 
     monkeypatch.setattr(slim_llm_module, "SlimClient", create_timeout_client)
 
-    assert _build_llm(tmp_path).get_llm_num_tokens([]) == 0
+    assert build_llm(tmp_path).get_llm_num_tokens([]) == 0
 
 
 def test_slim_llm_token_estimate_uses_length_fallback(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def create_timeout_client(*, config: SlimClientConfig) -> _TimeoutSlimClient:
+    def create_timeout_client(*, config: SlimClientConfig) -> TimeoutSlimClient:
         _ = config
-        return _TimeoutSlimClient()
+        return TimeoutSlimClient()
 
     def fail_encoder_load() -> None:
         msg = "tokenizer unavailable"
@@ -500,7 +500,7 @@ def test_slim_llm_token_estimate_uses_length_fallback(
         fail_encoder_load,
     )
 
-    token_count = _build_llm(tmp_path).get_llm_num_tokens([
+    token_count = build_llm(tmp_path).get_llm_num_tokens([
         SystemPromptMessage(content="x" * 20),
     ])
 

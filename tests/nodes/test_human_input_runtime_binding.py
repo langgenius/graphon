@@ -15,7 +15,7 @@ from graphon.runtime.runtime_state import RuntimeState
 from ..helpers import build_init_params, build_variable_pool
 
 
-class _RecordingHITLCallback:
+class RecordingHITLCallback:
     def __init__(self) -> None:
         self.contexts: list[HITLContext] = []
 
@@ -24,7 +24,7 @@ class _RecordingHITLCallback:
         return PauseRequested(session_id="session-1")
 
 
-def _build_human_input_node(
+def build_human_input_node(
     *,
     hitl_callback: Callable[[HITLContext], HITLDecision],
 ) -> HumanInputNode:
@@ -47,8 +47,8 @@ def _build_human_input_node(
 
 
 def test_human_input_node_uses_injected_hitl_callback() -> None:
-    callback = _RecordingHITLCallback()
-    node = _build_human_input_node(hitl_callback=callback)
+    callback = RecordingHITLCallback()
+    node = build_human_input_node(hitl_callback=callback)
 
     list(node.run())
 

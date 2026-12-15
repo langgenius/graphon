@@ -650,7 +650,7 @@ def _rewrite_docx_zip_entries(
         zout.writestr(item, data)
 
 
-def _extract_text_from_docx(file_content: bytes) -> str:
+def extract_text_from_docx(file_content: bytes) -> str:
     """Extract text from a DOCX file.
     For now support only paragraph and table add more if needed
 
@@ -674,11 +674,6 @@ def _extract_text_from_docx(file_content: bytes) -> str:
         logger.exception("Failed to extract text from DOCX")
         msg = f"Failed to extract text from DOCX: {e!s}"
         raise TextExtractionError(msg) from e
-
-
-def extract_text_from_docx(file_content: bytes) -> str:
-    """Extract text from a DOCX payload."""
-    return _extract_text_from_docx(file_content)
 
 
 def _load_docx_document(file_content: bytes) -> Document:
@@ -765,7 +760,7 @@ def _build_docx_markdown_table(item: Table) -> str:
     return markdown_table
 
 
-def _download_file_content(http_client: HttpClientProtocol, file: File) -> bytes:
+def download_file_content(http_client: HttpClientProtocol, file: File) -> bytes:
     """Download the content of a file based on its transfer method."""
     if (
         file.transfer_method == FileTransferMethod.REMOTE_URL
@@ -788,18 +783,13 @@ def _download_file_content(http_client: HttpClientProtocol, file: File) -> bytes
         raise FileDownloadError(msg) from e
 
 
-def download_file_content(http_client: HttpClientProtocol, file: File) -> bytes:
-    """Download file content using the document extractor rules."""
-    return _download_file_content(http_client, file)
-
-
 def _extract_text_from_file(
     http_client: HttpClientProtocol,
     file: File,
     *,
     unstructured_api_config: UnstructuredApiConfig,
 ) -> str:
-    file_content = _download_file_content(http_client, file)
+    file_content = download_file_content(http_client, file)
     if file.extension:
         extracted_text = _extract_text_by_file_extension(
             file_content=file_content,
@@ -1236,7 +1226,7 @@ def _build_text_extractor_registry() -> _TextExtractorRegistry:
         ),
         _ExtractorRegistration(
             name="docx",
-            extractor=_extract_text_from_docx,
+            extractor=extract_text_from_docx,
             mime_types=frozenset({
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             }),

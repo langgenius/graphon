@@ -55,41 +55,28 @@ from graphon.runtime.ready_queue import ResumeTask
 from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
 from graphon.variables.variables import ObjectVariable, StringVariable
-from tests.engine.test_runtime_state_serialization import (
-    _complete_iteration_hitl,
-    _hitl_engine,
-    _iteration_dsl,
-    _new_runtime_state,
-)
 from tests.helpers import build_init_params
+from tests.helpers.builders import build_runtime_state
+from tests.helpers.graphs import dsl_with_start, node_config
+from tests.helpers.human_input import (
+    complete_iteration_hitl,
+    hitl_engine,
+    iteration_dsl,
+)
 
 
-def _node(node_id: str, node_type: str, **data: Any) -> dict[str, Any]:
-    return {"id": node_id, "data": {"type": node_type, **data}}
-
-
-def _dsl(nodes: list[dict[str, Any]], edges: list[tuple[str, str]]) -> str:
-    return json.dumps({
-        "kind": "graph",
-        "graph": {
-            "nodes": [_node("start", "start", variables=[]), *nodes],
-            "edges": [{"source": source, "target": target} for source, target in edges],
-        },
-    })
-
-
-def _events(events: Sequence[EngineEvent], name: str) -> list[Any]:
+def events_named(events: Sequence[EngineEvent], name: str) -> list[Any]:
     # Names allow the pre-implementation run to fail on missing observations.
     return [event for event in events if type(event).__name__ == name]
 
 
-def _values(event: Any) -> dict[tuple[str, ...], Any]:
+def frame_values(event: Any) -> dict[tuple[str, ...], Any]:
     return {tuple(variable.selector): variable.value for variable in event.variables}
 
 
-def _assert_frame_lifetimes(events: Sequence[EngineEvent]) -> None:
-    starts = _events(events, "FrameStartedEvent")
-    finishes = _events(events, "FrameFinishedEvent")
+def assert_frame_lifetimes(events: Sequence[EngineEvent]) -> None:
+    starts = events_named(events, "FrameStartedEvent")
+    finishes = events_named(events, "FrameFinishedEvent")
     assert starts, "the engine must publish a root frame baseline"
     assert {event.frame_id for event in finishes} == {
         event.frame_id for event in starts
@@ -114,14 +101,16 @@ def _assert_frame_lifetimes(events: Sequence[EngineEvent]) -> None:
 
 def test_root_baseline_commits_identity_and_detached_values() -> None:
     engine = loads(
-        _dsl([_node("answer", "answer", answer="ok")], [("start", "answer")]),
+        dsl_with_start(
+            [node_config("answer", "answer", answer="ok")], [("start", "answer")]
+        ),
         start_inputs={"payload": {"items": ["before"]}, "empty": "", "null": None},
         workflow_id="same-workflow",
     )
     context = EngineEventFilterContext.from_engine(engine)
     events = list(engine.run())
-    _assert_frame_lifetimes(events)
-    start = _events(events, "FrameStartedEvent")[0]
+    assert_frame_lifetimes(events)
+    start = events_named(events, "FrameStartedEvent")[0]
     assert start.frame_id == "root"
     assert start.parent_frame_id is None
     assert start.invocation_id is None
@@ -133,19 +122,19 @@ def test_root_baseline_commits_identity_and_detached_values() -> None:
     assert context.run_id == start.node_execution_ids["start"]
     assert context.graph.graph_config is not None
     assert context.run_id == EngineEventFilterContext.from_engine(engine).run_id
-    other = loads(_dsl([], []), workflow_id="same-workflow")
+    other = loads(dsl_with_start([], []), workflow_id="same-workflow")
     assert EngineEventFilterContext.from_engine(other).run_id != context.run_id
 
-    commits = _events(events, "FrameVariablesUpdatedEvent")
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
     committed = next(
-        event for event in commits if ("start", "payload") in _values(event)
+        event for event in commits if ("start", "payload") in frame_values(event)
     )
-    traversal = _events(events, "GraphEdgeTakenEvent")[0]
+    traversal = events_named(events, "GraphEdgeTakenEvent")[0]
     committed_values = {
         selector: value
         for event in commits
         if events.index(event) < events.index(traversal)
-        for selector, value in _values(event).items()
+        for selector, value in frame_values(event).items()
     }
     assert committed_values["start", "empty"] == ""
     assert committed_values["start", "null"] is None
@@ -158,8 +147,8 @@ def test_root_baseline_commits_identity_and_detached_values() -> None:
     variable = engine.runtime_state.variable_pool.get_variable(("start", "payload"))
     assert isinstance(variable, ObjectVariable)
     variable.value["items"].append("after")
-    assert _values(start)["start", "payload"] == {"items": ["before"]}
-    assert _values(committed)["start", "payload"] == {"items": ["before"]}
+    assert frame_values(start)["start", "payload"] == {"items": ["before"]}
+    assert frame_values(committed)["start", "payload"] == {"items": ["before"]}
     assert success.node_run_result.outputs["payload"] == {"items": ["before"]}
     for name in (
         "FrameStartedEvent",
@@ -167,7 +156,7 @@ def test_root_baseline_commits_identity_and_detached_values() -> None:
         "FrameVariablesUpdatedEvent",
     ):
         assert name in engine_events.__all__
-        event = _events(events, name)[0]
+        event = events_named(events, name)[0]
         assert type(event).model_validate_json(event.model_dump_json()) == event
 
 
@@ -176,17 +165,17 @@ def test_frame_observations_can_be_disabled_without_changing_iteration_results(
     emit_frame_events: bool,
 ) -> None:
     loaded = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node(
+                node_config(
                     "iteration",
                     "iteration",
                     start_node_id="body",
                     iterator_selector=["start", "items"],
                     output_selector=["iteration", "item"],
                 ),
-                _node("body", "iteration-start", container_id="iteration"),
-                _node(
+                node_config("body", "iteration-start", container_id="iteration"),
+                node_config(
                     "end",
                     "end",
                     outputs=[
@@ -234,7 +223,7 @@ def test_disabled_frame_observations_do_not_copy_unused_context() -> None:
         def _run(self) -> NodeRunResult:
             return NodeRunResult(status=WorkflowNodeExecutionStatus.SUCCEEDED)
 
-    state = _new_runtime_state({})
+    state = build_runtime_state({})
     state.variable_pool.add(
         ("context", "payload"), {"unused": UncopyablePayload(value="unchanged")}
     )
@@ -257,9 +246,9 @@ def test_nested_parallel_frames_include_empty_bodies_and_invocation_identity(
     items: list[str],
 ) -> None:
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node(
+                node_config(
                     "iteration",
                     "iteration",
                     start_node_id="item-start",
@@ -268,8 +257,8 @@ def test_nested_parallel_frames_include_empty_bodies_and_invocation_identity(
                     is_parallel=True,
                     parallel_nums=2,
                 ),
-                _node("item-start", "iteration-start", container_id="iteration"),
-                _node(
+                node_config("item-start", "iteration-start", container_id="iteration"),
+                node_config(
                     "loop",
                     "loop",
                     container_id="iteration",
@@ -278,7 +267,7 @@ def test_nested_parallel_frames_include_empty_bodies_and_invocation_identity(
                     break_conditions=[],
                     logical_operator="and",
                 ),
-                _node("loop-start", "loop-start", container_id="loop"),
+                node_config("loop-start", "loop-start", container_id="loop"),
             ],
             [("start", "iteration"), ("item-start", "loop")],
         ),
@@ -286,8 +275,8 @@ def test_nested_parallel_frames_include_empty_bodies_and_invocation_identity(
         workers=1,
     )
     events = list(engine.run())
-    _assert_frame_lifetimes(events)
-    starts = _events(events, "FrameStartedEvent")
+    assert_frame_lifetimes(events)
+    starts = events_named(events, "FrameStartedEvent")
     assert len(starts) == 1 + 3 * len(items)
     by_id = {event.frame_id: event for event in starts}
     for start in starts[1:]:
@@ -299,19 +288,20 @@ def test_nested_parallel_frames_include_empty_bodies_and_invocation_identity(
         )
         assert start.index in {0, 1}
         if start.container_id == "iteration":
-            assert _values(start)["iteration", "item"] == items[start.index]
-            assert _values(start)["iteration", "index"] == start.index
+            assert frame_values(start)["iteration", "item"] == items[start.index]
+            assert frame_values(start)["iteration", "index"] == start.index
         else:
             assert start.container_id == "loop"
             assert start.parent_frame_id != "root"
     assert all(
-        event.outcome == "succeeded" for event in _events(events, "FrameFinishedEvent")
+        event.outcome == "succeeded"
+        for event in events_named(events, "FrameFinishedEvent")
     )
     assert not any(isinstance(event, NodeRunStreamChunkEvent) for event in events)
     assert engine.runtime_state.container_frames() == ()
 
 
-def _loop_dsl(*, invalid_initial_value: bool = False) -> str:
+def loop_dsl(*, invalid_initial_value: bool = False) -> str:
     variables = [
         {
             "label": "counter",
@@ -328,9 +318,9 @@ def _loop_dsl(*, invalid_initial_value: bool = False) -> str:
             else ["loop", "counter"],
         },
     ]
-    return _dsl(
+    return dsl_with_start(
         [
-            _node(
+            node_config(
                 "loop",
                 "loop",
                 start_node_id="loop-start",
@@ -339,8 +329,8 @@ def _loop_dsl(*, invalid_initial_value: bool = False) -> str:
                 logical_operator="and",
                 loop_variables=variables,
             ),
-            _node("loop-start", "loop-start", container_id="loop"),
-            _node(
+            node_config("loop-start", "loop-start", container_id="loop"),
+            node_config(
                 "increment",
                 "assigner",
                 version="2",
@@ -354,7 +344,7 @@ def _loop_dsl(*, invalid_initial_value: bool = False) -> str:
                     }
                 ],
             ),
-            _node(
+            node_config(
                 "body-value",
                 "template-transform",
                 container_id="loop",
@@ -367,17 +357,19 @@ def _loop_dsl(*, invalid_initial_value: bool = False) -> str:
 
 
 def test_loop_initialization_assignments_and_resets_are_observable() -> None:
-    engine = loads(_loop_dsl())
+    engine = loads(loop_dsl())
     engine.runtime_state.variable_pool.add(("body-value", "output"), "stale")
     events = list(engine.run())
-    _assert_frame_lifetimes(events)
-    children = _events(events, "FrameStartedEvent")[1:]
-    assert [_values(event)["loop", "counter"] for event in children] == [0, 1]
-    assert [_values(event)["loop", "copy"] for event in children] == [0, 0]
-    assert all(("body-value", "output") not in _values(event) for event in children)
-    commits = _events(events, "FrameVariablesUpdatedEvent")
+    assert_frame_lifetimes(events)
+    children = events_named(events, "FrameStartedEvent")[1:]
+    assert [frame_values(event)["loop", "counter"] for event in children] == [0, 1]
+    assert [frame_values(event)["loop", "copy"] for event in children] == [0, 0]
+    assert all(
+        ("body-value", "output") not in frame_values(event) for event in children
+    )
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
     initial = next(
-        event for event in commits if _values(event).get(("loop", "counter")) == 0
+        event for event in commits if frame_values(event).get(("loop", "counter")) == 0
     )
     assert initial.frame_id == "root"
     assert events.index(initial) < events.index(children[0])
@@ -385,12 +377,12 @@ def test_loop_initialization_assignments_and_resets_are_observable() -> None:
         updates = [
             event
             for event in commits
-            if _values(event).get(("loop", "counter")) == index + 1
+            if frame_values(event).get(("loop", "counter")) == index + 1
         ]
         assert {event.frame_id for event in updates} >= {"root", child.frame_id}
         request = next(
             event
-            for event in _events(events, "NodeRunVariableUpdatedEvent")
+            for event in events_named(events, "NodeRunVariableUpdatedEvent")
             if event.node_id == "increment" and event.frame_id == child.frame_id
         )
         assert all(
@@ -405,15 +397,15 @@ def test_loop_initialization_assignments_and_resets_are_observable() -> None:
 
 
 def test_failed_loop_initialization_keeps_only_successful_commits() -> None:
-    engine = loads(_loop_dsl(invalid_initial_value=True))
+    engine = loads(loop_dsl(invalid_initial_value=True))
     events: list[EngineEvent] = []
     with pytest.raises(RuntimeError, match="Invalid value for loop variable copy"):
         events.extend(engine.run())
-    commits = _events(events, "FrameVariablesUpdatedEvent")
-    assert any(_values(event).get(("loop", "counter")) == 0 for event in commits)
-    assert all(("loop", "copy") not in _values(event) for event in commits)
-    _assert_frame_lifetimes(events)
-    assert _events(events, "FrameFinishedEvent")[-1].outcome == "failed"
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
+    assert any(frame_values(event).get(("loop", "counter")) == 0 for event in commits)
+    assert all(("loop", "copy") not in frame_values(event) for event in commits)
+    assert_frame_lifetimes(events)
+    assert events_named(events, "FrameFinishedEvent")[-1].outcome == "failed"
     assert isinstance(events[-1], GraphRunFailedEvent)
 
 
@@ -423,33 +415,35 @@ def test_paused_parallel_frames_resume_with_the_same_identity(rebuild: bool) -> 
 
     def decide(context: HITLContext) -> Completed | PauseRequested:
         return (
-            _complete_iteration_hitl(context)
+            complete_iteration_hitl(context)
             if resume.is_set()
             else PauseRequested(session_id="pending")
         )
 
-    engine = _hitl_engine(
-        _iteration_dsl(),
-        runtime_state=_new_runtime_state({"items": ["a", "b", "c"]}),
+    engine = hitl_engine(
+        iteration_dsl(),
+        runtime_state=build_runtime_state({"items": ["a", "b", "c"]}),
         callback=decide,
     )
     run_id = EngineEventFilterContext.from_engine(engine).run_id
     paused = list(engine.run())
     assert isinstance(paused[-1], GraphRunPausedEvent)
-    assert not _events(paused, "FrameFinishedEvent")
-    starts = {event.frame_id: event for event in _events(paused, "FrameStartedEvent")}
+    assert not events_named(paused, "FrameFinishedEvent")
+    starts = {
+        event.frame_id: event for event in events_named(paused, "FrameStartedEvent")
+    }
     assert len(starts) == 3
     if rebuild:
         state = RuntimeState.from_snapshot(engine.runtime_state.dumps())
-        engine = _hitl_engine(
-            _iteration_dsl(), runtime_state=state, callback=_complete_iteration_hitl
+        engine = hitl_engine(
+            iteration_dsl(), runtime_state=state, callback=complete_iteration_hitl
         )
     else:
         resume.set()
     assert EngineEventFilterContext.from_engine(engine).run_id == run_id
     resumed = list(engine.run())
-    _assert_frame_lifetimes(resumed)
-    resumed_starts = _events(resumed, "FrameStartedEvent")
+    assert_frame_lifetimes(resumed)
+    resumed_starts = events_named(resumed, "FrameStartedEvent")
     for start in resumed_starts:
         if start.frame_id in starts:
             assert start.reason == WorkflowStartReason.RESUMPTION
@@ -465,31 +459,33 @@ def test_raw_chunks_are_live_and_attempts_keep_the_reserved_id(  # ruff: ignore[
     in_child: bool,
 ) -> None:
     nodes = [
-        _node(
+        node_config(
             "source",
             "template-transform",
             template="unused",
             variables=[],
             retry_config={"retry_enabled": True, "max_retries": 1, "retry_interval": 0},
         ),
-        _node("answer", "answer", answer="{{#source.output#}}"),
+        node_config("answer", "answer", answer="{{#source.output#}}"),
     ]
     edges = [("start", "source"), ("source", "answer")]
     if in_child:
         for node in nodes:
             node["data"]["container_id"] = "iteration"
         nodes.extend([
-            _node(
+            node_config(
                 "iteration",
                 "iteration",
                 start_node_id="item-start",
                 iterator_selector=["start", "items"],
                 output_selector=["answer", "answer"],
             ),
-            _node("item-start", "iteration-start", container_id="iteration"),
+            node_config("item-start", "iteration-start", container_id="iteration"),
         ])
         edges = [("start", "iteration"), ("item-start", "source"), ("source", "answer")]
-    engine = loads(_dsl(nodes, edges), start_inputs={"items": ["only"]}, workers=1)
+    engine = loads(
+        dsl_with_start(nodes, edges), start_inputs={"items": ["only"]}, workers=1
+    )
     release = Event()
     received = Event()
     attempts = 0
@@ -547,20 +543,20 @@ def test_raw_chunks_are_live_and_attempts_keep_the_reserved_id(  # ruff: ignore[
     )
     assert success.retry_index == 1
     assert all(
-        event.retry_index == 0 for event in _events(events, "NodeRunStartedEvent")
+        event.retry_index == 0 for event in events_named(events, "NodeRunStartedEvent")
     )
-    retry = _events(events, "NodeRunRetryEvent")[0]
+    retry = events_named(events, "NodeRunRetryEvent")[0]
     assert retry.retry_index == 1
     assert events.index(chunks[0]) < events.index(retry) < events.index(chunks[1])
-    _assert_frame_lifetimes(events)
+    assert_frame_lifetimes(events)
 
 
 @pytest.mark.parametrize("abort", [False, True])
 def test_failed_or_aborted_child_closes_all_open_frames(abort: bool) -> None:
     if abort:
-        engine = _hitl_engine(
-            _iteration_dsl(),
-            runtime_state=_new_runtime_state({"items": ["a", "b"]}),
+        engine = hitl_engine(
+            iteration_dsl(),
+            runtime_state=build_runtime_state({"items": ["a", "b"]}),
             callback=lambda _: PauseRequested(session_id="pending"),
         )
         paused = list(engine.run())
@@ -568,7 +564,7 @@ def test_failed_or_aborted_child_closes_all_open_frames(abort: bool) -> None:
         engine.request_abort("stop unfinished children")
     else:
         # Invalid assignment is an ordinary child execution failure.
-        document = json.loads(_loop_dsl())
+        document = json.loads(loop_dsl())
         document["graph"]["nodes"][3]["data"]["items"][0]["variable_selector"] = [
             "missing",
             "value",
@@ -580,8 +576,8 @@ def test_failed_or_aborted_child_closes_all_open_frames(abort: bool) -> None:
     else:
         with pytest.raises(RuntimeError):
             events.extend(engine.run())
-    _assert_frame_lifetimes(events)
-    finishes = _events(events, "FrameFinishedEvent")
+    assert_frame_lifetimes(events)
+    finishes = events_named(events, "FrameFinishedEvent")
     assert all(
         event.outcome == ("aborted" if abort else "failed") for event in finishes
     )
@@ -603,7 +599,10 @@ def test_filtered_events_do_not_expose_frame_values(
         )
     )
     engine = loads(
-        _dsl([_node("answer", "answer", answer="safe")], [("start", "answer")]),
+        dsl_with_start(
+            [node_config("answer", "answer", answer="safe")],
+            [("start", "answer")],
+        ),
         command_channel=channel,
     )
     # This root reports no outputs; only the observations contain the secrets.
@@ -616,18 +615,18 @@ def test_filtered_events_do_not_expose_frame_values(
     context = EngineEventFilterContext.from_engine(engine)
     raw = list(engine.run())
     assert (
-        _values(_events(raw, "FrameStartedEvent")[0])["env", "secret"]
+        frame_values(events_named(raw, "FrameStartedEvent")[0])["env", "secret"]
         == "do-not-forward"
     )
     assert any(
-        _values(event).get(("env", "secret")) == "updated-secret"
-        for event in _events(raw, "FrameVariablesUpdatedEvent")
+        frame_values(event).get(("env", "secret")) == "updated-secret"
+        for event in events_named(raw, "FrameVariablesUpdatedEvent")
     )
     filtered = list(
         filter_engine_events(raw, context=context, filters=[ResponseStreamFilter()])
     )
-    assert not _events(filtered, "FrameStartedEvent")
-    assert not _events(filtered, "FrameVariablesUpdatedEvent")
+    assert not events_named(filtered, "FrameStartedEvent")
+    assert not events_named(filtered, "FrameVariablesUpdatedEvent")
     assert "do-not-forward" not in "".join(
         event.model_dump_json() for event in filtered
     )
@@ -647,7 +646,7 @@ def test_filtered_events_do_not_expose_frame_values(
 def test_custom_frames_and_partial_commands_observe_shared_pool_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    engine = loads(_loop_dsl())
+    engine = loads(loop_dsl())
     registry = engine._frame_registry
     root = engine.runtime_state
     root.variable_pool.add(("host", "value"), "before")
@@ -722,28 +721,28 @@ def test_custom_frames_and_partial_commands_observe_shared_pool_once(
     registry.remove("opaque-copy")
     engine._event_stream.mark_complete()
     events = list(engine._event_stream.emit_events())
-    commits = _events(events, "FrameVariablesUpdatedEvent")
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
     assert {event.frame_id for event in commits} == {
         "root",
         "opaque-shared",
         "opaque-copy",
     }
-    assert all(("bad",) not in _values(event) for event in commits)
+    assert all(("bad",) not in frame_values(event) for event in commits)
     assert {
         event.frame_id
         for event in commits
-        if _values(event).get(("host", "value")) == "committed"
+        if frame_values(event).get(("host", "value")) == "committed"
     } == {"root", "opaque-shared", "opaque-copy"}
     assert {
         event.frame_id
         for event in commits
-        if _values(event).get(("host", "second")) == "partial"
+        if frame_values(event).get(("host", "second")) == "partial"
     } == {"root", "opaque-shared"}
     assert calls.count((id(root.variable_pool), ("host", "value"))) == 1
     assert calls.count((id(root.variable_pool), ("host", "second"))) == 1
     child_starts = [
         event
-        for event in _events(events, "FrameStartedEvent")
+        for event in events_named(events, "FrameStartedEvent")
         if event.frame_id != "root"
     ]
     assert len(child_starts) == 2
@@ -753,13 +752,13 @@ def test_custom_frames_and_partial_commands_observe_shared_pool_once(
         event.invocation_id == run.invocation_id and event.parent_frame_id == "root"
         for event in child_starts
     )
-    assert len(_events(events, "FrameFinishedEvent")) == 2
+    assert len(events_named(events, "FrameFinishedEvent")) == 2
     assert not any(isinstance(event, NodeEvent) for event in events)
     root.variable_pool.add(("host", "value"), "later")
     assert {
-        _values(event)["host", "value"]
+        frame_values(event)["host", "value"]
         for event in commits
-        if ("host", "value") in _values(event)
+        if ("host", "value") in frame_values(event)
     } == {"committed"}
 
 
@@ -767,9 +766,9 @@ def test_handled_failure_commits_defaults_before_traversal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node(
+                node_config(
                     "source",
                     "template-transform",
                     template="unused",
@@ -779,7 +778,7 @@ def test_handled_failure_commits_defaults_before_traversal(
                         {"key": "output", "type": "string", "value": "fallback"}
                     ],
                 ),
-                _node("answer", "answer", answer="{{#source.output#}}"),
+                node_config("answer", "answer", answer="{{#source.output#}}"),
             ],
             [("start", "source"), ("source", "answer")],
         )
@@ -793,22 +792,22 @@ def test_handled_failure_commits_defaults_before_traversal(
     events = list(engine.run())
     commits = [
         event
-        for event in _events(events, "FrameVariablesUpdatedEvent")
-        if _values(event).get(("source", "output")) == "fallback"
+        for event in events_named(events, "FrameVariablesUpdatedEvent")
+        if frame_values(event).get(("source", "output")) == "fallback"
     ]
     assert len(commits) == 1
     traversal = next(
         event
-        for event in _events(events, "GraphEdgeTakenEvent")
+        for event in events_named(events, "GraphEdgeTakenEvent")
         if event.source_node_id == "source"
     )
-    exception = _events(events, "NodeRunExceptionEvent")[0]
+    exception = events_named(events, "NodeRunExceptionEvent")[0]
     assert events.index(commits[0]) < events.index(traversal) < events.index(exception)
-    _assert_frame_lifetimes(events)
+    assert_frame_lifetimes(events)
 
 
 def test_loop_assignment_commits_each_changed_ancestor() -> None:
-    document = json.loads(_loop_dsl())
+    document = json.loads(loop_dsl())
     nodes = document["graph"]["nodes"]
     nodes[1]["data"]["container_id"] = "outer"
     nodes[3]["data"]["items"].append({
@@ -818,7 +817,7 @@ def test_loop_assignment_commits_each_changed_ancestor() -> None:
         "value": 1,
     })
     nodes.extend([
-        _node(
+        node_config(
             "outer",
             "loop",
             start_node_id="outer-start",
@@ -826,24 +825,24 @@ def test_loop_assignment_commits_each_changed_ancestor() -> None:
             break_conditions=[],
             logical_operator="and",
         ),
-        _node("outer-start", "loop-start", container_id="outer"),
+        node_config("outer-start", "loop-start", container_id="outer"),
     ])
     document["graph"]["edges"][0]["target"] = "outer"
     document["graph"]["edges"].append({"source": "outer-start", "target": "loop"})
     engine = loads(json.dumps(document))
     engine.runtime_state.variable_pool.add(("host", "counter"), 0)
     events = list(engine.run())
-    _assert_frame_lifetimes(events)
-    starts = _events(events, "FrameStartedEvent")
+    assert_frame_lifetimes(events)
+    starts = events_named(events, "FrameStartedEvent")
     outer = next(event for event in starts if event.container_id == "outer")
     inner = [event for event in starts if event.container_id == "loop"]
     assert len(inner) == 2
-    commits = _events(events, "FrameVariablesUpdatedEvent")
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
     for index, child in enumerate(inner, start=1):
         matching = [
             event
             for event in commits
-            if _values(event).get(("host", "counter")) == index
+            if frame_values(event).get(("host", "counter")) == index
         ]
         assert all(
             event.model_dump().get("completed_node") is None for event in matching
@@ -855,7 +854,7 @@ def test_loop_assignment_commits_each_changed_ancestor() -> None:
         }
         finish = next(
             event
-            for event in _events(events, "FrameFinishedEvent")
+            for event in events_named(events, "FrameFinishedEvent")
             if event.frame_id == child.frame_id
         )
         assert all(events.index(event) < events.index(finish) for event in matching)
@@ -885,11 +884,13 @@ def test_iteration_host_writes_commit_each_changed_ancestor(
         if node_id == "inner":
             settings["container_id"] = "outer"
         nodes.extend([
-            _node(node_id, node_type, start_node_id=f"{node_id}-start", **settings),
-            _node(f"{node_id}-start", f"{node_type}-start", container_id=node_id),
+            node_config(
+                node_id, node_type, start_node_id=f"{node_id}-start", **settings
+            ),
+            node_config(f"{node_id}-start", f"{node_type}-start", container_id=node_id),
         ])
     nodes.append(
-        _node(
+        node_config(
             "assign",
             "assigner",
             version="2",
@@ -905,7 +906,7 @@ def test_iteration_host_writes_commit_each_changed_ancestor(
         )
     )
     engine = loads(
-        _dsl(
+        dsl_with_start(
             nodes,
             [("start", "outer"), ("outer-start", "inner"), ("inner-start", "assign")],
         ),
@@ -913,20 +914,20 @@ def test_iteration_host_writes_commit_each_changed_ancestor(
     )
     engine.runtime_state.variable_pool.add(("host", "counter"), 0)
     events = list(engine.run())
-    _assert_frame_lifetimes(events)
+    assert_frame_lifetimes(events)
     counter = engine.runtime_state.variable_pool.get_variable(("host", "counter"))
     assert counter is not None
     assert counter.value == 2
-    starts = _events(events, "FrameStartedEvent")
+    starts = events_named(events, "FrameStartedEvent")
     outer = next(event for event in starts if event.container_id == "outer")
     inner = [event for event in starts if event.container_id == "inner"]
     assert len(inner) == 2
     for index, child in enumerate(inner, start=1):
-        assert _values(child)["host", "counter"] == index - 1
+        assert frame_values(child)["host", "counter"] == index - 1
         commits = [
             event
-            for event in _events(events, "FrameVariablesUpdatedEvent")
-            if _values(event).get(("host", "counter")) == index
+            for event in events_named(events, "FrameVariablesUpdatedEvent")
+            if frame_values(event).get(("host", "counter")) == index
         ]
         assert len(commits) == 3
         assert {event.frame_id for event in commits} == {
@@ -936,7 +937,7 @@ def test_iteration_host_writes_commit_each_changed_ancestor(
         }
         assignment = next(
             event
-            for event in _events(events, "NodeRunVariableUpdatedEvent")
+            for event in events_named(events, "NodeRunVariableUpdatedEvent")
             if event.frame_id == child.frame_id and event.node_id == "assign"
         )
         assert all(events.index(event) < events.index(assignment) for event in commits)
@@ -946,8 +947,12 @@ def test_partial_output_writes_report_the_committed_selector(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine = loads(
-        _dsl(
-            [_node("source", "template-transform", template="unused", variables=[])],
+        dsl_with_start(
+            [
+                node_config(
+                    "source", "template-transform", template="unused", variables=[]
+                )
+            ],
             [("start", "source")],
         )
     )
@@ -964,24 +969,30 @@ def test_partial_output_writes_report_the_committed_selector(
     events: list[EngineEvent] = []
     with pytest.raises(ValueError, match="not supported value"):
         events.extend(engine.run())
-    commits = _events(events, "FrameVariablesUpdatedEvent")
-    assert any(_values(event).get(("source", "renamed")) == "" for event in commits)
+    commits = events_named(events, "FrameVariablesUpdatedEvent")
     assert any(
-        ("source", "null") in _values(event)
-        and _values(event)["source", "null"] is None
+        frame_values(event).get(("source", "renamed")) == "" for event in commits
+    )
+    assert any(
+        ("source", "null") in frame_values(event)
+        and frame_values(event)["source", "null"] is None
         for event in commits
     )
     assert all(
         event.model_dump().get("completed_node") is None
         for event in commits
-        if ("source", "null") in _values(event)
+        if ("source", "null") in frame_values(event)
     )
-    assert all(("source", "invalid") not in _values(event) for event in commits)
-    assert all(("old", "value") not in _values(event) for event in commits)
-    _assert_frame_lifetimes(events)
-    assert _values(_events(events, "FrameStartedEvent")[0])["host", "copy"] == ""
+    assert all(("source", "invalid") not in frame_values(event) for event in commits)
+    assert all(("old", "value") not in frame_values(event) for event in commits)
+    assert_frame_lifetimes(events)
+    assert (
+        frame_values(events_named(events, "FrameStartedEvent")[0])["host", "copy"] == ""
+    )
     engine.runtime_state.variable_pool.add(("source", "renamed"), "later")
-    assert all(_values(event).get(("source", "renamed"), "") == "" for event in commits)
+    assert all(
+        frame_values(event).get(("source", "renamed"), "") == "" for event in commits
+    )
 
 
 def test_existing_custom_handler_delivers_child_events_without_optional_metadata(
@@ -1069,9 +1080,9 @@ def test_existing_custom_handler_delivers_child_events_without_optional_metadata
 
     monkeypatch.setattr(TemplateTransformNode, "_run", stream)
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node(
+                node_config(
                     "loop",
                     "loop",
                     start_node_id="loop-start",
@@ -1079,8 +1090,8 @@ def test_existing_custom_handler_delivers_child_events_without_optional_metadata
                     break_conditions=[],
                     logical_operator="and",
                 ),
-                _node("loop-start", "loop-start", container_id="loop"),
-                _node(
+                node_config("loop-start", "loop-start", container_id="loop"),
+                node_config(
                     "source",
                     "template-transform",
                     container_id="loop",
@@ -1097,10 +1108,10 @@ def test_existing_custom_handler_delivers_child_events_without_optional_metadata
         isinstance(event, NodeRunStreamChunkEvent) and event.chunk == "custom"
         for event in events
     )
-    _assert_frame_lifetimes(events)
+    assert_frame_lifetimes(events)
     child = next(
         event
-        for event in _events(events, "FrameStartedEvent")
+        for event in events_named(events, "FrameStartedEvent")
         if event.frame_id == "opaque-child"
     )
     assert child.parent_frame_id == "root"
@@ -1139,9 +1150,9 @@ def test_parallel_raw_chunks_do_not_wait_for_an_earlier_item(
 
     monkeypatch.setattr(TemplateTransformNode, "_run", stream)
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node(
+                node_config(
                     "iteration",
                     "iteration",
                     start_node_id="item-start",
@@ -1150,8 +1161,8 @@ def test_parallel_raw_chunks_do_not_wait_for_an_earlier_item(
                     is_parallel=True,
                     parallel_nums=2,
                 ),
-                _node("item-start", "iteration-start", container_id="iteration"),
-                _node(
+                node_config("item-start", "iteration-start", container_id="iteration"),
+                node_config(
                     "source",
                     "template-transform",
                     container_id="iteration",
@@ -1191,5 +1202,5 @@ def test_parallel_raw_chunks_do_not_wait_for_an_earlier_item(
     assert not errors
     chunks = [event for event in events if isinstance(event, NodeRunStreamChunkEvent)]
     assert [event.chunk for event in chunks] == ["1", "0"]
-    _assert_frame_lifetimes(events)
+    assert_frame_lifetimes(events)
     assert chunks[0].frame_id != chunks[1].frame_id

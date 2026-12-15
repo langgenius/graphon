@@ -19,7 +19,7 @@ from graphon.dsl.slim.client import (
 from graphon.model_runtime.entities.model_entities import ModelType, ParameterType
 
 
-class _FakeSlimClient(SlimClient):
+class FakeSlimClient(SlimClient):
     def __init__(
         self,
         *,
@@ -41,7 +41,7 @@ class _FakeSlimClient(SlimClient):
 
 
 def test_remote_slim_client_unwraps_daemon_success_payload(tmp_path: Path) -> None:
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(
             folder=tmp_path,
             mode="remote",
@@ -66,7 +66,7 @@ def test_remote_slim_client_unwraps_daemon_success_payload(tmp_path: Path) -> No
 
 
 def test_remote_slim_client_raises_daemon_error(tmp_path: Path) -> None:
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(
             folder=tmp_path,
             mode="remote",
@@ -90,7 +90,7 @@ def test_remote_slim_client_raises_daemon_error(tmp_path: Path) -> None:
 
 
 def test_remote_slim_client_preserves_daemon_error_metadata(tmp_path: Path) -> None:
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(
             folder=tmp_path,
             mode="remote",
@@ -120,7 +120,7 @@ def test_remote_slim_client_preserves_daemon_error_metadata(tmp_path: Path) -> N
 def test_remote_slim_client_preserves_top_level_daemon_stage(
     tmp_path: Path,
 ) -> None:
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(
             folder=tmp_path,
             mode="remote",
@@ -239,7 +239,7 @@ def test_slim_extract_preserves_unstructured_process_errors(
 
 def test_local_slim_client_keeps_raw_payloads(tmp_path: Path) -> None:
     payload = {"code": 0, "message": "raw", "data": {"kept": True}}
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(folder=tmp_path, mode="local"),
         events=[
             SlimChunkEvent(data=payload),
@@ -255,7 +255,7 @@ def test_local_slim_client_keeps_raw_payloads(tmp_path: Path) -> None:
 def test_slim_client_converts_dify_model_schema_parameter_templates(
     tmp_path: Path,
 ) -> None:
-    client = _FakeSlimClient(
+    client = FakeSlimClient(
         config=SlimClientConfig(folder=tmp_path),
         events=[
             SlimChunkEvent(

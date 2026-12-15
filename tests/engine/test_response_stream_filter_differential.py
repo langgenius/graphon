@@ -13,17 +13,17 @@ from graphon.engine_events.node import NodeRunStreamChunkEvent
 from graphon.engine_events.traversal import GraphEdgeSkippedEvent
 from graphon.enums import NodeExecutionType
 from graphon.nodes.base.template import Template, TextSegment
-from tests.engine.test_response_stream_filter import (
-    _context,
-    _edge_taken,
-    _TestEdge,
-    _TestGraph,
-    _TestNode,
+from tests.helpers.filter_graph import (
+    StubEdge,
+    StubGraph,
+    StubNode,
+    edge_taken,
+    filter_context,
 )
 
 
 @dataclass(frozen=True)
-class _DagCase:
+class DagCase:
     node_count: int
     edges: tuple[tuple[int, int], ...]
     blocking_nodes: frozenset[int]
@@ -31,9 +31,9 @@ class _DagCase:
 
 
 @st.composite
-def _generate_dag_cases(
+def generate_dag_cases(
     draw: st.DrawFn, graph_shape: str, blocking_pattern: str
-) -> _DagCase:
+) -> DagCase:
     # All live nodes lie on root -> (arm1 OR arm2) -> merge -> suffix -> reply.
     # Side sinks cannot reach reply; detached predecessors cannot be reached
     # from root. The three shapes exercise both sides of reachability pruning.
@@ -82,7 +82,7 @@ def _generate_dag_cases(
     edge_decisions.extend(
         (index, not taken_by_edge[index]) for index in reversed(edge_order)
     )
-    return _DagCase(
+    return DagCase(
         response_node_index + 1,
         tuple(edge_endpoints),
         blocking_nodes,
@@ -90,7 +90,7 @@ def _generate_dag_cases(
     )
 
 
-def _enumerate_old_blocking_paths(case: _DagCase) -> list[list[int]]:
+def enumerate_old_blocking_paths(case: DagCase) -> list[list[int]]:
     """Return old DFS paths projected onto blocking edges, as in 069cd554."""
 
     def enumerate_paths(
@@ -114,9 +114,9 @@ def _enumerate_old_blocking_paths(case: _DagCase) -> list[list[int]]:
     ]
 
 
-def _build_graph_for_case(case: _DagCase) -> _TestGraph:
+def build_graph_for_case(case: DagCase) -> StubGraph:
     nodes = {
-        str(index): _TestNode(
+        str(index): StubNode(
             str(index),
             execution_type=NodeExecutionType.BRANCH
             if index in case.blocking_nodes
@@ -125,16 +125,16 @@ def _build_graph_for_case(case: _DagCase) -> _TestGraph:
         for index in range(case.node_count)
     }
     response_node_id = str(case.node_count - 1)
-    nodes[response_node_id] = _TestNode(
+    nodes[response_node_id] = StubNode(
         response_node_id,
         execution_type=NodeExecutionType.RESPONSE,
         template=Template(segments=[TextSegment(text="ready")]),
     )
     edges = {
-        str(index): _TestEdge(str(index), str(tail), str(head))
+        str(index): StubEdge(str(index), str(tail), str(head))
         for index, (tail, head) in enumerate(case.edges)
     }
-    return _TestGraph(nodes=nodes, edges=edges, root_node_id="0")
+    return StubGraph(nodes=nodes, edges=edges, root_node_id="0")
 
 
 @pytest.mark.parametrize("graph_shape", ["all_reachable", "dead_branches", "mixed"])
@@ -144,13 +144,13 @@ def _build_graph_for_case(case: _DagCase) -> _TestGraph:
 def test_gating_matches_old_paths_at_every_event_prefix(
     graph_shape: str, blocking_pattern: str, data: st.DataObject
 ) -> None:
-    case = data.draw(_generate_dag_cases(graph_shape, blocking_pattern))
-    graph = _build_graph_for_case(case)
-    blocking_paths = _enumerate_old_blocking_paths(case)
+    case = data.draw(generate_dag_cases(graph_shape, blocking_pattern))
+    graph = build_graph_for_case(case)
+    blocking_paths = enumerate_old_blocking_paths(case)
     assert blocking_paths
     assert all(blocking_paths)
     event_filter = ResponseStreamFilter()
-    event_filter.initialize(_context(graph))
+    event_filter.initialize(filter_context(graph))
     assert list(event_filter.on_event(GraphRunStartedEvent())) == [
         GraphRunStartedEvent()
     ]
@@ -161,8 +161,8 @@ def test_gating_matches_old_paths_at_every_event_prefix(
             for path in blocking_paths:
                 if index in path:
                     path.remove(index)
-            event = _edge_taken(
-                edge_id=edge.id, source_id=edge.tail, answer_id=edge.head
+            event = edge_taken(
+                edge_id=edge.id, source_id=edge.tail, target_id=edge.head
             )
         else:
             blocking_paths = [path for path in blocking_paths if index not in path]

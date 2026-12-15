@@ -28,7 +28,7 @@ from graphon.variables.variables import (
 from ...helpers import build_init_params, build_variable_pool
 
 
-def _build_node(
+def build_node(
     *,
     variable_pool: VariablePool,
     items: Sequence[VariableOperationItem],
@@ -63,7 +63,7 @@ def test_remove_first_from_array() -> None:
     )
 
     variable_pool = build_variable_pool(conversation_variables=[conversation_variable])
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         items=[
             VariableOperationItem(
@@ -91,7 +91,7 @@ def test_remove_last_from_array() -> None:
     )
 
     variable_pool = build_variable_pool(conversation_variables=[conversation_variable])
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         items=[
             VariableOperationItem(
@@ -116,7 +116,7 @@ def test_clear_preserves_the_file_array_type() -> None:
         name="files", selector=["iteration", "output"], value=[]
     )
     pool = build_variable_pool(variables=[(variable.selector, variable)])
-    node = _build_node(
+    node = build_node(
         variable_pool=pool,
         items=[
             VariableOperationItem(
@@ -150,7 +150,7 @@ def test_multiple_operations_emit_single_final_update_per_selector() -> None:
         conversation_variables=[conversation_variable],
         variables=[(("inputs", "second"), second), (("inputs", "third"), third)],
     )
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         items=[
             VariableOperationItem(
@@ -195,7 +195,7 @@ def test_invalid_constant_input_returns_failed_event() -> None:
     )
 
     variable_pool = build_variable_pool(conversation_variables=[conversation_variable])
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         items=[
             VariableOperationItem(
@@ -224,7 +224,7 @@ def test_constant_input_cannot_assign_secret(operation: Operation) -> None:
         selector=["loop", "token"],
     )
     variable_pool = build_variable_pool(variables=[(variable.selector, variable)])
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         items=[
             VariableOperationItem(
@@ -266,7 +266,7 @@ def test_numeric_updates_keep_valid_types_and_variable_identity(
         value=1,
     )
     pool = build_variable_pool(conversation_variables=[original])
-    node = _build_node(
+    node = build_node(
         variable_pool=pool,
         items=[
             VariableOperationItem(

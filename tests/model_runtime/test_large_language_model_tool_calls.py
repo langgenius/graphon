@@ -192,7 +192,7 @@ EXPECTED_CASE_4 = [
 ]
 
 
-def _run_case(
+def assert_merged_tool_calls(
     inputs: list[ToolCall],
     expected: list[ToolCall],
     *,
@@ -204,15 +204,17 @@ def _run_case(
 
 
 def test__merge_tool_call_deltas() -> None:
-    _run_case(INPUTS_CASE_1, EXPECTED_CASE_1)
-    _run_case(INPUTS_CASE_2, EXPECTED_CASE_2)
-    _run_case(INPUTS_CASE_3, EXPECTED_CASE_3)
+    assert_merged_tool_calls(INPUTS_CASE_1, EXPECTED_CASE_1)
+    assert_merged_tool_calls(INPUTS_CASE_2, EXPECTED_CASE_2)
+    assert_merged_tool_calls(INPUTS_CASE_3, EXPECTED_CASE_3)
 
     mock_id_generator = MagicMock()
     mock_id_generator.side_effect = [
         expected_case.id for expected_case in EXPECTED_CASE_4
     ]
-    _run_case(INPUTS_CASE_4, EXPECTED_CASE_4, id_generator=mock_id_generator)
+    assert_merged_tool_calls(
+        INPUTS_CASE_4, EXPECTED_CASE_4, id_generator=mock_id_generator
+    )
 
 
 def test__merge_tool_call_deltas__no_id_no_name_first_delta_should_raise() -> None:

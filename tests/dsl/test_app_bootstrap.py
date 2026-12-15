@@ -6,7 +6,7 @@ import yaml
 from graphon.dsl import DslError, inspect, loads
 
 
-def _app_dsl_with_runtime_variables(
+def app_dsl_with_runtime_variables(
     *,
     environment_variables: object = None,
     conversation_variables: object = None,
@@ -31,7 +31,7 @@ def _app_dsl_with_runtime_variables(
 
 
 def test_app_dsl_loads_environment_and_conversation_variables() -> None:
-    dsl = _app_dsl_with_runtime_variables(
+    dsl = app_dsl_with_runtime_variables(
         environment_variables=[
             {"name": "var1", "value": "env-value"},
         ],
@@ -96,7 +96,7 @@ def test_app_dsl_keeps_runtime_variables_out_of_graph_config() -> None:
 
 
 def test_app_dsl_rejects_invalid_runtime_variables() -> None:
-    dsl = _app_dsl_with_runtime_variables(
+    dsl = app_dsl_with_runtime_variables(
         environment_variables=[{"value": "missing-name"}],
     )
 
@@ -137,7 +137,7 @@ def test_app_dsl_rejects_invalid_runtime_variable_shapes(
     expected_path: str,
 ) -> None:
     kwargs = {field_name: value}
-    dsl = _app_dsl_with_runtime_variables(**kwargs)
+    dsl = app_dsl_with_runtime_variables(**kwargs)
 
     with pytest.raises(DslError) as exc_info:
         inspect(dsl)

@@ -45,7 +45,7 @@ def test_http_has_no_process_default_helpers() -> None:
     assert not hasattr(http, "set_http_client")
 
 
-class _ToolFileManager:
+class StubToolFileManager:
     def create_file_by_raw(
         self,
         *,
@@ -62,12 +62,12 @@ class _ToolFileManager:
         raise NotImplementedError
 
 
-class _FileManager:
+class StubFileManager:
     def download(self, f: File, /) -> bytes:
         raise NotImplementedError
 
 
-class _FileReferenceFactory:
+class StubFileReferenceFactory:
     def build_from_mapping(
         self,
         *,
@@ -76,12 +76,12 @@ class _FileReferenceFactory:
         return File.model_validate(mapping)
 
 
-class _FalseyHttpClient(HttpxHttpClient):
+class FalseyHttpClient(HttpxHttpClient):
     def __bool__(self) -> bool:
         return False
 
 
-def _build_runtime_state() -> RuntimeState:
+def build_runtime_state() -> RuntimeState:
     return RuntimeState(
         workflow_id="workflow",
         variable_pool=build_variable_pool(),
@@ -89,14 +89,14 @@ def _build_runtime_state() -> RuntimeState:
     )
 
 
-def _build_dependencies(
+def build_dependencies(
     *,
     http_client: HttpClientProtocol | None = None,
 ) -> HttpRequestNodeDependencies:
     return HttpRequestNodeDependencies(
-        tool_file_manager_factory=_ToolFileManager,
-        file_manager=_FileManager(),
-        file_reference_factory=_FileReferenceFactory(),
+        tool_file_manager_factory=StubToolFileManager,
+        file_manager=StubFileManager(),
+        file_reference_factory=StubFileReferenceFactory(),
         http_client=http_client,
     )
 
@@ -184,16 +184,16 @@ def test_http_response_text_prefers_charset_from_content_type(
 def test_http_response_text_prefers_fallback_text_over_detection(
     mocker: MockerFixture,
 ) -> None:
-    class _DetectedEncoding:
+    class DetectedEncoding:
         encoding = "latin-1"
 
-    class _DetectedMatches:
-        def best(self) -> _DetectedEncoding:
-            return _DetectedEncoding()
+    class DetectedMatches:
+        def best(self) -> DetectedEncoding:
+            return DetectedEncoding()
 
     detected_mock = mocker.patch(
         "graphon.http.response.charset_normalizer.from_bytes",
-        return_value=_DetectedMatches(),
+        return_value=DetectedMatches(),
     )
     response = HttpResponse(
         status_code=HTTPStatus.OK,
@@ -300,7 +300,7 @@ def test_httpx_http_client_raises_request_error_without_retry_wrapping(
         HttpxHttpClient().get("https://example.com")
 
 
-@pytest.mark.parametrize("client_type", [HttpxHttpClient, _FalseyHttpClient])
+@pytest.mark.parametrize("client_type", [HttpxHttpClient, FalseyHttpClient])
 def test_http_request_node_accepts_public_dependency_bundle(
     client_type: type[HttpxHttpClient],
 ) -> None:
@@ -319,9 +319,9 @@ def test_http_request_node_accepts_public_dependency_bundle(
         init_params=build_init_params(
             graph_config={"nodes": [], "edges": []},
         ),
-        runtime_state=_build_runtime_state(),
+        runtime_state=build_runtime_state(),
         http_request_config=build_http_request_config(),
-        dependencies=_build_dependencies(http_client=http_client),
+        dependencies=build_dependencies(http_client=http_client),
     )
 
     assert node.http_client is http_client
@@ -346,14 +346,14 @@ def test_http_request_node_rejects_mixed_dependency_inputs() -> None:
             init_params=build_init_params(
                 graph_config={"nodes": [], "edges": []},
             ),
-            runtime_state=_build_runtime_state(),
+            runtime_state=build_runtime_state(),
             http_request_config=build_http_request_config(),
-            dependencies=_build_dependencies(),
-            file_manager=_FileManager(),
+            dependencies=build_dependencies(),
+            file_manager=StubFileManager(),
         )
 
 
-@pytest.mark.parametrize("client_type", [HttpxHttpClient, _FalseyHttpClient])
+@pytest.mark.parametrize("client_type", [HttpxHttpClient, FalseyHttpClient])
 def test_http_request_node_accepts_legacy_http_client(
     client_type: type[HttpxHttpClient],
 ) -> None:
@@ -372,18 +372,18 @@ def test_http_request_node_accepts_legacy_http_client(
         init_params=build_init_params(
             graph_config={"nodes": [], "edges": []},
         ),
-        runtime_state=_build_runtime_state(),
+        runtime_state=build_runtime_state(),
         http_request_config=build_http_request_config(),
         http_client=http_client,
-        tool_file_manager_factory=_ToolFileManager,
-        file_manager=_FileManager(),
-        file_reference_factory=_FileReferenceFactory(),
+        tool_file_manager_factory=StubToolFileManager,
+        file_manager=StubFileManager(),
+        file_reference_factory=StubFileReferenceFactory(),
     )
 
     assert node.http_client is http_client
 
 
-@pytest.mark.parametrize("client_type", [HttpxHttpClient, _FalseyHttpClient])
+@pytest.mark.parametrize("client_type", [HttpxHttpClient, FalseyHttpClient])
 def test_document_extractor_node_accepts_injected_http_client(
     client_type: type[HttpxHttpClient],
 ) -> None:
@@ -397,7 +397,7 @@ def test_document_extractor_node_accepts_injected_http_client(
         init_params=build_init_params(
             graph_config={"nodes": [], "edges": []},
         ),
-        runtime_state=_build_runtime_state(),
+        runtime_state=build_runtime_state(),
         http_client=http_client,
     )
 
@@ -405,7 +405,7 @@ def test_document_extractor_node_accepts_injected_http_client(
 
 
 def test_http_request_nodes_create_separate_http_clients() -> None:
-    dependencies = _build_dependencies()
+    dependencies = build_dependencies()
     nodes = [
         HttpRequestNode(
             node_id=node_id,
@@ -419,7 +419,7 @@ def test_http_request_nodes_create_separate_http_clients() -> None:
                 body=HttpRequestNodeBody(type="none", data=[]),
             ),
             init_params=build_init_params(graph_config={"nodes": [], "edges": []}),
-            runtime_state=_build_runtime_state(),
+            runtime_state=build_runtime_state(),
             http_request_config=build_http_request_config(),
             dependencies=dependencies,
         )
@@ -439,7 +439,7 @@ def test_document_extractor_nodes_create_separate_http_clients() -> None:
                 variable_selector=["inputs", "file"],
             ),
             init_params=build_init_params(graph_config={"nodes": [], "edges": []}),
-            runtime_state=_build_runtime_state(),
+            runtime_state=build_runtime_state(),
         )
         for node_id in ("first", "second")
     ]

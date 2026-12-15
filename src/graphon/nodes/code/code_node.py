@@ -152,7 +152,7 @@ class CodeNode(Node[CodeNodeData]):
             )
 
             # Transform result
-            result = self._transform_result(
+            result = self.transform_result(
                 result=result,
                 output_schema=self.node_data.outputs,
             )
@@ -319,7 +319,7 @@ class CodeNode(Node[CodeNodeData]):
         ):
             for i, value in enumerate(output_value):
                 if value is not None:
-                    self._transform_result(
+                    self.transform_result(
                         result=value,
                         output_schema=None,
                         prefix=self._output_path_with_index(prefix, output_name, i),
@@ -343,7 +343,7 @@ class CodeNode(Node[CodeNodeData]):
     ) -> None:
         output_path = self._output_path(prefix, output_name)
         if isinstance(output_value, dict):
-            self._transform_result(
+            self.transform_result(
                 result=output_value,
                 output_schema=None,
                 prefix=output_path,
@@ -389,7 +389,7 @@ class CodeNode(Node[CodeNodeData]):
             msg = f"Output {output_path} is not an object, got {type(value)} instead."
             raise OutputValidationError(msg)
 
-        return self._transform_result(
+        return self.transform_result(
             result=value,
             output_schema=output_schema,
             prefix=output_path,
@@ -522,7 +522,7 @@ class CodeNode(Node[CodeNodeData]):
                 transformed_values.append(None)
                 continue
             transformed_values.append(
-                self._transform_result(
+                self.transform_result(
                     result=inner_value,
                     output_schema=output_schema,
                     prefix=self._output_path_with_index(prefix, output_name, i),
@@ -632,15 +632,14 @@ class CodeNode(Node[CodeNodeData]):
                 assert_never(output_type)
         return transformed_value
 
-    def _transform_result(
+    def transform_result(
         self,
         result: Mapping[str, Any],
         output_schema: dict[str, CodeNodeData.Output] | None,
         prefix: str = "",
         depth: int = 1,
     ) -> Mapping[str, Any]:
-        # Keep code-node outputs JSON-like. Schema-validated arrays may contain
-        # `None` items, which do not fit the stricter `Array*Segment` classes.
+        """Validate and normalize code-node outputs against the schema."""
         if depth > self._limits.max_depth:
             msg = f"Depth limit {self._limits.max_depth} reached, object too deep."
             raise DepthLimitError(msg)
@@ -679,21 +678,6 @@ class CodeNode(Node[CodeNodeData]):
             raise CodeNodeError(msg)
 
         return transformed_result
-
-    def transform_result(
-        self,
-        result: Mapping[str, Any],
-        output_schema: dict[str, CodeNodeData.Output] | None,
-        prefix: str = "",
-        depth: int = 1,
-    ) -> Mapping[str, Any]:
-        """Validate and normalize code-node outputs against the schema."""
-        return self._transform_result(
-            result=result,
-            output_schema=output_schema,
-            prefix=prefix,
-            depth=depth,
-        )
 
     @classmethod
     @override

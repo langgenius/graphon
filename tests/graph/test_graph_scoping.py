@@ -18,23 +18,24 @@ from graphon.nodes.base.node import Node
 from graphon.nodes.loop.loop_start_node import LoopStartNode
 from graphon.runtime.runtime_state import RuntimeState
 from tests.helpers import build_init_params, build_variable_pool
+from tests.helpers.graphs import edge_config
 
 
-class _NodeDataWithContainerDefault(BaseNodeData):
+class NodeDataWithContainerDefault(BaseNodeData):
     """Concrete downstream data model that declares canonical ownership."""
 
     container_id: str = ""
 
 
 @dataclass(slots=True)
-class _RecordingNodeFactory:
+class RecordingNodeFactory:
     created_node_ids: list[str] = field(default_factory=list)
     graph_config: Mapping[str, Any] | None = None
 
     def with_runtime_state(
         self,
         runtime_state: RuntimeState,
-    ) -> _RecordingNodeFactory:
+    ) -> RecordingNodeFactory:
         """Accept frame state rebinding for this stateless test factory."""
         _ = runtime_state
         return self
@@ -42,7 +43,7 @@ class _RecordingNodeFactory:
     def with_graph_config(
         self,
         graph_config: Mapping[str, Any],
-    ) -> _RecordingNodeFactory:
+    ) -> RecordingNodeFactory:
         """Copy this test factory while sharing its node creation record."""
         return replace(self, graph_config=graph_config)
 
@@ -76,7 +77,7 @@ class _RecordingNodeFactory:
         return node
 
 
-def _node(
+def scoped_node(
     node_id: str,
     *,
     node_type: str = "answer",
@@ -88,63 +89,59 @@ def _node(
     }
 
 
-def _edge(source: str, target: str) -> dict[str, Any]:
-    return {"source": source, "target": target}
-
-
-def _scoped_graph_config() -> dict[str, Any]:
+def scoped_graph_config() -> dict[str, Any]:
     return {
         "nodes": [
-            _node("start", node_type="start"),
-            _node("container-a", node_type="loop"),
-            _node("container-b", node_type="iteration"),
-            _node("end"),
-            _node("a-start", node_type="start", container_id="container-a"),
-            _node(
+            scoped_node("start", node_type="start"),
+            scoped_node("container-a", node_type="loop"),
+            scoped_node("container-b", node_type="iteration"),
+            scoped_node("end"),
+            scoped_node("a-start", node_type="start", container_id="container-a"),
+            scoped_node(
                 "nested-container",
                 node_type="iteration",
                 container_id="container-a",
             ),
-            _node("a-end", container_id="container-a"),
-            _node(
+            scoped_node("a-end", container_id="container-a"),
+            scoped_node(
                 "nested-start",
                 node_type="start",
                 container_id="nested-container",
             ),
-            _node("nested-end", container_id="nested-container"),
-            _node("b-start", node_type="start", container_id="container-b"),
-            _node("b-end", container_id="container-b"),
+            scoped_node("nested-end", container_id="nested-container"),
+            scoped_node("b-start", node_type="start", container_id="container-b"),
+            scoped_node("b-end", container_id="container-b"),
         ],
         "edges": [
-            _edge("start", "container-a"),
-            _edge("container-a", "container-b"),
-            _edge("container-b", "end"),
-            _edge("a-start", "nested-container"),
-            _edge("nested-container", "a-end"),
-            _edge("nested-start", "nested-end"),
-            _edge("b-start", "b-end"),
+            edge_config("start", "container-a"),
+            edge_config("container-a", "container-b"),
+            edge_config("container-b", "end"),
+            edge_config("a-start", "nested-container"),
+            edge_config("nested-container", "a-end"),
+            edge_config("nested-start", "nested-end"),
+            edge_config("b-start", "b-end"),
         ],
         "viewport": {"x": 10, "y": 20},
     }
 
 
-def _config_node_ids(graph_config: Mapping[str, Any]) -> set[str]:
+def config_node_ids(graph_config: Mapping[str, Any]) -> set[str]:
     return {node["id"] for node in graph_config["nodes"]}
 
 
-def _config_edges(graph_config: Mapping[str, Any]) -> set[tuple[str, str]]:
+def config_edges(graph_config: Mapping[str, Any]) -> set[tuple[str, str]]:
     return {(edge["source"], edge["target"]) for edge in graph_config["edges"]}
 
 
-def _graph_edges(graph: Graph) -> set[tuple[str, str]]:
+def graph_edges(graph: Graph) -> set[tuple[str, str]]:
     return {(edge.tail, edge.head) for edge in graph.edges.values()}
 
 
 @pytest.mark.parametrize("node_id", [None, "", 42, [], "start", "a-start"])
 def test_invalid_node_ids_fail_before_construction(node_id: object) -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["nodes"].append({"id": node_id, "data": {"type": "answer"}})
-    node_factory = _RecordingNodeFactory()
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(GraphValidationError):
         Graph.init(
@@ -172,9 +169,9 @@ def test_invalid_edges_fail_before_construction(
     edge_field: str,
     invalid_value: object,
 ) -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][edge_index][edge_field] = invalid_value
-    node_factory = _RecordingNodeFactory()
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(GraphValidationError):
         Graph.init(
@@ -197,9 +194,9 @@ def test_invalid_edges_fail_before_construction(
 def test_cycles_fail_before_construction(
     source: str, target: str, container_id: str
 ) -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["edges"].append(_edge(source, target))
-    node_factory = _RecordingNodeFactory()
+    graph_config = scoped_graph_config()
+    graph_config["edges"].append(edge_config(source, target))
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(GraphValidationError, match=r"(?i)cycle") as error:
         Graph.init(
@@ -217,13 +214,16 @@ def test_cycles_fail_before_construction(
 
 @pytest.mark.parametrize("has_inactive_root", [False, True])
 def test_cycles_outside_the_active_path_are_rejected(has_inactive_root: bool) -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["nodes"].extend([_node("a"), _node("b")])
-    graph_config["edges"].extend([_edge("a", "b"), _edge("b", "a")])
+    graph_config = scoped_graph_config()
+    graph_config["nodes"].extend([scoped_node("a"), scoped_node("b")])
+    graph_config["edges"].extend([
+        edge_config("a", "b"),
+        edge_config("b", "a"),
+    ])
     if has_inactive_root:
-        graph_config["nodes"].append(_node("other-start", node_type="start"))
-        graph_config["edges"].append(_edge("other-start", "a"))
-    node_factory = _RecordingNodeFactory()
+        graph_config["nodes"].append(scoped_node("other-start", node_type="start"))
+        graph_config["edges"].append(edge_config("other-start", "a"))
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(GraphValidationError, match=r"(?i)cycle"):
         Graph.init(
@@ -236,12 +236,12 @@ def test_cycles_outside_the_active_path_are_rejected(has_inactive_root: bool) ->
 
 
 def test_child_validation_does_not_include_sibling_cycles() -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["edges"].append(_edge("b-end", "b-start"))
+    graph_config = scoped_graph_config()
+    graph_config["edges"].append(edge_config("b-end", "b-start"))
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="a-start",
         container_id="container-a",
     )
@@ -250,7 +250,7 @@ def test_child_validation_does_not_include_sibling_cycles() -> None:
 
 
 def test_graph_init_preserves_input_and_handles() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["nodes"].append({"id": "start", "type": "custom-note", "data": {}})
     graph_config["edges"][1]["sourceHandle"] = ""
     graph_config["edges"][2]["sourceHandle"] = "custom"
@@ -258,7 +258,7 @@ def test_graph_init_preserves_input_and_handles() -> None:
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
 
@@ -271,47 +271,47 @@ def test_graph_init_preserves_input_and_handles() -> None:
 
 
 def test_skip_validation_allows_cycle_and_missing_target() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"].extend([
-        _edge("end", "container-a"),
-        _edge("end", "missing"),
+        edge_config("end", "container-a"),
+        edge_config("end", "missing"),
     ])
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="end",
         skip_validation=True,
     )
 
     assert graph.root_node.id == "end"
-    assert ("end", "missing") in _graph_edges(graph)
-    assert ("end", "container-a") in _graph_edges(graph)
+    assert ("end", "missing") in graph_edges(graph)
+    assert ("end", "container-a") in graph_edges(graph)
 
 
 @pytest.mark.parametrize("invalid_input", ["duplicate", "handle"])
 def test_skip_validation_still_rejects_invalid_input(invalid_input: str) -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     if invalid_input == "duplicate":
-        graph_config["nodes"].append(_node("end"))
+        graph_config["nodes"].append(scoped_node("end"))
     else:
         graph_config["edges"][0]["sourceHandle"] = None
 
     with pytest.raises(GraphValidationError):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
             skip_validation=True,
         )
 
 
 def test_invalid_root_is_rejected() -> None:
-    node_factory = _RecordingNodeFactory()
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(GraphValidationError) as error:
         Graph.init(
-            graph_config=_scoped_graph_config(),
+            graph_config=scoped_graph_config(),
             node_factory=node_factory,
             root_node_id="end",
         )
@@ -320,7 +320,7 @@ def test_invalid_root_is_rejected() -> None:
 
 
 def test_root_validation_accepts_factory_alias_for_loop_entry() -> None:
-    class LoopStartNodeFactory(_RecordingNodeFactory):
+    class LoopStartNodeFactory(RecordingNodeFactory):
         def validate_node(self, node_config: NodeConfigDict) -> NodeExecutionType:
             LoopStartNode.validate_node_data(node_config["data"])
             return LoopStartNode.execution_type
@@ -339,7 +339,7 @@ def test_root_validation_accepts_factory_alias_for_loop_entry() -> None:
 
     graph = Graph.init(
         graph_config={
-            "nodes": [_node("entry", node_type="entry-alias")],
+            "nodes": [scoped_node("entry", node_type="entry-alias")],
             "edges": [],
         },
         node_factory=LoopStartNodeFactory(),
@@ -354,26 +354,26 @@ def test_skip_validation_allows_invalid_inactive_branches(target: str) -> None:
     graph = Graph.init(
         graph_config={
             "nodes": [
-                _node("start", node_type="start"),
-                _node("other-start", node_type="start"),
+                scoped_node("start", node_type="start"),
+                scoped_node("other-start", node_type="start"),
             ],
-            "edges": [_edge("other-start", target)],
+            "edges": [edge_config("other-start", target)],
         },
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
         skip_validation=True,
     )
 
     assert graph.root_node.id == "start"
     assert graph.nodes["other-start"].state == NodeState.SKIPPED
-    assert ("other-start", target) in _graph_edges(graph)
+    assert ("other-start", target) in graph_edges(graph)
 
 
 def test_duplicate_child_edge_ids_fail_before_construction() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][3]["id"] = "duplicate"
     graph_config["edges"][4]["id"] = "duplicate"
-    node_factory = _RecordingNodeFactory()
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(ValueError, match="Duplicate graph edge ID: duplicate"):
         Graph.init(
@@ -386,9 +386,9 @@ def test_duplicate_child_edge_ids_fail_before_construction() -> None:
 
 
 def test_skip_validation_still_rejects_cross_scope_edges() -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["edges"].append(_edge("start", "nested-end"))
-    node_factory = _RecordingNodeFactory()
+    graph_config = scoped_graph_config()
+    graph_config["edges"].append(edge_config("start", "nested-end"))
+    node_factory = RecordingNodeFactory()
 
     with pytest.raises(ValueError, match="crosses container scopes"):
         Graph.init(
@@ -412,8 +412,8 @@ def test_graph_constructor_accepts_cycle() -> None:
 
 
 def test_graph_init_materializes_only_root_scope_by_default() -> None:
-    graph_config = _scoped_graph_config()
-    node_factory = _RecordingNodeFactory()
+    graph_config = scoped_graph_config()
+    node_factory = RecordingNodeFactory()
 
     graph = Graph.init(
         graph_config=graph_config,
@@ -423,13 +423,13 @@ def test_graph_init_materializes_only_root_scope_by_default() -> None:
 
     assert set(graph.nodes) == {"start", "container-a", "container-b", "end"}
     assert set(node_factory.created_node_ids) == set(graph.nodes)
-    assert _graph_edges(graph) == {
+    assert graph_edges(graph) == {
         ("start", "container-a"),
         ("container-a", "container-b"),
         ("container-b", "end"),
     }
     assert graph.graph_config is not None
-    assert _config_node_ids(graph.graph_config) == {
+    assert config_node_ids(graph.graph_config) == {
         node["id"] for node in graph_config["nodes"]
     }
     assert graph.graph_config["viewport"] == graph_config["viewport"]
@@ -445,18 +445,22 @@ def test_graph_init_preserves_typed_node_container_ownership() -> None:
     """
     graph_config = {
         "nodes": [
-            NodeConfigDictAdapter.validate_python(_node("start", node_type="start")),
-            NodeConfigDictAdapter.validate_python(_node("owner", node_type="loop")),
             NodeConfigDictAdapter.validate_python(
-                _node("child", container_id="owner"),
+                scoped_node("start", node_type="start")
+            ),
+            NodeConfigDictAdapter.validate_python(
+                scoped_node("owner", node_type="loop")
+            ),
+            NodeConfigDictAdapter.validate_python(
+                scoped_node("child", container_id="owner"),
             ),
         ],
-        "edges": [_edge("start", "owner")],
+        "edges": [edge_config("start", "owner")],
     }
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
 
@@ -479,22 +483,22 @@ def test_typed_node_default_does_not_hide_explicit_legacy_ownership() -> None:
     """
     graph_config = {
         "nodes": [
-            _node("start", node_type="start"),
-            _node("owner", node_type="loop"),
+            scoped_node("start", node_type="start"),
+            scoped_node("owner", node_type="loop"),
             {
                 "id": "child",
-                "data": _NodeDataWithContainerDefault(
+                "data": NodeDataWithContainerDefault(
                     type="answer",
                     loop_id="owner",
                 ),
             },
         ],
-        "edges": [_edge("start", "owner")],
+        "edges": [edge_config("start", "owner")],
     }
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
 
@@ -510,8 +514,8 @@ def test_typed_node_default_does_not_hide_explicit_legacy_ownership() -> None:
 
 
 def test_graph_init_scopes_execution_and_retains_only_its_subtree_config() -> None:
-    graph_config = _scoped_graph_config()
-    node_factory = _RecordingNodeFactory()
+    graph_config = scoped_graph_config()
+    node_factory = RecordingNodeFactory()
 
     graph = Graph.init(
         graph_config=graph_config,
@@ -521,19 +525,19 @@ def test_graph_init_scopes_execution_and_retains_only_its_subtree_config() -> No
     )
 
     assert set(graph.nodes) == {"a-start", "nested-container", "a-end"}
-    assert _graph_edges(graph) == {
+    assert graph_edges(graph) == {
         ("a-start", "nested-container"),
         ("nested-container", "a-end"),
     }
     assert graph.graph_config is not None
-    assert _config_node_ids(graph.graph_config) == {
+    assert config_node_ids(graph.graph_config) == {
         "a-start",
         "nested-container",
         "a-end",
         "nested-start",
         "nested-end",
     }
-    assert _config_edges(graph.graph_config) == {
+    assert config_edges(graph.graph_config) == {
         ("a-start", "nested-container"),
         ("nested-container", "a-end"),
         ("nested-start", "nested-end"),
@@ -547,8 +551,8 @@ def test_scoped_graphs_preserve_full_config_edge_ids() -> None:
     writes those IDs only to copied configs so callers are not mutated, while
     later child and nested materializations reuse the public ``id`` field.
     """
-    graph_config = _scoped_graph_config()
-    node_factory = _RecordingNodeFactory()
+    graph_config = scoped_graph_config()
+    node_factory = RecordingNodeFactory()
 
     root_graph = Graph.init(
         graph_config=graph_config,
@@ -590,7 +594,7 @@ def test_scoped_graphs_preserve_full_config_edge_ids() -> None:
         "edge_4": ("nested-container", "a-end"),
     }
     assert child_graph.graph_config is not None
-    assert _config_edges(child_graph.graph_config) == {
+    assert config_edges(child_graph.graph_config) == {
         ("a-start", "nested-container"),
         ("nested-container", "a-end"),
         ("nested-start", "nested-end"),
@@ -606,19 +610,19 @@ def test_scoped_graphs_preserve_full_config_edge_ids() -> None:
         edge_id: (edge.tail, edge.head) for edge_id, edge in nested_graph.edges.items()
     } == {"edge_5": ("nested-start", "nested-end")}
     assert nested_graph.graph_config is not None
-    assert _config_edges(nested_graph.graph_config) == {
+    assert config_edges(nested_graph.graph_config) == {
         ("nested-start", "nested-end"),
     }
 
 
 def test_graph_init_preserves_public_edge_ids() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][0]["id"] = "start-to-container"
     graph_config["edges"][3]["id"] = "child-edge"
 
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
     assert "start-to-container" in root_graph.edges
@@ -626,7 +630,7 @@ def test_graph_init_preserves_public_edge_ids() -> None:
 
     child_graph = Graph.init(
         graph_config=root_graph.graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="a-start",
         container_id="container-a",
     )
@@ -651,12 +655,12 @@ def test_generated_edge_ids_reserve_explicit_ids(
     must reserve all supplied IDs before filling omissions so both an explicit
     ID before an unnamed edge and one later in the config remain loadable.
     """
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][explicit_index]["id"] = explicit_id
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
 
@@ -670,12 +674,12 @@ def test_generated_edge_ids_reserve_explicit_ids_only_in_their_graph() -> None:
     paired with a frame ID. Reserving a child's public ID must therefore not
     renumber an otherwise stable root fallback ID.
     """
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][3]["id"] = "edge_0"
 
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
     assert root_graph.edges["edge_0"].tail == "start"
@@ -683,7 +687,7 @@ def test_generated_edge_ids_reserve_explicit_ids_only_in_their_graph() -> None:
 
     child_graph = Graph.init(
         graph_config=root_graph.graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="a-start",
         container_id="container-a",
     )
@@ -692,39 +696,39 @@ def test_generated_edge_ids_reserve_explicit_ids_only_in_their_graph() -> None:
 
 
 def test_graph_init_rejects_duplicate_edge_ids_in_one_scope() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][0]["id"] = "edge-duplicate"
     graph_config["edges"][1]["id"] = "edge-duplicate"
 
     with pytest.raises(ValueError, match="Duplicate graph edge ID: edge-duplicate"):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
 
 def test_child_graphs_may_reuse_edge_ids() -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][3]["id"] = "local-edge"
     graph_config["edges"][6]["id"] = "local-edge"
 
     root_graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
     assert root_graph.graph_config is not None
 
     child_a = Graph.init(
         graph_config=root_graph.graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="a-start",
         container_id="container-a",
     )
     child_b = Graph.init(
         graph_config=root_graph.graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="b-start",
         container_id="container-b",
     )
@@ -735,20 +739,20 @@ def test_child_graphs_may_reuse_edge_ids() -> None:
 
 @pytest.mark.parametrize("edge_id", ["", None, 1])
 def test_graph_init_rejects_invalid_public_edge_ids(edge_id: object) -> None:
-    graph_config = _scoped_graph_config()
+    graph_config = scoped_graph_config()
     graph_config["edges"][0]["id"] = edge_id
 
     with pytest.raises(ValueError, match="must be a non-empty string"):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
 
 def test_graph_init_rejects_edges_crossing_container_scopes() -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["edges"].append(_edge("container-a", "a-start"))
+    graph_config = scoped_graph_config()
+    graph_config["edges"].append(edge_config("container-a", "a-start"))
 
     with pytest.raises(
         ValueError,
@@ -759,27 +763,27 @@ def test_graph_init_rejects_edges_crossing_container_scopes() -> None:
     ):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
 
 def test_graph_init_rejects_orphan_scopes_and_unknown_edges() -> None:
-    graph_config = _scoped_graph_config()
-    graph_config["nodes"].append(_node("orphan", container_id="missing"))
+    graph_config = scoped_graph_config()
+    graph_config["nodes"].append(scoped_node("orphan", container_id="missing"))
     with pytest.raises(ValueError, match="orphan"):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
-    graph_config = _scoped_graph_config()
-    graph_config["edges"].append(_edge("ghost-a", "ghost-b"))
+    graph_config = scoped_graph_config()
+    graph_config["edges"].append(edge_config("ghost-a", "ghost-b"))
     with pytest.raises(GraphValidationError):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
@@ -810,12 +814,12 @@ def test_graph_init_accepts_container_scope_owners(
                 "data": {"type": "answer", ownership_field: "owner"},
             },
         ],
-        "edges": [_edge("start", "owner")],
+        "edges": [edge_config("start", "owner")],
     }
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id="start",
     )
 
@@ -845,7 +849,7 @@ def test_graph_init_rejects_non_container_scope_owner() -> None:
                 "data": {"type": "answer", "container_id": "ordinary"},
             },
         ],
-        "edges": [_edge("start", "ordinary")],
+        "edges": [edge_config("start", "ordinary")],
     }
 
     with pytest.raises(
@@ -854,7 +858,7 @@ def test_graph_init_rejects_non_container_scope_owner() -> None:
     ):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="start",
         )
 
@@ -867,15 +871,15 @@ def test_nested_non_container_owner_is_rejected_before_construction() -> None:
     the root and outer container from running before this structural error is
     discovered.
     """
-    factory = _RecordingNodeFactory()
+    factory = RecordingNodeFactory()
     graph_config = {
         "nodes": [
-            _node("start", node_type="start"),
-            _node("outer", node_type="loop"),
-            _node("ordinary", container_id="outer"),
-            _node("grandchild", container_id="ordinary"),
+            scoped_node("start", node_type="start"),
+            scoped_node("outer", node_type="loop"),
+            scoped_node("ordinary", container_id="outer"),
+            scoped_node("grandchild", container_id="ordinary"),
         ],
-        "edges": [_edge("start", "outer")],
+        "edges": [edge_config("start", "outer")],
     }
 
     with pytest.raises(
@@ -931,19 +935,19 @@ def test_graph_init_accepts_nested_legacy_fields_without_container_id(
             },
         ],
         "edges": [
-            _edge(inner_start_id, "stop"),
+            edge_config(inner_start_id, "stop"),
         ],
     }
 
     graph = Graph.init(
         graph_config=graph_config,
-        node_factory=_RecordingNodeFactory(),
+        node_factory=RecordingNodeFactory(),
         root_node_id=inner_start_id,
         container_id=inner_id,
     )
 
     assert set(graph.nodes) == {inner_start_id, "stop"}
-    assert _graph_edges(graph) == {(inner_start_id, "stop")}
+    assert graph_edges(graph) == {(inner_start_id, "stop")}
     assert graph.graph_config is not None
     assert {node["data"]["container_id"] for node in graph.graph_config["nodes"]} == {
         inner_id
@@ -976,7 +980,7 @@ def test_graph_init_rejects_unrelated_legacy_container_owners() -> None:
     with pytest.raises(ValueError, match="ambiguous legacy container owners"):
         Graph.init(
             graph_config=graph_config,
-            node_factory=_RecordingNodeFactory(),
+            node_factory=RecordingNodeFactory(),
             root_node_id="nested",
             container_id="iteration",
         )

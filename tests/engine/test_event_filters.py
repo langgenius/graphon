@@ -10,14 +10,14 @@ from graphon.engine_events.graph import GraphRunStartedEvent
 from graphon.engine_events.traversal import GraphEdgeTakenEvent
 
 
-def _context() -> EngineEventFilterContext:
+def filter_context() -> EngineEventFilterContext:
     return EngineEventFilterContext(
         graph=cast(Any, object()),
         runtime_state=cast(Any, object()),
     )
 
 
-class _PassThroughFilter:
+class PassThroughFilter:
     def __init__(self) -> None:
         self.initialized = False
 
@@ -31,7 +31,7 @@ class _PassThroughFilter:
         return ()
 
 
-class _DropTraversalFilter:
+class DropTraversalFilter:
     def initialize(self, context: EngineEventFilterContext) -> None:
         self.context = context
 
@@ -44,7 +44,7 @@ class _DropTraversalFilter:
         return ()
 
 
-class _SplitStartFilter:
+class SplitStartFilter:
     def initialize(self, context: EngineEventFilterContext) -> None:
         self.context = context
 
@@ -57,7 +57,7 @@ class _SplitStartFilter:
         return ()
 
 
-class _FlushFilter:
+class FlushFilter:
     def initialize(self, context: EngineEventFilterContext) -> None:
         self.context = context
 
@@ -80,7 +80,7 @@ def test_filter_chain_passes_events_when_no_filters() -> None:
     output = list(
         filter_engine_events(
             [event],
-            context=_context(),
+            context=filter_context(),
             filters=[],
         )
     )
@@ -89,7 +89,7 @@ def test_filter_chain_passes_events_when_no_filters() -> None:
 
 
 def test_filter_chain_initializes_and_chains_drop_and_split() -> None:
-    pass_through = _PassThroughFilter()
+    pass_through = PassThroughFilter()
     edge = GraphEdgeTakenEvent(
         frame_id="root",
         edge_id="edge-1",
@@ -101,8 +101,8 @@ def test_filter_chain_initializes_and_chains_drop_and_split() -> None:
     output = list(
         filter_engine_events(
             [start, edge],
-            context=_context(),
-            filters=[pass_through, _SplitStartFilter(), _DropTraversalFilter()],
+            context=filter_context(),
+            filters=[pass_through, SplitStartFilter(), DropTraversalFilter()],
         )
     )
 
@@ -114,8 +114,8 @@ def test_filter_chain_sends_flush_output_to_downstream_filters() -> None:
     output = list(
         filter_engine_events(
             [],
-            context=_context(),
-            filters=[_FlushFilter(), _DropTraversalFilter()],
+            context=filter_context(),
+            filters=[FlushFilter(), DropTraversalFilter()],
         )
     )
 

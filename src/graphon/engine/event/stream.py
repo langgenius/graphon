@@ -9,7 +9,7 @@ from graphon.engine_events.base import EngineEvent
 
 from ..layer import Layer
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 _COMPLETE = object()
 
 
@@ -51,7 +51,7 @@ class EventStream:
             try:
                 layer.on_event(event)
             except Exception:
-                _logger.exception("Error in layer on_event, layer_type=%s", type(layer))
+                logger.exception("Error in layer on_event, layer_type=%s", type(layer))
 
     def collect(self, event: EngineEvent) -> None:
         """Thread-safe method to collect an event.

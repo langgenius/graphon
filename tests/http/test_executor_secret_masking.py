@@ -33,12 +33,12 @@ OBFUSCATED = "sk-sup" + "*" * 12 + "56"
 OBFUSCATED_URL = "sk-sup" + "%2A" * 12 + "56"
 
 
-class _FileManager:
+class StubFileManager:
     def download(self, f: Any, /) -> bytes:
         raise NotImplementedError
 
 
-class _StubHttpClient:
+class StubHttpClient:
     @property
     def max_retries_exceeded_error(self) -> type[Exception]:
         return RuntimeError
@@ -70,7 +70,7 @@ class _StubHttpClient:
         raise AssertionError(msg)
 
 
-def _build_pool() -> VariablePool:
+def build_pool() -> VariablePool:
     """Build a VariablePool with a SecretVariable env variable API_TOKEN."""
     return VariablePool.from_bootstrap(
         environment_variables=[
@@ -79,7 +79,7 @@ def _build_pool() -> VariablePool:
     )
 
 
-_Method = Literal[
+HttpMethod = Literal[
     "get",
     "post",
     "put",
@@ -95,7 +95,7 @@ _Method = Literal[
     "HEAD",
     "OPTIONS",
 ]
-_BodyType = Literal[
+BodyType = Literal[
     "none",
     "form-data",
     "x-www-form-urlencoded",
@@ -105,18 +105,18 @@ _BodyType = Literal[
 ]
 
 
-def _build_executor(
+def build_executor(
     *,
-    method: _Method = "get",
+    method: HttpMethod = "get",
     url: str = "https://example.com",
     params: str = "",
     headers: str = "",
-    body_type: _BodyType = "none",
+    body_type: BodyType = "none",
     body_data: list[BodyData] | None = None,
     body_str: str | None = None,
 ) -> Executor:
     """Construct an Executor for testing; injects a stub HTTP client."""
-    pool = _build_pool()
+    pool = build_pool()
     if body_data is None and body_str is not None:
         body_data = [BodyData(key="", type="text", value=body_str)]
     elif body_data is None:
@@ -134,8 +134,8 @@ def _build_executor(
         timeout=HttpRequestNodeTimeout(connect=10, read=60, write=60),
         variable_pool=pool,
         http_request_config=build_http_request_config(),
-        http_client=_StubHttpClient(),
-        file_manager=_FileManager(),
+        http_client=StubHttpClient(),
+        file_manager=StubFileManager(),
     )
 
 
@@ -145,7 +145,7 @@ def _build_executor(
 
 
 def test_secret_in_query_param_is_masked_in_log() -> None:
-    executor = _build_executor(params="token: {{#env.API_TOKEN#}}")
+    executor = build_executor(params="token: {{#env.API_TOKEN#}}")
     log = executor.to_log()
     # Real request field keeps the raw secret
     assert executor.params == [("token", SECRET)]
@@ -156,7 +156,7 @@ def test_secret_in_query_param_is_masked_in_log() -> None:
 
 
 def test_non_secret_query_param_log_is_unchanged() -> None:
-    executor = _build_executor(params="page: 1")
+    executor = build_executor(params="page: 1")
     log = executor.to_log()
     assert executor.params == [("page", "1")]
     assert "page=1" in log
@@ -168,7 +168,7 @@ def test_non_secret_query_param_log_is_unchanged() -> None:
 
 
 def test_secret_in_non_auth_header_is_masked_in_log() -> None:
-    executor = _build_executor(headers="X-API-Key: {{#env.API_TOKEN#}}")
+    executor = build_executor(headers="X-API-Key: {{#env.API_TOKEN#}}")
     log = executor.to_log()
     # Real request field keeps the raw secret
     assert executor.headers.get("X-API-Key") == SECRET
@@ -183,7 +183,7 @@ def test_secret_in_non_auth_header_is_masked_in_log() -> None:
 
 
 def test_secret_in_raw_text_body_is_masked_in_log() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="raw-text",
         body_str="api_key={{#env.API_TOKEN#}}",
@@ -202,7 +202,7 @@ def test_secret_in_raw_text_body_is_masked_in_log() -> None:
 
 
 def test_secret_in_json_body_is_masked_in_log() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="json",
         body_str='{"token": "{{#env.API_TOKEN#}}"}',
@@ -221,7 +221,7 @@ def test_secret_in_json_body_is_masked_in_log() -> None:
 
 
 def test_secret_in_urlencoded_body_is_masked_in_log() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="x-www-form-urlencoded",
         body_data=[BodyData(key="token", type="text", value="{{#env.API_TOKEN#}}")],
@@ -241,7 +241,7 @@ def test_secret_in_urlencoded_body_is_masked_in_log() -> None:
 
 
 def test_secret_in_form_data_body_is_masked_in_log() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="form-data",
         body_data=[BodyData(key="token", type="text", value="{{#env.API_TOKEN#}}")],
@@ -265,7 +265,7 @@ def test_secret_in_form_data_body_is_masked_in_log() -> None:
 
 
 def test_secret_in_url_is_masked_in_log() -> None:
-    executor = _build_executor(url="https://api.example.com/{{#env.API_TOKEN#}}/data")
+    executor = build_executor(url="https://api.example.com/{{#env.API_TOKEN#}}/data")
     log = executor.to_log()
     # Real request field keeps the raw secret
     assert SECRET in executor.url
@@ -276,7 +276,7 @@ def test_secret_in_url_is_masked_in_log() -> None:
 
 
 def test_non_secret_json_body_log_is_unchanged() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="json",
         body_str='{"page": 1}',
@@ -288,7 +288,7 @@ def test_non_secret_json_body_log_is_unchanged() -> None:
 
 
 def test_non_secret_urlencoded_body_log_is_unchanged() -> None:
-    executor = _build_executor(
+    executor = build_executor(
         method="post",
         body_type="x-www-form-urlencoded",
         body_data=[BodyData(key="name", type="text", value="Alice")],
@@ -305,27 +305,27 @@ def test_non_secret_urlencoded_body_log_is_unchanged() -> None:
 def test_no_secret_never_leaks_across_body_types(body_type: str) -> None:
     """Parametric smoke test: secret must never appear in log for any body type."""
     if body_type == "none":
-        executor = _build_executor(params="token: {{#env.API_TOKEN#}}")
+        executor = build_executor(params="token: {{#env.API_TOKEN#}}")
     elif body_type == "raw-text":
-        executor = _build_executor(
+        executor = build_executor(
             method="post",
             body_type="raw-text",
             body_str="{{#env.API_TOKEN#}}",
         )
     elif body_type == "json":
-        executor = _build_executor(
+        executor = build_executor(
             method="post",
             body_type="json",
             body_str='{"key": "{{#env.API_TOKEN#}}"}',
         )
     elif body_type == "x-www-form-urlencoded":
-        executor = _build_executor(
+        executor = build_executor(
             method="post",
             body_type="x-www-form-urlencoded",
             body_data=[BodyData(key="key", type="text", value="{{#env.API_TOKEN#}}")],
         )
     else:  # form-data
-        executor = _build_executor(
+        executor = build_executor(
             method="post",
             body_type="form-data",
             body_data=[BodyData(key="key", type="text", value="{{#env.API_TOKEN#}}")],
@@ -346,7 +346,7 @@ def test_form_data_file_plus_secret_text_no_leak() -> None:
     the file-log path; the text field (and its secret value) is omitted entirely.
     This test locks in that the combination is safe - no secret leaks via to_log().
     """
-    pool = _build_pool()
+    pool = build_pool()
     # Register a dummy remote-url file so the file selector resolves.
     dummy_file = File(
         file_type=FileType.DOCUMENT,
@@ -362,7 +362,7 @@ def test_form_data_file_plus_secret_text_no_leak() -> None:
         BodyData(key="token", type="text", value="{{#env.API_TOKEN#}}"),
     ]
 
-    class _FileManagerWithBytes:
+    class FileManagerWithBytes:
         def download(self, _f: Any, /) -> bytes:
             return b"dummy file bytes"
 
@@ -379,8 +379,8 @@ def test_form_data_file_plus_secret_text_no_leak() -> None:
         timeout=HttpRequestNodeTimeout(connect=10, read=60, write=60),
         variable_pool=pool,
         http_request_config=build_http_request_config(),
-        http_client=_StubHttpClient(),
-        file_manager=_FileManagerWithBytes(),
+        http_client=StubHttpClient(),
+        file_manager=FileManagerWithBytes(),
     )
     log = executor.to_log()
     # Real request field keeps the raw secret in the text-field data dict.

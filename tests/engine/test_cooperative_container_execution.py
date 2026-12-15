@@ -51,7 +51,7 @@ from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
 
 
-def _execution_frame(
+def execution_frame(
     *,
     frame_id: str,
     graph: Graph,
@@ -67,7 +67,7 @@ def _execution_frame(
     )
 
 
-def _container_result() -> ContainerExecutionResult:
+def container_result() -> ContainerExecutionResult:
     return ContainerExecutionResult(
         metadata={},
         steps=1,
@@ -79,7 +79,7 @@ def _container_result() -> ContainerExecutionResult:
     )
 
 
-class _RecordingLayer(Layer):
+class RecordingLayer(Layer):
     def __init__(self) -> None:
         super().__init__()
         self.end_events: list[NodeEvent | None] = []
@@ -140,7 +140,7 @@ class _RecordingLayer(Layer):
 
 def test_ready_queue_round_trips_start_and_resume_tasks() -> None:
     queue_ = InMemoryReadyQueue()
-    result = _container_result()
+    result = container_result()
     queue_.put(StartTask(frame_id="root", node_id="loop"))
     queue_.put(ResumeTask(invocation_id="invocation-1", result=result))
 
@@ -231,7 +231,7 @@ def test_ready_queue_uses_only_public_queue_api(
 
 @pytest.mark.parametrize("resume_fails", [False, True])
 def test_worker_suspends_and_resumes_container_invocation(resume_fails: bool) -> None:  # ruff: ignore[too-many-statements, too-many-locals]
-    layer = _RecordingLayer()
+    layer = RecordingLayer()
 
     class ContainerNode:
         id = "loop"
@@ -320,7 +320,7 @@ def test_worker_suspends_and_resumes_container_invocation(resume_fails: bool) ->
     )
     frame_registry = FrameRegistry()
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=graph,
             runtime_state=runtime_state,
@@ -378,7 +378,7 @@ def test_worker_suspends_and_resumes_container_invocation(resume_fails: bool) ->
         ready_queue.put(
             ResumeTask(
                 invocation_id=await_task.invocation_id,
-                result=_container_result(),
+                result=container_result(),
             ),
         )
         succeeded = dispatch_queue.get(timeout=1)
@@ -448,14 +448,14 @@ def test_worker_reports_resume_failure_on_suspended_invocation_frame() -> None:
         root_node=graph_node,
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="root",
             graph=parent_graph,
             runtime_state=runtime_state,
         ),
     )
     frame_registry.register(
-        _execution_frame(
+        execution_frame(
             frame_id="parent-frame",
             graph=parent_graph,
             runtime_state=runtime_state,
@@ -483,7 +483,7 @@ def test_worker_reports_resume_failure_on_suspended_invocation_frame() -> None:
     ready_queue.put(
         ResumeTask(
             invocation_id="invocation-1",
-            result=_container_result(),
+            result=container_result(),
         ),
     )
     task_acquisition_enabled = Event()

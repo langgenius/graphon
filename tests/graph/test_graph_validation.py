@@ -21,12 +21,12 @@ from graphon.runtime.variable_pool import VariablePool
 from ..helpers import build_init_params
 
 
-class _TestNodeData(BaseNodeData):
+class StubNodeData(BaseNodeData):
     type: NodeType | None = None
     execution_type: NodeExecutionType | str | None = None
 
 
-class _TestNode(Node[_TestNodeData]):
+class StubNode(Node[StubNodeData]):
     node_type = BuiltinNodeTypes.ANSWER
     execution_type = NodeExecutionType.EXECUTABLE
     post_init_graph_config: Mapping[str, Any]
@@ -54,21 +54,21 @@ class _TestNode(Node[_TestNodeData]):
 
 
 @dataclass(slots=True)
-class _SimpleNodeFactory:
+class SimpleNodeFactory:
     init_params: InitParams
     runtime_state: RuntimeState
 
     def with_runtime_state(
         self,
         runtime_state: RuntimeState,
-    ) -> _SimpleNodeFactory:
+    ) -> SimpleNodeFactory:
         """Copy this test factory with the state owned by a child frame."""
         return replace(self, runtime_state=runtime_state)
 
     def with_graph_config(
         self,
         graph_config: Mapping[str, Any],
-    ) -> _SimpleNodeFactory:
+    ) -> SimpleNodeFactory:
         """Copy this test factory with scope-correct node initialization params."""
         return replace(
             self,
@@ -79,22 +79,22 @@ class _SimpleNodeFactory:
 
     def validate_node(self, node_config: NodeConfigDict) -> NodeExecutionType:
         """Validate test data and report its configured execution semantics."""
-        data = _TestNode.validate_node_data(node_config["data"])
+        data = StubNode.validate_node_data(node_config["data"])
         if data.execution_type is None:
-            return _TestNode.execution_type
+            return StubNode.execution_type
         return NodeExecutionType(data.execution_type)
 
-    def create_node(self, node_config: NodeConfigDict) -> _TestNode:
-        return _TestNode(
+    def create_node(self, node_config: NodeConfigDict) -> StubNode:
+        return StubNode(
             node_id=str(node_config["id"]),
-            data=_TestNode.validate_node_data(node_config["data"]),
+            data=StubNode.validate_node_data(node_config["data"]),
             init_params=self.init_params,
             runtime_state=self.runtime_state,
         )
 
 
 @pytest.fixture
-def graph_init_dependencies() -> tuple[_SimpleNodeFactory, dict[str, object]]:
+def graph_init_dependencies() -> tuple[SimpleNodeFactory, dict[str, object]]:
     graph_config: dict[str, object] = {"edges": [], "nodes": []}
     init_params = build_init_params(
         workflow_id="workflow",
@@ -105,7 +105,7 @@ def graph_init_dependencies() -> tuple[_SimpleNodeFactory, dict[str, object]]:
         variable_pool=VariablePool(),
         start_at=time.perf_counter(),
     )
-    factory = _SimpleNodeFactory(
+    factory = SimpleNodeFactory(
         init_params=init_params,
         runtime_state=runtime_state,
     )
@@ -113,7 +113,7 @@ def graph_init_dependencies() -> tuple[_SimpleNodeFactory, dict[str, object]]:
 
 
 def test_graph_initialization_runs_default_validators(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     node_factory, graph_config = graph_init_dependencies
     graph_config["nodes"] = [
@@ -142,7 +142,7 @@ def test_graph_initialization_runs_default_validators(
 
 
 def test_child_post_init_sees_only_its_scoped_graph_config(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     """Bind child InitParams before construction invokes the post-init hook.
 
@@ -204,7 +204,7 @@ def test_child_post_init_sees_only_its_scoped_graph_config(
         container_id="container",
     )
 
-    child_start = cast(_TestNode, child_graph.nodes["child-start"])
+    child_start = cast(StubNode, child_graph.nodes["child-start"])
     assert {node["id"] for node in child_start.post_init_graph_config["nodes"]} == {
         "child-start",
         "child-end",
@@ -212,7 +212,7 @@ def test_child_post_init_sees_only_its_scoped_graph_config(
 
 
 def test_node_data_from_mapping_returns_typed_node_data() -> None:
-    node_data = _TestNode.node_data_from_mapping(
+    node_data = StubNode.node_data_from_mapping(
         {
             "type": BuiltinNodeTypes.ANSWER,
             "title": "Answer",
@@ -220,13 +220,13 @@ def test_node_data_from_mapping_returns_typed_node_data() -> None:
         },
     )
 
-    assert isinstance(node_data, _TestNodeData)
+    assert isinstance(node_data, StubNodeData)
     assert node_data.type == BuiltinNodeTypes.ANSWER
     assert node_data.execution_type == NodeExecutionType.EXECUTABLE
 
 
 def test_graph_validation_fails_for_unknown_edge_targets(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     node_factory, graph_config = graph_init_dependencies
     graph_config["nodes"] = [
@@ -254,7 +254,7 @@ def test_graph_validation_fails_for_unknown_edge_targets(
 
 
 def test_graph_promotes_fail_branch_nodes_to_branch_execution_type(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     node_factory, graph_config = graph_init_dependencies
     graph_config["nodes"] = [
@@ -289,7 +289,7 @@ def test_graph_promotes_fail_branch_nodes_to_branch_execution_type(
 
 
 def test_graph_init_ignores_custom_note_nodes_before_node_data_validation(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     node_factory, graph_config = graph_init_dependencies
     graph_config["nodes"] = [
@@ -330,7 +330,7 @@ def test_graph_init_ignores_custom_note_nodes_before_node_data_validation(
 
 
 def test_graph_init_fails_for_unknown_root_node_id(
-    graph_init_dependencies: tuple[_SimpleNodeFactory, dict[str, object]],
+    graph_init_dependencies: tuple[SimpleNodeFactory, dict[str, object]],
 ) -> None:
     node_factory, graph_config = graph_init_dependencies
     graph_config["nodes"] = [

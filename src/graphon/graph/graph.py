@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_ListNodeConfigDict = TypeAdapter(list[NodeConfigDict])
-_ListObjectDict = TypeAdapter(list[dict[str, Any]])
+_NODE_CONFIGS_ADAPTER = TypeAdapter(list[NodeConfigDict])
+_GRAPH_ITEMS_ADAPTER = TypeAdapter(list[dict[str, Any]])
 
 
 class NodeFactory(Protocol):
@@ -258,7 +258,7 @@ class Graph:
         """
         edge_configs = [
             dict(edge_config)
-            for edge_config in _ListObjectDict.validate_python(
+            for edge_config in _GRAPH_ITEMS_ADAPTER.validate_python(
                 graph_config.get("edges", []),
             )
         ]
@@ -546,24 +546,6 @@ class Graph:
         out_edges: dict[str, list[str]],
         active_root_id: str,
     ) -> None:
-        """Mark nodes and edges that belong to inactive root branches."""
-        cls._mark_inactive_root_branches(
-            nodes,
-            edges,
-            in_edges,
-            out_edges,
-            active_root_id,
-        )
-
-    @classmethod
-    def _mark_inactive_root_branches(
-        cls,
-        nodes: dict[str, Node],
-        edges: dict[str, Edge],
-        in_edges: dict[str, list[str]],
-        out_edges: dict[str, list[str]],
-        active_root_id: str,
-    ) -> None:
         """Mark nodes and edges from inactive root branches as skipped.
 
         Algorithm:
@@ -683,7 +665,7 @@ class Graph:
         """
         # Parse configs
         node_configs, container_ids = cls._normalize_nodes(
-            _ListObjectDict.validate_python(graph_config.get("nodes", [])),
+            _GRAPH_ITEMS_ADAPTER.validate_python(graph_config.get("nodes", [])),
         )
 
         direct_node_configs, direct_edge_configs, scoped_graph_config = (
@@ -699,7 +681,7 @@ class Graph:
             )
         )
         node_factory = node_factory.with_graph_config(scoped_graph_config)
-        scoped_node_configs = _ListNodeConfigDict.validate_python(
+        scoped_node_configs = _NODE_CONFIGS_ADAPTER.validate_python(
             scoped_graph_config["nodes"],
         )
         execution_types = {
@@ -723,7 +705,7 @@ class Graph:
                 )
                 raise ValueError(msg)
         node_configs_map = cls._parse_node_configs(
-            _ListNodeConfigDict.validate_python(direct_node_configs),
+            _NODE_CONFIGS_ADAPTER.validate_python(direct_node_configs),
         )
 
         if not node_configs_map:
@@ -749,7 +731,7 @@ class Graph:
         cls._promote_fail_branch_nodes(nodes)
 
         # Mark inactive root branches as skipped
-        cls._mark_inactive_root_branches(
+        cls.mark_inactive_root_branches(
             nodes,
             edges,
             in_edges,

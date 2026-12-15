@@ -16,26 +16,26 @@ from graphon.runtime.execution import ROOT_FRAME_ID
 
 
 @dataclass
-class _Reply:
+class Reply:
     events: deque[NodeRunStreamChunkEvent] = field(default_factory=deque)
     finished: bool = False
     displayed: bool = False
 
 
 @dataclass
-class _FrameReplies:
+class FrameReplies:
     frame_id: str
-    entries: deque[_Reply | _ContainerReplies] = field(default_factory=deque)
+    entries: deque[Reply | ContainerReplies] = field(default_factory=deque)
     finished: bool = False
     failed: bool = False
     waiting_after_failure: bool = False
 
 
 @dataclass
-class _ContainerReplies:
+class ContainerReplies:
     container_key: tuple[str, str]
     invocation_id: str | None = None
-    frames: dict[int, _FrameReplies] = field(default_factory=dict)
+    frames: dict[int, FrameReplies] = field(default_factory=dict)
     next_index: int = 0
     unindexed_frame_count: int = 0
     finished: bool = False
@@ -43,21 +43,21 @@ class _ContainerReplies:
     waiting_after_failure: bool = False
 
 
-class _ReplyOrder:
+class ReplyOrder:
     def __init__(self) -> None:
-        self._frames = {ROOT_FRAME_ID: _FrameReplies(ROOT_FRAME_ID)}
-        self._containers: dict[tuple[str, str], _ContainerReplies] = {}
+        self._frames = {ROOT_FRAME_ID: FrameReplies(ROOT_FRAME_ID)}
+        self._containers: dict[tuple[str, str], ContainerReplies] = {}
 
     def clear(self) -> None:
-        self._frames = {ROOT_FRAME_ID: _FrameReplies(ROOT_FRAME_ID)}
+        self._frames = {ROOT_FRAME_ID: FrameReplies(ROOT_FRAME_ID)}
         self._containers.clear()
 
     def _get_or_create_container(
         self, container_key: tuple[str, str]
-    ) -> _ContainerReplies:
+    ) -> ContainerReplies:
         container = self._containers.get(container_key)
         if container is None or container.finished:
-            container = _ContainerReplies(container_key)
+            container = ContainerReplies(container_key)
             self._containers[container_key] = container
             self._frames[container_key[0]].entries.append(container)
         return container
@@ -98,12 +98,12 @@ class _ReplyOrder:
         if index is None:
             index = container.unindexed_frame_count
             container.unindexed_frame_count += 1
-        frame = _FrameReplies(event.frame_id)
+        frame = FrameReplies(event.frame_id)
         container.frames[index] = frame
         self._frames[event.frame_id] = frame
 
-    def add_reply(self, frame_id: str) -> _Reply:
-        reply = _Reply()
+    def add_reply(self, frame_id: str) -> Reply:
+        reply = Reply()
         self._frames[frame_id].entries.append(reply)
         return reply
 
@@ -122,10 +122,10 @@ class _ReplyOrder:
         if not succeeded:
             self._discard_pending_replies(self._frames[ROOT_FRAME_ID])
 
-    def _discard_pending_replies(self, frame: _FrameReplies) -> None:
+    def _discard_pending_replies(self, frame: FrameReplies) -> None:
         for entry in frame.entries:
             entry.finished = True
-            if isinstance(entry, _Reply):
+            if isinstance(entry, Reply):
                 if not entry.displayed:
                     entry.events.clear()
             else:
@@ -139,13 +139,13 @@ class _ReplyOrder:
         return output
 
     def _drain_frame(
-        self, frame: _FrameReplies, output: list[NodeRunStreamChunkEvent]
+        self, frame: FrameReplies, output: list[NodeRunStreamChunkEvent]
     ) -> bool:
         while frame.entries:
             if frame.waiting_after_failure and not frame.finished:
                 return False
             entry = frame.entries[0]
-            if isinstance(entry, _Reply):
+            if isinstance(entry, Reply):
                 if entry.events:
                     entry.displayed = True
                     output.extend(entry.events)
@@ -160,7 +160,7 @@ class _ReplyOrder:
         return frame.finished
 
     def _drain_container(
-        self, container: _ContainerReplies, output: list[NodeRunStreamChunkEvent]
+        self, container: ContainerReplies, output: list[NodeRunStreamChunkEvent]
     ) -> bool:
         while container.frames:
             if container.waiting_after_failure and not container.finished:

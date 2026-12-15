@@ -16,7 +16,7 @@ from graphon.runtime.runtime_state import RuntimeState
 from ...helpers import build_init_params, build_variable_pool
 
 
-def _condition(
+def make_condition(
     *,
     selector: tuple[str, ...] = ("start", "enabled"),
     value: str = "true",
@@ -28,7 +28,7 @@ def _condition(
     }
 
 
-def _case(
+def make_case(
     case_id: str,
     *,
     selector: tuple[str, ...] = ("start", "enabled"),
@@ -38,11 +38,11 @@ def _case(
     return {
         "case_id": case_id,
         "logical_operator": logical_operator,
-        "conditions": [_condition(selector=selector, value=value)],
+        "conditions": [make_condition(selector=selector, value=value)],
     }
 
 
-def _expected_input(
+def expected_input(
     *,
     actual_value: bool,
     expected_value: bool,
@@ -54,7 +54,7 @@ def _expected_input(
     }
 
 
-def _expected_case_group(
+def expected_case_group(
     case_id: str,
     *,
     selector: tuple[str, ...] = ("start", "enabled"),
@@ -75,7 +75,7 @@ def _expected_case_group(
     }
 
 
-def _expected_condition_result(
+def expected_condition_result(
     *,
     group: str | dict[str, Any],
     result: bool,
@@ -100,7 +100,7 @@ class RunScenario:
     )
 
 
-def _run_scenarios() -> list[RunScenario]:
+def build_run_scenarios() -> list[RunScenario]:
     return [
         RunScenario(
             name="legacy_match",
@@ -108,13 +108,13 @@ def _run_scenarios() -> list[RunScenario]:
                 "type": "if-else",
                 "title": "If Else",
                 "logical_operator": "and",
-                "conditions": [_condition(value="true")],
+                "conditions": [make_condition(value="true")],
             },
             expected_outputs={"result": True, "selected_case_id": "true"},
             expected_edge_source_handle="true",
-            expected_inputs=[_expected_input(actual_value=True, expected_value=True)],
+            expected_inputs=[expected_input(actual_value=True, expected_value=True)],
             expected_condition_results=[
-                _expected_condition_result(group="default", result=True)
+                expected_condition_result(group="default", result=True)
             ],
         ),
         RunScenario(
@@ -123,13 +123,13 @@ def _run_scenarios() -> list[RunScenario]:
                 "type": "if-else",
                 "title": "If Else",
                 "logical_operator": "and",
-                "conditions": [_condition(value="false")],
+                "conditions": [make_condition(value="false")],
             },
             expected_outputs={"result": False, "selected_case_id": "false"},
             expected_edge_source_handle="false",
-            expected_inputs=[_expected_input(actual_value=True, expected_value=False)],
+            expected_inputs=[expected_input(actual_value=True, expected_value=False)],
             expected_condition_results=[
-                _expected_condition_result(group="default", result=False)
+                expected_condition_result(group="default", result=False)
             ],
         ),
         RunScenario(
@@ -138,23 +138,25 @@ def _run_scenarios() -> list[RunScenario]:
                 "type": "if-else",
                 "title": "If Else",
                 "logical_operator": "and",
-                "conditions": [_condition(value="false")],
+                "conditions": [make_condition(value="false")],
                 "cases": [
-                    _case("first", value="false"),
-                    _case("second", value="true"),
-                    _case("unreachable", selector=("missing", "flag"), value="true"),
+                    make_case("first", value="false"),
+                    make_case("second", value="true"),
+                    make_case(
+                        "unreachable", selector=("missing", "flag"), value="true"
+                    ),
                 ],
             },
             expected_outputs={"result": True, "selected_case_id": "second"},
             expected_edge_source_handle="second",
-            expected_inputs=[_expected_input(actual_value=True, expected_value=True)],
+            expected_inputs=[expected_input(actual_value=True, expected_value=True)],
             expected_condition_results=[
-                _expected_condition_result(
-                    group=_expected_case_group("first", value="false"),
+                expected_condition_result(
+                    group=expected_case_group("first", value="false"),
                     result=False,
                 ),
-                _expected_condition_result(
-                    group=_expected_case_group("second", value="true"),
+                expected_condition_result(
+                    group=expected_case_group("second", value="true"),
                     result=True,
                 ),
             ],
@@ -165,15 +167,15 @@ def _run_scenarios() -> list[RunScenario]:
                 "type": "if-else",
                 "title": "If Else",
                 "logical_operator": "and",
-                "conditions": [_condition(value="true")],
-                "cases": [_case("true", value="false")],
+                "conditions": [make_condition(value="true")],
+                "cases": [make_case("true", value="false")],
             },
             expected_outputs={"result": False, "selected_case_id": "false"},
             expected_edge_source_handle="false",
-            expected_inputs=[_expected_input(actual_value=True, expected_value=False)],
+            expected_inputs=[expected_input(actual_value=True, expected_value=False)],
             expected_condition_results=[
-                _expected_condition_result(
-                    group=_expected_case_group("true", value="false"),
+                expected_condition_result(
+                    group=expected_case_group("true", value="false"),
                     result=False,
                 )
             ],
@@ -184,7 +186,7 @@ def _run_scenarios() -> list[RunScenario]:
                 "type": "if-else",
                 "title": "If Else",
                 "logical_operator": "and",
-                "conditions": [_condition(value="true")],
+                "conditions": [make_condition(value="true")],
                 "cases": [],
             },
             expected_outputs={"result": False, "selected_case_id": "false"},
@@ -195,10 +197,10 @@ def _run_scenarios() -> list[RunScenario]:
     ]
 
 
-RUN_SCENARIOS = _run_scenarios()
+RUN_SCENARIOS = build_run_scenarios()
 
 
-def _run_if_else_node(
+def run_if_else_node(
     *,
     data: dict[str, Any],
     variables: tuple[tuple[tuple[str, ...], Any], ...],
@@ -228,7 +230,7 @@ def _run_if_else_node(
     return result_event.node_run_result, caught
 
 
-def _assert_no_deprecation_warnings(
+def assert_no_deprecation_warnings(
     caught: list[warnings.WarningMessage],
 ) -> None:
     assert not any(isinstance(w.message, DeprecationWarning) for w in caught)
@@ -241,7 +243,7 @@ class TestIfElseNodeRun:
         ids=[scenario.name for scenario in RUN_SCENARIOS],
     )
     def test_run_scenarios(self, scenario: RunScenario) -> None:
-        result, caught = _run_if_else_node(
+        result, caught = run_if_else_node(
             data=scenario.data,
             variables=scenario.variables,
         )
@@ -254,4 +256,4 @@ class TestIfElseNodeRun:
             result.process_data["condition_results"]
             == scenario.expected_condition_results
         )
-        _assert_no_deprecation_warnings(caught)
+        assert_no_deprecation_warnings(caught)

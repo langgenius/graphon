@@ -18,7 +18,7 @@ from graphon.model_runtime.model_providers.base.large_language_model import (
 )
 
 
-def _make_chunk(
+def make_chunk(
     *,
     model: str = "test-model",
     content: str | list[PromptMessageContentUnionTypes] | None,
@@ -73,7 +73,7 @@ def test_non_stream_result_merges_first_chunk_content_and_tool_calls() -> None:
     usage = LLMUsage.empty_usage().model_copy(
         update={"prompt_tokens": 1, "total_tokens": 1},
     )
-    chunk = _make_chunk(
+    chunk = make_chunk(
         content="hello",
         tool_calls=tool_calls,
         usage=usage,
@@ -110,7 +110,7 @@ def test__normalize_non_stream_runtime_result__from_first_chunk_list_content() -
         TextPromptMessageContent(data="a"),
         TextPromptMessageContent(data="b"),
     ]
-    chunk = _make_chunk(content=content_list, usage=LLMUsage.empty_usage())
+    chunk = make_chunk(content=content_list, usage=LLMUsage.empty_usage())
 
     result = normalize_non_stream_runtime_result(
         model="test-model",
@@ -162,7 +162,7 @@ def test_non_stream_result_preserves_opaque_body() -> None:
     opaque_body = {
         "assistant_blocks": [{"type": "thinking", "signature": "sig-1"}],
     }
-    chunk = _make_chunk(
+    chunk = make_chunk(
         content="hello",
         usage=LLMUsage.empty_usage(),
         opaque_body=opaque_body,
@@ -180,13 +180,13 @@ def test_non_stream_result_preserves_opaque_body() -> None:
 def test_non_stream_result_opaque_body_last_non_none_wins() -> None:
     prompt_messages = [UserPromptMessage(content="hi")]
     chunks = iter([
-        _make_chunk(
+        make_chunk(
             content="a",
             usage=LLMUsage.empty_usage(),
             opaque_body={"snapshot": 1},
         ),
-        _make_chunk(content="b", usage=LLMUsage.empty_usage()),
-        _make_chunk(
+        make_chunk(content="b", usage=LLMUsage.empty_usage()),
+        make_chunk(
             content="c",
             usage=LLMUsage.empty_usage(),
             opaque_body={"snapshot": 2},
@@ -208,7 +208,7 @@ def test_non_stream_result_opaque_body_defaults_to_none() -> None:
     result = normalize_non_stream_runtime_result(
         model="test-model",
         prompt_messages=prompt_messages,
-        result=iter([_make_chunk(content="hello", usage=LLMUsage.empty_usage())]),
+        result=iter([make_chunk(content="hello", usage=LLMUsage.empty_usage())]),
     )
 
     assert result.message.opaque_body is None
@@ -219,17 +219,17 @@ def test__normalize_non_stream_runtime_result__accumulates_all_chunks() -> None:
 
     closed: list[bool] = []
 
-    def _chunk_iter() -> Iterator[LLMResultChunk]:
+    def chunk_iter() -> Iterator[LLMResultChunk]:
         try:
-            yield _make_chunk(content="hello", usage=LLMUsage.empty_usage())
-            yield _make_chunk(content=" world", usage=LLMUsage.empty_usage())
+            yield make_chunk(content="hello", usage=LLMUsage.empty_usage())
+            yield make_chunk(content=" world", usage=LLMUsage.empty_usage())
         finally:
             closed.append(True)
 
     result = normalize_non_stream_runtime_result(
         model="test-model",
         prompt_messages=prompt_messages,
-        result=_chunk_iter(),
+        result=chunk_iter(),
     )
 
     assert result.message.content == "hello world"

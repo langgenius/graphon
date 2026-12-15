@@ -22,11 +22,11 @@ from graphon.engine_events import (
     NodeRunSucceededEvent,
 )
 
-_ROUNDS = 2
-_STEP_NODE_IDS = tuple(f"step-{index}" for index in range(3))
-_EXPECTED_NODE_IDS = ("start", *_STEP_NODE_IDS, "end")
-_EXPECTED_OUTPUTS = {"result": "ok"}
-_WORKFLOW_DSL = json.dumps({
+ROUNDS = 2
+STEP_NODE_IDS = tuple(f"step-{index}" for index in range(3))
+EXPECTED_NODE_IDS = ("start", *STEP_NODE_IDS, "end")
+EXPECTED_OUTPUTS = {"result": "ok"}
+WORKFLOW_DSL = json.dumps({
     "kind": "graph",
     "dependencies": [],
     "graph": {
@@ -41,7 +41,7 @@ _WORKFLOW_DSL = json.dumps({
                         "template": "ok",
                     },
                 }
-                for node_id in _STEP_NODE_IDS
+                for node_id in STEP_NODE_IDS
             ],
             {
                 "id": "end",
@@ -50,7 +50,7 @@ _WORKFLOW_DSL = json.dumps({
                     "outputs": [
                         {
                             "variable": "result",
-                            "value_selector": [_STEP_NODE_IDS[-1], "output"],
+                            "value_selector": [STEP_NODE_IDS[-1], "output"],
                         },
                     ],
                 },
@@ -58,13 +58,13 @@ _WORKFLOW_DSL = json.dumps({
         ],
         "edges": [
             {"source": source, "target": target}
-            for source, target in pairwise(_EXPECTED_NODE_IDS)
+            for source, target in pairwise(EXPECTED_NODE_IDS)
         ],
     },
 })
 
 
-def _setup_engine() -> tuple[tuple[Engine], dict[str, object]]:
+def setup_engine() -> tuple[tuple[Engine], dict[str, object]]:
     """Create the one-shot Engine passed to one benchmark round.
 
     ``pytest-benchmark`` invokes this setup before starting the timer. Building
@@ -76,10 +76,10 @@ def _setup_engine() -> tuple[tuple[Engine], dict[str, object]]:
         Positional and keyword arguments containing one fresh Engine instance.
 
     """
-    return (loads(_WORKFLOW_DSL),), {}
+    return (loads(WORKFLOW_DSL),), {}
 
 
-def _run_engine(engine: Engine) -> list[EngineEvent]:
+def run_engine(engine: Engine) -> list[EngineEvent]:
     """Run one Engine instance to completion and return every emitted event.
 
     ``Engine.run()`` is a lazy generator, so fully materializing it is part of
@@ -105,19 +105,19 @@ def test_engine_run_benchmark(benchmark: BenchmarkFixture) -> None:
     events = cast(
         list[EngineEvent],
         benchmark.pedantic(
-            _run_engine,
-            setup=_setup_engine,
-            rounds=_ROUNDS,
+            run_engine,
+            setup=setup_engine,
+            rounds=ROUNDS,
         ),
     )
 
     if not events or not isinstance(events[-1], GraphRunSucceededEvent):
         pytest.fail("engine did not emit a terminal success event")
-    if events[-1].outputs != _EXPECTED_OUTPUTS:
+    if events[-1].outputs != EXPECTED_OUTPUTS:
         pytest.fail(f"unexpected workflow outputs: {events[-1].outputs!r}")
 
     succeeded_node_ids = tuple(
         event.node_id for event in events if isinstance(event, NodeRunSucceededEvent)
     )
-    if succeeded_node_ids != _EXPECTED_NODE_IDS:
+    if succeeded_node_ids != EXPECTED_NODE_IDS:
         pytest.fail(f"unexpected successful node order: {succeeded_node_ids!r}")

@@ -20,7 +20,7 @@ from graphon.model_runtime.entities.message_entities import (
 from ..helpers import build_file_reference
 
 
-def _build_file(
+def build_file(
     *,
     transfer_method: FileTransferMethod,
     file_type: FileType = FileType.IMAGE,
@@ -63,7 +63,7 @@ def test_download_delegates_storage_backed_files_to_runtime_loader(
     transfer_method: FileTransferMethod,
 ) -> None:
     workflow_file_runtime.load_file_bytes.return_value = b"payload"
-    file = _build_file(
+    file = build_file(
         transfer_method=transfer_method,
         reference=build_file_reference(
             record_id="file-id",
@@ -81,7 +81,7 @@ def test_download_remote_url_uses_runtime_http_get(
     response = MagicMock()
     response.content = b"remote-payload"
     workflow_file_runtime.http_get.return_value = response
-    file = _build_file(
+    file = build_file(
         transfer_method=FileTransferMethod.REMOTE_URL,
         remote_url="https://example.com/image.png",
     )
@@ -101,7 +101,7 @@ def test_to_prompt_message_content_uses_runtime_url_resolution_for_images(
     workflow_file_runtime.resolve_file_url.return_value = (
         "https://cdn.example.com/image.png"
     )
-    file = _build_file(
+    file = build_file(
         transfer_method=FileTransferMethod.LOCAL_FILE,
         reference=build_file_reference(
             record_id="upload-file-id",
@@ -125,7 +125,7 @@ def test_to_prompt_message_content_uses_runtime_file_loader_for_base64_documents
 ) -> None:
     workflow_file_runtime.multimodal_send_format = "base64"
     workflow_file_runtime.load_file_bytes.return_value = b"document-bytes"
-    file = _build_file(
+    file = build_file(
         transfer_method=FileTransferMethod.TOOL_FILE,
         file_type=FileType.DOCUMENT,
         reference=build_file_reference(
@@ -146,7 +146,7 @@ def test_to_prompt_message_content_uses_runtime_file_loader_for_base64_documents
 
 
 def test_to_prompt_message_content_returns_text_placeholder_for_custom_files() -> None:
-    file = _build_file(
+    file = build_file(
         transfer_method=FileTransferMethod.REMOTE_URL,
         file_type=FileType.CUSTOM,
         remote_url="https://example.com/archive.bin",

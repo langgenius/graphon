@@ -24,7 +24,7 @@ from .serialization import SerializedFile, file_markers_enabled
 _FILE_REFERENCE_PREFIX = "dify-file-ref:"
 
 
-class _FileConstructorConflictError(Exception):
+class FileIdentityConflictError(Exception):
     """Raised when multiple constructor inputs disagree on file identity."""
 
 
@@ -163,14 +163,14 @@ class File(BaseModel):
         )
         if legacy_id is not None and file_id is not None and legacy_id != file_id:
             msg = "Conflicting file identifiers"
-            raise _FileConstructorConflictError(msg)
+            raise FileIdentityConflictError(msg)
         if (
             legacy_type is not None
             and file_type is not None
             and legacy_type != file_type
         ):
             msg = "Conflicting file types"
-            raise _FileConstructorConflictError(msg)
+            raise FileIdentityConflictError(msg)
 
         normalized_reference = reference
         if normalized_reference is None and legacy_record_id is not None:

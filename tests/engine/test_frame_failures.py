@@ -33,17 +33,17 @@ from graphon.runtime.container_state import (
 from graphon.runtime.ready_queue import ResumeTask
 from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
-from tests.engine.test_frame_observations import _dsl, _node
-from tests.engine.test_runtime_state_serialization import (
-    _complete_iteration_hitl,
-    _complete_loop_hitl,
-    _hitl_engine,
-    _iteration_dsl,
-    _new_runtime_state,
+from tests.helpers.builders import build_runtime_state
+from tests.helpers.graphs import dsl_with_start, node_config
+from tests.helpers.human_input import (
+    complete_iteration_hitl,
+    complete_loop_hitl,
+    hitl_engine,
+    iteration_dsl,
 )
 
 
-class _CustomLoopHandler:
+class CustomLoopHandler:
     node_type = BuiltinNodeTypes.LOOP
 
     def __init__(self, registry: FrameRegistry) -> None:
@@ -128,9 +128,9 @@ class _CustomLoopHandler:
 def test_custom_frame_failure_survives_pause(
     restore_snapshot: bool, emit_frame_events: bool
 ) -> None:
-    document = _dsl(
+    document = dsl_with_start(
         [
-            _node(
+            node_config(
                 "loop",
                 "loop",
                 start_node_id="loop-start",
@@ -138,8 +138,8 @@ def test_custom_frame_failure_survives_pause(
                 break_conditions=[],
                 logical_operator="and",
             ),
-            _node("loop-start", "loop-start", container_id="loop"),
-            _node(
+            node_config("loop-start", "loop-start", container_id="loop"),
+            node_config(
                 "fail",
                 "assigner",
                 version="2",
@@ -153,7 +153,7 @@ def test_custom_frame_failure_survives_pause(
                     }
                 ],
             ),
-            _node("human-input", "human-input", container_id="loop"),
+            node_config("human-input", "human-input", container_id="loop"),
         ],
         [("start", "loop"), ("loop-start", "fail"), ("loop-start", "human-input")],
     )
@@ -163,21 +163,21 @@ def test_custom_frame_failure_survives_pause(
         context: HITLContext,
     ) -> Completed | PauseRequested:
         return (
-            _complete_loop_hitl(context)
+            complete_loop_hitl(context)
             if human_input_ready.is_set()
             else PauseRequested(session_id="pending")
         )
 
-    human_input_engine = _hitl_engine(
+    human_input_engine = hitl_engine(
         document,
-        runtime_state=_new_runtime_state({}),
+        runtime_state=build_runtime_state({}),
         callback=complete_or_pause_human_input,
     )
     engine = Engine(
         human_input_engine.graph,
         human_input_engine.runtime_state,
         workers=2,
-        container_handler_factories=[_CustomLoopHandler],
+        container_handler_factories=[CustomLoopHandler],
         emit_frame_events=emit_frame_events,
     )
     pause_events = list(engine.run())
@@ -189,7 +189,7 @@ def test_custom_frame_failure_survives_pause(
     )
     assert not any(isinstance(event, FrameFinishedEvent) for event in pause_events)
     if restore_snapshot:
-        human_input_engine = _hitl_engine(
+        human_input_engine = hitl_engine(
             document,
             runtime_state=RuntimeState.from_snapshot(engine.runtime_state.dumps()),
             callback=complete_or_pause_human_input,
@@ -198,7 +198,7 @@ def test_custom_frame_failure_survives_pause(
             human_input_engine.graph,
             human_input_engine.runtime_state,
             workers=2,
-            container_handler_factories=[_CustomLoopHandler],
+            container_handler_factories=[CustomLoopHandler],
             emit_frame_events=emit_frame_events,
         )
     human_input_ready.set()
@@ -240,11 +240,11 @@ def test_consumer_exception_finishes_open_frames(after_pause: bool) -> None:
         if after_pause:
             return PauseRequested(session_id="pending")
         assert release_callback.wait(5)
-        return _complete_iteration_hitl(context)
+        return complete_iteration_hitl(context)
 
-    engine = _hitl_engine(
-        _iteration_dsl(),
-        runtime_state=_new_runtime_state({"items": ["only"]}),
+    engine = hitl_engine(
+        iteration_dsl(),
+        runtime_state=build_runtime_state({"items": ["only"]}),
         callback=complete_or_pause_human_input,
     )
     engine.add_layer(EventCaptureLayer())

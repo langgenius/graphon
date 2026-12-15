@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,82 +59,28 @@ from graphon.nodes.template_transform.template_transform_node import (
     TemplateTransformNode,
 )
 from graphon.variables.variables import StringVariable
-from tests.engine.test_file_runtime import _make_file, _make_file_adapter
-from tests.engine.test_frame_observations import _dsl, _node
-from tests.engine.test_response_stream_filter import (
-    _context,
-    _TestEdge,
-    _TestGraph,
-    _TestNode,
+from tests.helpers.dsl_nodes import openai_credentials, openai_dependency
+from tests.helpers.file_runtime import make_file, make_file_adapter
+from tests.helpers.filter_graph import StubEdge, StubGraph, StubNode, filter_context
+from tests.helpers.graphs import dsl_with_start, node_config
+from tests.helpers.response_stream import (
+    join_stream_text,
+    make_body_dsl,
+    make_edge_event,
+    make_filter_and_start,
+    make_source_chunk,
+    make_source_completion,
+    make_variable_commit,
+    select_stream_chunks,
 )
-from tests.helpers.workflow_events import fake_slim_llm
-from tests.nodes.llm.test_node import _stream_chunk
-from tests.workflows.test_full_engine_events import (
-    _openai_credentials,
-    _openai_dependency,
-)
+from tests.helpers.workflow_events import fake_slim_llm, llm_chunk
 
 
-def _make_body_dsl(
-    container_type: str = "iteration",
-    *,
-    answer: str = "result: {{#source.output#}}!",
-    branch: bool = False,
-    second_answer: str | None = None,
-) -> str:
-    container_data: dict[str, Any] = {"start_node_id": "body-start"}
-    if container_type == "iteration":
-        container_data.update(
-            iterator_selector=["start", "items"], output_selector=["answer", "answer"]
-        )
-    else:
-        container_data.update(loop_count=2, break_conditions=[], logical_operator="and")
-    nodes = [
-        _node("container", container_type, **container_data),
-        _node("body-start", f"{container_type}-start", container_id="container"),
-        _node(
-            "source",
-            "template-transform",
-            container_id="container",
-            template="value",
-            variables=[],
-        ),
-        _node("answer", "answer", container_id="container", answer=answer),
-        _node("done", "answer", answer="done"),
-    ]
-    edges = [
-        ("start", "container"),
-        ("container", "done"),
-        ("body-start", "source"),
-        ("source", "answer"),
-    ]
-    if branch:
-        nodes.append(_node("branch", "if-else", container_id="container", cases=[]))
-        edges[-1] = ("source", "branch")
-        edges.append(("branch", "answer"))
-    if second_answer is not None:
-        nodes.append(
-            _node("second", "answer", container_id="container", answer=second_answer)
-        )
-        edges.append(("answer", "second"))
-    return _dsl(nodes, edges)
-
-
-def _select_stream_chunks(
-    events: Iterable[EngineEvent],
-) -> list[NodeRunStreamChunkEvent]:
-    return [event for event in events if isinstance(event, NodeRunStreamChunkEvent)]
-
-
-def _join_stream_text(events: Iterable[EngineEvent]) -> str:
-    return "".join(event.chunk for event in _select_stream_chunks(events))
-
-
-def _make_outer_branch_config(
+def make_outer_branch_config(
     container_type: str, answer: str, *, second_answer: str | None = None
 ) -> dict[str, Any]:
     config = json.loads(
-        _make_body_dsl(container_type, answer=answer, second_answer=second_answer)
+        make_body_dsl(container_type, answer=answer, second_answer=second_answer)
     )
     nodes = config["graph"]["nodes"]
     source = next(node for node in nodes if node["id"] == "source")
@@ -142,7 +88,7 @@ def _make_outer_branch_config(
     del source["data"]["container_id"]
     source["data"]["template"] = "ok"
     nodes.append(
-        _node(
+        node_config(
             "branch",
             "if-else",
             cases=[
@@ -177,7 +123,7 @@ def _make_outer_branch_config(
 def test_child_reply_finishes_when_outer_source_is_skipped(
     container_type: str, choice: str, expected_answer: str
 ) -> None:
-    config = _make_outer_branch_config(
+    config = make_outer_branch_config(
         container_type, "({{#outer-value.output#}})", second_answer="|second"
     )
     config["graph"]["edges"].extend([
@@ -206,15 +152,15 @@ def test_child_reply_finishes_when_outer_source_is_skipped(
         assert answer.node_run_result.outputs["files"].value == []
         chunks = [
             event
-            for event in _select_stream_chunks(events)
+            for event in select_stream_chunks(events)
             if event.frame_id == answer.frame_id and event.node_id == "answer"
         ]
-        assert _join_stream_text(chunks) == expected_answer
+        assert join_stream_text(chunks) == expected_answer
         assert {event.id for event in chunks} == {answer.id}
         assert all(event.selector == ["answer", "answer"] for event in chunks)
         assert sum(event.is_final for event in chunks) == 1
         assert chunks[-1].is_final
-    assert _join_stream_text(events) == f"{expected_answer}|second" * 2 + "done"
+    assert join_stream_text(events) == f"{expected_answer}|second" * 2 + "done"
 
 
 @pytest.mark.parametrize("container_type", ["loop", "iteration"])
@@ -239,10 +185,10 @@ def test_child_answer_streams_first_token_after_outer_branch(
     prefix: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = _make_outer_branch_config(container_type, answer)
-    config["dependencies"] = [_openai_dependency()]
+    config = make_outer_branch_config(container_type, answer)
+    config["dependencies"] = [openai_dependency()]
     config["graph"]["nodes"].append(
-        _node(
+        node_config(
             "producer",
             "llm",
             container_id="container",
@@ -265,15 +211,15 @@ def test_child_answer_streams_first_token_after_outer_branch(
 
     def stream_model(_model: object, **_kwargs: Any) -> Generator[LLMResultChunk]:
         index, tail_gate = next(rounds)
-        yield _stream_chunk(f"round-{index}")
+        yield llm_chunk(f"round-{index}")
         assert tail_gate.wait(10)
-        yield _stream_chunk(" tail")
+        yield llm_chunk(" tail")
 
     model = fake_slim_llm(monkeypatch, responses={})
     monkeypatch.setattr(model, "invoke_llm", stream_model)
     engine = loads(
         json.dumps(config),
-        credentials=dict(_openai_credentials()),
+        credentials=dict(openai_credentials()),
         start_inputs={"items": [0, 1], "choice": choice},
         workers=1,
     )
@@ -289,7 +235,7 @@ def test_child_answer_streams_first_token_after_outer_branch(
                 and event.node_id == "producer"
                 and event.chunk.startswith("round-")
             ):
-                text_at_first_token.append(_join_stream_text(output))
+                text_at_first_token.append(join_stream_text(output))
                 tail_gates[len(text_at_first_token) - 1].set()
 
     output.extend(
@@ -301,9 +247,9 @@ def test_child_answer_streams_first_token_after_outer_branch(
     )
     assert isinstance(output[-1], GraphRunSucceededEvent)
     first_reply = f"{prefix}round-0 tail;\n"
-    assert _join_stream_text(output) == f"{first_reply}{prefix}round-1 tail;\ndone"
+    assert join_stream_text(output) == f"{first_reply}{prefix}round-1 tail;\ndone"
     assert text_at_first_token == [f"{prefix}round-0", f"{first_reply}{prefix}round-1"]
-    chunks = _select_stream_chunks(output)
+    chunks = select_stream_chunks(output)
     assert [chunk.node_id for chunk in chunks if chunk.is_final] == [
         "answer",
         "answer",
@@ -337,12 +283,12 @@ def test_child_answer_completes_without_resolving_its_file_again(
     if file_before_missing_value:
         references.reverse()
     config = json.loads(
-        _make_body_dsl(
+        make_body_dsl(
             answer="{{#source.output#}}(" + "".join(references) + ")",
             second_answer="|next",
         )
     )
-    adapter = _make_file_adapter("child")
+    adapter = make_file_adapter("child")
     if default_answer is not None:
         answer_node = next(
             node for node in config["graph"]["nodes"] if node["id"] == "answer"
@@ -358,7 +304,7 @@ def test_child_answer_completes_without_resolving_its_file_again(
         engine = loads(
             json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
         )
-        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        engine.runtime_state.variable_pool.add(["sys", "files"], [make_file()])
         raw_events = list(engine.run())
 
     expected_answer = (
@@ -395,19 +341,19 @@ def test_child_answer_completes_without_resolving_its_file_again(
         "draft(fallback)": "draft(fallback)",
         "draft": "draft(",
     }[default_answer]
-    assert _join_stream_text(events) == expected_stream_text + "|nextdone"
+    assert join_stream_text(events) == expected_stream_text + "|nextdone"
     chunks = [
         chunk
-        for chunk in _select_stream_chunks(events[: events.index(answer_completion)])
+        for chunk in select_stream_chunks(events[: events.index(answer_completion)])
         if chunk.node_id == "answer"
     ]
-    assert _join_stream_text(chunks) == expected_stream_text
+    assert join_stream_text(chunks) == expected_stream_text
     assert [chunk for chunk in chunks if chunk.is_final] == [chunks[-1]]
 
 
 def test_child_answer_drains_when_a_handler_hides_child_success_events() -> None:
     config = json.loads(
-        _make_body_dsl(
+        make_body_dsl(
             answer="({{#start.payload.missing#}}{{#source.payload.optional#}})",
             second_answer="|next",
         )
@@ -421,7 +367,7 @@ def test_child_answer_drains_when_a_handler_hides_child_success_events() -> None
         "outputs": [{"variable": "payload", "value_selector": ["container", "item"]}],
     }
     config["graph"]["nodes"].append(
-        _node(
+        node_config(
             "assign",
             "assigner",
             version="2",
@@ -467,10 +413,10 @@ def test_child_answer_drains_when_a_handler_hides_child_success_events() -> None
     )
     chunks = [
         chunk
-        for chunk in _select_stream_chunks(events[: events.index(frame_end)])
+        for chunk in select_stream_chunks(events[: events.index(frame_end)])
         if chunk.node_id in {"answer", "second"}
     ]
-    assert _join_stream_text(chunks) == "()|next"
+    assert join_stream_text(chunks) == "()|next"
     assert [chunk.node_id for chunk in chunks if chunk.is_final] == ["answer", "second"]
 
 
@@ -479,7 +425,7 @@ def test_child_prefix_and_tokens_arrive_before_each_body_completes(  # ruff: ign
     monkeypatch: pytest.MonkeyPatch, container_type: str
 ) -> None:
     engine = loads(
-        _make_body_dsl(container_type), start_inputs={"items": [1, 2]}, workers=1
+        make_body_dsl(container_type), start_inputs={"items": [1, 2]}, workers=1
     )
     prefix_events = [Event(), Event()]
     token_events = [Event(), Event()]
@@ -571,8 +517,8 @@ def test_child_prefix_and_tokens_arrive_before_each_body_completes(  # ruff: ign
         consumer.join(10)
     assert not consumer.is_alive()
     assert not errors
-    assert _join_stream_text(filtered_events) == "result: item 0!result: item 1!done"
-    assert all(event.node_id == "source" for event in _select_stream_chunks(raw_events))
+    assert join_stream_text(filtered_events) == "result: item 0!result: item 1!done"
+    assert all(event.node_id == "source" for event in select_stream_chunks(raw_events))
     starts = [
         event
         for event in raw_events
@@ -581,7 +527,7 @@ def test_child_prefix_and_tokens_arrive_before_each_body_completes(  # ruff: ign
     for start in starts:
         reply = [
             event
-            for event in _select_stream_chunks(filtered_events)
+            for event in select_stream_chunks(filtered_events)
             if event.frame_id == start.frame_id
         ]
         assert {event.id for event in reply} == {start.node_execution_ids["answer"]}
@@ -597,92 +543,6 @@ def test_child_prefix_and_tokens_arrive_before_each_body_completes(  # ruff: ign
     )
 
 
-def _make_filter_and_start(
-    *,
-    answer: str = "[{{#source.output#}}]",
-    branch: bool = False,
-    second_answer: str | None = None,
-    context: EngineEventFilterContext | None = None,
-) -> tuple[ResponseStreamFilter, FrameStartedEvent]:
-    if context is None:
-        context = EngineEventFilterContext.from_engine(
-            loads(
-                _make_body_dsl(
-                    answer=answer, branch=branch, second_answer=second_answer
-                )
-            )
-        )
-    stream_filter = ResponseStreamFilter()
-    stream_filter.initialize(context)
-    start = FrameStartedEvent(
-        frame_id="child",
-        parent_frame_id="root",
-        container_id="container",
-        root_node_id="body-start",
-        invocation_id="invocation",
-        container_execution_id="container-run",
-        node_execution_ids={
-            node: f"{node}-run"
-            for node in ["body-start", "source", "branch", "answer", "second"]
-        },
-    )
-    return stream_filter, start
-
-
-def _make_source_chunk(
-    text: str,
-    *,
-    attempt: int = 0,
-    final: bool = False,
-    selector: list[str] | None = None,
-) -> NodeRunStreamChunkEvent:
-    return NodeRunStreamChunkEvent(
-        id="source-run",
-        frame_id="child",
-        container_id="container",
-        node_id="source",
-        node_type=BuiltinNodeTypes.TEMPLATE_TRANSFORM,
-        retry_index=attempt,
-        selector=selector or ["source", "output"],
-        chunk=text,
-        is_final=final,
-    )
-
-
-def _make_variable_commit(
-    value: str, *, selector: tuple[str, str] = ("source", "output")
-) -> FrameVariablesUpdatedEvent:
-    return FrameVariablesUpdatedEvent(
-        frame_id="child",
-        variables=(StringVariable(name=selector[1], selector=selector, value=value),),
-    )
-
-
-def _make_edge_event(
-    source: str, target: str, index: int, *, skipped: bool = False
-) -> EngineEvent:
-    event_type = GraphEdgeSkippedEvent if skipped else GraphEdgeTakenEvent
-    return event_type(
-        frame_id="child",
-        edge_id=f"edge_{index}",
-        source_node_id=source,
-        target_node_id=target,
-    )
-
-
-def _make_source_completion(*, failure: bool = False) -> EngineEvent:
-    fields: dict[str, Any] = {
-        "id": "source-run",
-        "node_id": "source",
-        "node_type": BuiltinNodeTypes.TEMPLATE_TRANSFORM,
-        "frame_id": "child",
-        "start_at": datetime.now(UTC),
-    }
-    if failure:
-        return NodeRunExceptionEvent(**fields, error="handled")
-    return NodeRunSucceededEvent(**fields)
-
-
 @pytest.mark.parametrize(
     "references",
     [
@@ -694,11 +554,11 @@ def test_hidden_file_error_without_default_releases_next_reply(
     references: str,
 ) -> None:
     config = json.loads(
-        _make_body_dsl(answer="(" + references + ")", second_answer="|next")
+        make_body_dsl(answer="(" + references + ")", second_answer="|next")
     )
     answer = next(node for node in config["graph"]["nodes"] if node["id"] == "answer")
     answer["data"].update(error_strategy="default-value", default_value=[])
-    adapter = _make_file_adapter("child")
+    adapter = make_file_adapter("child")
     adapter.resolve_file_url.side_effect = ValueError("Missing file extension")
     tool_file = File(
         file_type=FileType.DOCUMENT,
@@ -720,13 +580,13 @@ def test_hidden_file_error_without_default_releases_next_reply(
                 if isinstance(event, (NodeRunSucceededEvent, NodeRunExceptionEvent)):
                     continue
                 if isinstance(event, FrameFinishedEvent):
-                    assert _join_stream_text(events) == "(|next"
+                    assert join_stream_text(events) == "(|next"
             events.extend(stream_filter.on_event(event))
     assert isinstance(events[-1], GraphRunPartialSucceededEvent)
-    assert _join_stream_text(events) == "(|nextdone"
+    assert join_stream_text(events) == "(|nextdone"
     chunks = [
         chunk
-        for chunk in _select_stream_chunks(events)
+        for chunk in select_stream_chunks(events)
         if chunk.container_id == "container"
     ]
     assert [chunk.node_id for chunk in chunks if chunk.is_final] == ["answer", "second"]
@@ -752,10 +612,10 @@ def test_file_before_producer_preserves_live_tokens(
 
     monkeypatch.setattr(TemplateTransformNode, "_run", stream_source)
     config = json.loads(
-        _make_body_dsl(answer="{{#sys.files#}}/{{#source.output#}}/" + last_reference)
+        make_body_dsl(answer="{{#sys.files#}}/{{#source.output#}}/" + last_reference)
     )
     config["graph"]["nodes"].append(
-        _node(
+        node_config(
             "later",
             "template-transform",
             template="late",
@@ -767,20 +627,20 @@ def test_file_before_producer_preserves_live_tokens(
     next(edge for edge in edges if edge["source"] == "source")["target"] = "later"
     edges.append({"source": "later", "target": "answer"})
     prefix = "[report.txt](https://child.example/report.txt)/draft/"
-    with use_workflow_file_runtime(_make_file_adapter("child")):
+    with use_workflow_file_runtime(make_file_adapter("child")):
         engine = loads(
             json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
         )
-        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        engine.runtime_state.variable_pool.add(["sys", "files"], [make_file()])
         stream_filter = ResponseStreamFilter()
         stream_filter.initialize(EngineEventFilterContext.from_engine(engine))
         events: list[EngineEvent] = []
         for event in engine.run():
             events.extend(stream_filter.on_event(event))
             if isinstance(event, NodeRunStreamChunkEvent) and event.node_id == "source":
-                assert _join_stream_text(events) == prefix
+                assert join_stream_text(events) == prefix
     assert (
-        _join_stream_text(events)
+        join_stream_text(events)
         == prefix + ("late" if last_reference == "{{#later.output#}}" else "") + "done"
     )
 
@@ -802,14 +662,14 @@ def test_changed_file_url_keeps_displayed_link_and_committed_suffix(
         "{{#start.payload.missing#}}",
     ))
     config = json.loads(
-        _make_body_dsl(
+        make_body_dsl(
             answer=template + "{{#sys.files#}}" * trailing_file_count,
             second_answer="|next",
         )
     )
     source = next(node for node in config["graph"]["nodes"] if node["id"] == "source")
     source["data"]["template"] = source_text
-    adapter = _make_file_adapter("child")
+    adapter = make_file_adapter("child")
     trailing_urls = [
         f"https://files.example/signed-tail-{index}"
         for index in range(trailing_file_count)
@@ -822,7 +682,7 @@ def test_changed_file_url_keeps_displayed_link_and_committed_suffix(
         engine = loads(
             json.dumps(config), start_inputs={"items": [1], "payload": {}}, workers=1
         )
-        engine.runtime_state.variable_pool.add(["sys", "files"], [_make_file()])
+        engine.runtime_state.variable_pool.add(["sys", "files"], [make_file()])
         raw_events = list(engine.run())
     adapter.resolve_file_url.side_effect = [
         "https://files.example/longer-display-signature"
@@ -841,23 +701,23 @@ def test_changed_file_url_keeps_displayed_link_and_committed_suffix(
         "",
     ))
     expected += "".join(f"[report.txt]({url})" for url in trailing_urls)
-    assert _join_stream_text(events) == expected + "|nextdone"
+    assert join_stream_text(events) == expected + "|nextdone"
 
 
 def test_each_template_occurrence_and_response_reads_its_own_source() -> None:
-    stream_filter, start = _make_filter_and_start(
+    stream_filter, start = make_filter_and_start(
         answer="{{#source.output#}}/{{#source.output#}}!",
         second_answer="next:{{#source.output#}}",
     )
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("value", final=True)),
-        *stream_filter.on_event(_make_edge_event("answer", "second", 4)),
+        *stream_filter.on_event(make_source_chunk("value", final=True)),
+        *stream_filter.on_event(make_edge_event("answer", "second", 4)),
     ]
-    assert _join_stream_text(output) == "value/value!next:value"
+    assert join_stream_text(output) == "value/value!next:value"
     for node_id in ["answer", "second"]:
         chunks = [
-            event for event in _select_stream_chunks(output) if event.node_id == node_id
+            event for event in select_stream_chunks(output) if event.node_id == node_id
         ]
         assert sum(event.is_final for event in chunks) == 1
 
@@ -867,14 +727,16 @@ def test_child_answer_resumes_with_skipped_or_pending_outer_value(
     has_other_path: bool,
 ) -> None:
     config = json.loads(
-        _make_body_dsl(
+        make_body_dsl(
             answer="{{#container.prefix#}}{{#outer-value.output#}}{{#source.output#}}!"
         )
     )
     graph = config["graph"]
     graph["nodes"].extend([
-        _node("branch", "if-else", cases=[]),
-        _node("outer-value", "template-transform", template="ready", variables=[]),
+        node_config("branch", "if-else", cases=[]),
+        node_config(
+            "outer-value", "template-transform", template="ready", variables=[]
+        ),
     ])
     graph["edges"].extend([
         {"source": "start", "target": "branch"},
@@ -888,7 +750,7 @@ def test_child_answer_resumes_with_skipped_or_pending_outer_value(
     if has_other_path:
         graph["edges"].append({"source": "start", "target": "outer-value"})
     context = EngineEventFilterContext.from_engine(loads(json.dumps(config)))
-    stream_filter, start = _make_filter_and_start(context=context)
+    stream_filter, start = make_filter_and_start(context=context)
     skipped = GraphEdgeSkippedEvent(
         frame_id="root",
         edge_id="unused",
@@ -905,65 +767,63 @@ def test_child_answer_resumes_with_skipped_or_pending_outer_value(
     restored.initialize(context)
     output.extend(
         restored.on_event(
-            _make_variable_commit("result: ", selector=("container", "prefix"))
+            make_variable_commit("result: ", selector=("container", "prefix"))
         )
     )
-    output.extend(restored.on_event(_make_source_chunk("first")))
+    output.extend(restored.on_event(make_source_chunk("first")))
     if has_other_path:
-        assert _join_stream_text(output) == "result: "
+        assert join_stream_text(output) == "result: "
         output.extend(
             restored.on_event(
-                _make_variable_commit("ready ", selector=("outer-value", "output"))
+                make_variable_commit("ready ", selector=("outer-value", "output"))
             )
         )
     prefix = "result: ready " if has_other_path else "result: "
-    assert _join_stream_text(output) == f"{prefix}first"
-    output.extend(restored.on_event(_make_source_chunk(" tail", final=True)))
-    assert _join_stream_text(output) == f"{prefix}first tail!"
+    assert join_stream_text(output) == f"{prefix}first"
+    output.extend(restored.on_event(make_source_chunk(" tail", final=True)))
+    assert join_stream_text(output) == f"{prefix}first tail!"
 
 
 def test_reverse_arrival_waits_for_template_order_without_replaying_final_value() -> (
     None
 ):
-    stream_filter, start = _make_filter_and_start(
+    stream_filter, start = make_filter_and_start(
         answer="{{#source.first#}}/{{#source.second#}}"
     )
     output = list(stream_filter.on_event(start))
     assert (
         list(
             stream_filter.on_event(
-                _make_source_chunk("second", selector=["source", "second"], final=True)
+                make_source_chunk("second", selector=["source", "second"], final=True)
             )
         )
         == []
     )
     output.extend(
-        stream_filter.on_event(
-            _make_source_chunk("first", selector=["source", "first"])
-        )
+        stream_filter.on_event(make_source_chunk("first", selector=["source", "first"]))
     )
     output.extend(
         stream_filter.on_event(
-            _make_variable_commit("first-full", selector=("source", "first"))
+            make_variable_commit("first-full", selector=("source", "first"))
         )
     )
-    output.extend(stream_filter.on_event(_make_source_completion()))
-    assert _join_stream_text(output) == "first/second"
-    assert sum(event.is_final for event in _select_stream_chunks(output)) == 1
+    output.extend(stream_filter.on_event(make_source_completion()))
+    assert join_stream_text(output) == "first/second"
+    assert sum(event.is_final for event in select_stream_chunks(output)) == 1
 
 
 @pytest.mark.parametrize("streamed", [False, True])
 def test_handled_failure_settles_source_without_replaying_fallback(
     streamed: bool,
 ) -> None:
-    stream_filter, start = _make_filter_and_start()
+    stream_filter, start = make_filter_and_start()
     output = list(stream_filter.on_event(start))
     if streamed:
-        output.extend(stream_filter.on_event(_make_source_chunk("partial")))
-    output.extend(stream_filter.on_event(_make_variable_commit("default")))
-    output.extend(stream_filter.on_event(_make_source_completion(failure=True)))
-    assert _join_stream_text(output) == ("[partial]" if streamed else "[default]")
-    assert _select_stream_chunks(output)[-1].is_final
+        output.extend(stream_filter.on_event(make_source_chunk("partial")))
+    output.extend(stream_filter.on_event(make_variable_commit("default")))
+    output.extend(stream_filter.on_event(make_source_completion(failure=True)))
+    assert join_stream_text(output) == ("[partial]" if streamed else "[default]")
+    assert select_stream_chunks(output)[-1].is_final
     assert list(stream_filter.flush()) == []
 
 
@@ -974,13 +834,13 @@ def test_retry_replaces_only_undisplayed_attempt(
 ) -> None:
     context = EngineEventFilterContext.from_engine(
         loads(
-            _make_body_dsl(answer="[{{#source.output#}}]", branch=not already_displayed)
+            make_body_dsl(answer="[{{#source.output#}}]", branch=not already_displayed)
         )
     )
-    stream_filter, start = _make_filter_and_start(context=context)
+    stream_filter, start = make_filter_and_start(context=context)
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("old")),
+        *stream_filter.on_event(make_source_chunk("old")),
     ]
     if save_restore:
         saved = stream_filter.dumps()
@@ -999,25 +859,25 @@ def test_retry_replaces_only_undisplayed_attempt(
     )
     output.extend(stream_filter.on_event(retry))
     output.extend(
-        stream_filter.on_event(_make_source_chunk("new", attempt=1, final=True))
+        stream_filter.on_event(make_source_chunk("new", attempt=1, final=True))
     )
     if not already_displayed:
-        output.extend(stream_filter.on_event(_make_edge_event("branch", "answer", 4)))
-    assert _join_stream_text(output) == ("[old]" if already_displayed else "[new]")
-    assert sum(event.is_final for event in _select_stream_chunks(output)) == 1
+        output.extend(stream_filter.on_event(make_edge_event("branch", "answer", 4)))
+    assert join_stream_text(output) == ("[old]" if already_displayed else "[new]")
+    assert sum(event.is_final for event in select_stream_chunks(output)) == 1
 
 
 def test_committed_replacement_applies_once_and_later_responses_see_overwrite() -> None:
-    stream_filter, start = _make_filter_and_start(
+    stream_filter, start = make_filter_and_start(
         second_answer="next:{{#source.output#}}"
     )
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("old", final=True)),
+        *stream_filter.on_event(make_source_chunk("old", final=True)),
     ]
-    output.extend(stream_filter.on_event(_make_variable_commit("old")))
-    output.extend(stream_filter.on_event(_make_source_completion()))
-    output.extend(stream_filter.on_event(_make_variable_commit("new")))
+    output.extend(stream_filter.on_event(make_variable_commit("old")))
+    output.extend(stream_filter.on_event(make_source_completion()))
+    output.extend(stream_filter.on_event(make_variable_commit("new")))
     request = NodeRunVariableUpdatedEvent(
         id="assign-run",
         node_id="assign",
@@ -1028,31 +888,31 @@ def test_committed_replacement_applies_once_and_later_responses_see_overwrite() 
         ),
     )
     output.extend(stream_filter.on_event(request))
-    reported = _make_source_completion().model_copy(
+    reported = make_source_completion().model_copy(
         update={"node_run_result": NodeRunResult(outputs={"output": "reported-result"})}
     )
     output.extend(stream_filter.on_event(reported))
-    output.extend(stream_filter.on_event(_make_edge_event("answer", "second", 4)))
-    assert _join_stream_text(output) == "[old]next:new"
+    output.extend(stream_filter.on_event(make_edge_event("answer", "second", 4)))
+    assert join_stream_text(output) == "[old]next:new"
 
 
 def test_skipped_reply_never_activates_from_registered_ids_or_other_frame_edges() -> (
     None
 ):
-    stream_filter, start = _make_filter_and_start(branch=True)
+    stream_filter, start = make_filter_and_start(branch=True)
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("secret", final=True)),
+        *stream_filter.on_event(make_source_chunk("secret", final=True)),
     ]
     output.extend(
         stream_filter.on_event(
-            _make_edge_event("branch", "answer", 4).model_copy(
+            make_edge_event("branch", "answer", 4).model_copy(
                 update={"frame_id": "other-child"}
             )
         )
     )
     output.extend(
-        stream_filter.on_event(_make_edge_event("branch", "answer", 4, skipped=True))
+        stream_filter.on_event(make_edge_event("branch", "answer", 4, skipped=True))
     )
     output.extend(
         stream_filter.on_event(
@@ -1060,7 +920,7 @@ def test_skipped_reply_never_activates_from_registered_ids_or_other_frame_edges(
         )
     )
     output.extend(stream_filter.flush())
-    assert _select_stream_chunks(output) == []
+    assert select_stream_chunks(output) == []
 
 
 @pytest.mark.parametrize(
@@ -1069,21 +929,21 @@ def test_skipped_reply_never_activates_from_registered_ids_or_other_frame_edges(
 def test_terminal_event_closes_displayed_reply_and_discards_pending_templates(
     terminal: EngineEvent,
 ) -> None:
-    stream_filter, start = _make_filter_and_start(second_answer="unreached")
+    stream_filter, start = make_filter_and_start(second_answer="unreached")
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("partial")),
+        *stream_filter.on_event(make_source_chunk("partial")),
         *stream_filter.on_event(terminal),
     ]
-    assert _join_stream_text(output) == "[partial"
-    assert sum(event.is_final for event in _select_stream_chunks(output)) == 1
+    assert join_stream_text(output) == "[partial"
+    assert sum(event.is_final for event in select_stream_chunks(output)) == 1
     assert output[-1] is terminal
     assert list(stream_filter.flush()) == []
 
 
 @pytest.mark.parametrize("answer", ["", "{{#sys.empty#}}"])
 def test_empty_child_answer_has_exactly_one_final_marker(answer: str) -> None:
-    stream_filter, start = _make_filter_and_start(answer=answer)
+    stream_filter, start = make_filter_and_start(answer=answer)
     start = start.model_copy(
         update={
             "variables": (
@@ -1091,7 +951,7 @@ def test_empty_child_answer_has_exactly_one_final_marker(answer: str) -> None:
             )
         }
     )
-    chunks = _select_stream_chunks(stream_filter.on_event(start))
+    chunks = select_stream_chunks(stream_filter.on_event(start))
     assert len(chunks) == 1
     assert chunks[0].is_final
     assert chunks[0].chunk == ""
@@ -1103,12 +963,12 @@ def test_empty_child_answer_has_exactly_one_final_marker(answer: str) -> None:
 def test_delayed_filter_uses_removed_frame_values_and_preserves_files(
     monkeypatch: pytest.MonkeyPatch, container_type: str
 ) -> None:
-    adapter = _make_file_adapter("child")
-    file = _make_file()
+    adapter = make_file_adapter("child")
+    file = make_file()
     answer = "{{#source.output#}} {{#sys.file#}}"
     with use_workflow_file_runtime(adapter):
         engine = loads(
-            _make_body_dsl(container_type, answer=answer),
+            make_body_dsl(container_type, answer=answer),
             start_inputs={"items": [1, 2]},
             workers=1,
         )
@@ -1125,14 +985,14 @@ def test_delayed_filter_uses_removed_frame_values_and_preserves_files(
         type(engine.graph.node_factory), "create_node", reject_node_creation
     )
     engine.runtime_state.variable_pool.add(["source", "output"], "read-ahead")
-    with use_workflow_file_runtime(_make_file_adapter("caller")):
+    with use_workflow_file_runtime(make_file_adapter("caller")):
         output = list(
             filter_engine_events(
                 raw_events, filters=[ResponseStreamFilter()], context=context
             )
         )
     assert (
-        _join_stream_text(output)
+        join_stream_text(output)
         == "value [report.txt](https://child.example/report.txt)" * 2 + "done"
     )
     assert not any(
@@ -1153,16 +1013,16 @@ def test_delayed_filter_uses_removed_frame_values_and_preserves_files(
 
 
 def test_unselected_chunks_and_reasoning_stay_hidden() -> None:
-    stream_filter, start = _make_filter_and_start()
+    stream_filter, start = make_filter_and_start()
     output = list(stream_filter.on_event(start))
     output.extend(
         stream_filter.on_event(
-            _make_variable_commit("secret", selector=("env", "secret"))
+            make_variable_commit("secret", selector=("env", "secret"))
         )
     )
     output.extend(
         stream_filter.on_event(
-            _make_source_chunk("secret", selector=["source", "private"], final=True)
+            make_source_chunk("secret", selector=["source", "private"], final=True)
         )
     )
     output.extend(
@@ -1177,8 +1037,8 @@ def test_unselected_chunks_and_reasoning_stay_hidden() -> None:
             )
         )
     )
-    output.extend(stream_filter.on_event(_make_source_chunk("visible", final=True)))
-    assert _join_stream_text(output) == "[visible]"
+    output.extend(stream_filter.on_event(make_source_chunk("visible", final=True)))
+    assert join_stream_text(output) == "[visible]"
     assert not any(
         isinstance(event, (NodeRunReasoningChunkEvent, FrameVariablesUpdatedEvent))
         for event in output
@@ -1189,7 +1049,7 @@ def test_unselected_chunks_and_reasoning_stay_hidden() -> None:
 def test_child_baseline_and_commits_supply_values_without_live_frame(
     missing_root: bool,
 ) -> None:
-    stream_filter, start = _make_filter_and_start(
+    stream_filter, start = make_filter_and_start(
         answer="{{#container.item#}}:{{#sys.value#}}", branch=True
     )
     start = start.model_copy(
@@ -1208,21 +1068,21 @@ def test_child_baseline_and_commits_supply_values_without_live_frame(
     output = list(stream_filter.on_event(start))
     output.extend(
         stream_filter.on_event(
-            _make_variable_commit("committed", selector=("sys", "value"))
+            make_variable_commit("committed", selector=("sys", "value"))
         )
     )
-    output.extend(stream_filter.on_event(_make_edge_event("branch", "answer", 4)))
+    output.extend(stream_filter.on_event(make_edge_event("branch", "answer", 4)))
     output.extend(
         stream_filter.on_event(
             FrameFinishedEvent(frame_id="child", outcome="succeeded")
         )
     )
-    assert _join_stream_text(output) == "item:committed"
+    assert join_stream_text(output) == "item:committed"
 
 
 def test_iteration_replies_use_each_items_baseline() -> None:
     engine = loads(
-        _make_body_dsl(answer="{{#container.index#}}={{#container.item#}};"),
+        make_body_dsl(answer="{{#container.index#}}={{#container.item#}};"),
         start_inputs={"items": ["one", "two"]},
         workers=1,
     )
@@ -1232,11 +1092,11 @@ def test_iteration_replies_use_each_items_baseline() -> None:
             list(engine.run()), filters=[ResponseStreamFilter()], context=context
         )
     )
-    assert _join_stream_text(output) == "0=one;1=two;done"
+    assert join_stream_text(output) == "0=one;1=two;done"
 
 
 def test_child_end_template_uses_committed_values() -> None:
-    config = json.loads(_make_body_dsl())
+    config = json.loads(make_body_dsl())
     answer = next(node for node in config["graph"]["nodes"] if node["id"] == "answer")
     answer["data"] = {
         "type": "end",
@@ -1251,13 +1111,14 @@ def test_child_end_template_uses_committed_values() -> None:
             context=EngineEventFilterContext.from_engine(engine),
         )
     )
-    assert _join_stream_text(output) == "valuevaluedone"
+    assert join_stream_text(output) == "valuevaluedone"
 
 
 def test_root_frame_baseline_prevents_live_value_read_ahead() -> None:
     engine = loads(
-        _dsl(
-            [_node("answer", "answer", answer="{{#sys.value#}}")], [("start", "answer")]
+        dsl_with_start(
+            [node_config("answer", "answer", answer="{{#sys.value#}}")],
+            [("start", "answer")],
         )
     )
     engine.runtime_state.variable_pool.add(["sys", "value"], "future")
@@ -1278,11 +1139,11 @@ def test_root_frame_baseline_prevents_live_value_read_ahead() -> None:
             )
         )
     )
-    assert _join_stream_text(output) == "baseline"
+    assert join_stream_text(output) == "baseline"
 
 
 def test_interleaved_children_keep_sources_attempts_and_reply_ids_separate() -> None:
-    stream_filter, start = _make_filter_and_start()
+    stream_filter, start = make_filter_and_start()
     sibling = start.model_copy(
         update={
             "frame_id": "sibling",
@@ -1293,12 +1154,12 @@ def test_interleaved_children_keep_sources_attempts_and_reply_ids_separate() -> 
     )
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("first")),
+        *stream_filter.on_event(make_source_chunk("first")),
         *stream_filter.on_event(sibling),
     ]
     output.extend(
         stream_filter.on_event(
-            _make_source_chunk("second", final=True).model_copy(
+            make_source_chunk("second", final=True).model_copy(
                 update={"frame_id": "sibling", "id": "sibling-source"}
             )
         )
@@ -1318,7 +1179,7 @@ def test_interleaved_children_keep_sources_attempts_and_reply_ids_separate() -> 
         )
     )
     output.extend(
-        stream_filter.on_event(_make_source_chunk("replacement", attempt=1, final=True))
+        stream_filter.on_event(make_source_chunk("replacement", attempt=1, final=True))
     )
     output.extend(
         stream_filter.on_event(
@@ -1331,10 +1192,10 @@ def test_interleaved_children_keep_sources_attempts_and_reply_ids_separate() -> 
     ]:
         chunks = [
             event
-            for event in _select_stream_chunks(output)
+            for event in select_stream_chunks(output)
             if event.frame_id == frame_id
         ]
-        assert _join_stream_text(chunks) == expected
+        assert join_stream_text(chunks) == expected
         assert {event.id for event in chunks} == {execution_id}
         assert sum(event.is_final for event in chunks) == 1
 
@@ -1342,10 +1203,10 @@ def test_interleaved_children_keep_sources_attempts_and_reply_ids_separate() -> 
 def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal() -> (
     None
 ):
-    stream_filter, start = _make_filter_and_start(second_answer="unreached")
+    stream_filter, start = make_filter_and_start(second_answer="unreached")
     output = [
         *stream_filter.on_event(start),
-        *stream_filter.on_event(_make_source_chunk("partial")),
+        *stream_filter.on_event(make_source_chunk("partial")),
         *stream_filter.on_event(
             NodeRunFailedEvent(
                 id="source-run",
@@ -1360,8 +1221,8 @@ def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal
             FrameFinishedEvent(frame_id="child", outcome="failed", error="failed")
         ),
     ]
-    assert _join_stream_text(output) == "[partial"
-    assert sum(event.is_final for event in _select_stream_chunks(output)) == 1
+    assert join_stream_text(output) == "[partial"
+    assert sum(event.is_final for event in select_stream_chunks(output)) == 1
     next_start = start.model_copy(
         update={
             "frame_id": "next-child",
@@ -1373,7 +1234,7 @@ def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal
     output.extend(stream_filter.on_event(next_start))
     output.extend(
         stream_filter.on_event(
-            _make_source_chunk("next", final=True).model_copy(
+            make_source_chunk("next", final=True).model_copy(
                 update={"frame_id": "next-child", "id": "next-source"}
             )
         )
@@ -1384,12 +1245,12 @@ def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal
         )
     )
     output.extend(stream_filter.on_event(GraphRunFailedEvent(error="failed")))
-    assert _join_stream_text(output) == "[partial[next]"
+    assert join_stream_text(output) == "[partial[next]"
     for frame_id in ["child", "next-child"]:
         assert (
             sum(
                 event.is_final
-                for event in _select_stream_chunks(output)
+                for event in select_stream_chunks(output)
                 if event.frame_id == frame_id
             )
             == 1
@@ -1399,10 +1260,10 @@ def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal
 
 def test_root_commits_precede_branch_activation() -> None:
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node("branch", "if-else", cases=[]),
-                _node("answer", "answer", answer="{{#sys.value#}}"),
+                node_config("branch", "if-else", cases=[]),
+                node_config("answer", "answer", answer="{{#sys.value#}}"),
             ],
             [("start", "branch"), ("branch", "answer")],
         )
@@ -1426,27 +1287,29 @@ def test_root_commits_precede_branch_activation() -> None:
     )
     output.extend(
         stream_filter.on_event(
-            _make_variable_commit("committed", selector=("sys", "value")).model_copy(
+            make_variable_commit("committed", selector=("sys", "value")).model_copy(
                 update={"frame_id": "root"}
             )
         )
     )
     output.extend(
         stream_filter.on_event(
-            _make_edge_event("branch", "answer", 1).model_copy(
+            make_edge_event("branch", "answer", 1).model_copy(
                 update={"frame_id": "root"}
             )
         )
     )
-    assert _join_stream_text(output) == "committed"
+    assert join_stream_text(output) == "committed"
 
 
 def test_root_resume_keeps_partial_template_progress_with_observed_baseline() -> None:
     engine = loads(
-        _dsl(
+        dsl_with_start(
             [
-                _node("source", "template-transform", template="unused", variables=[]),
-                _node("answer", "answer", answer="[{{#source.output#}}]"),
+                node_config(
+                    "source", "template-transform", template="unused", variables=[]
+                ),
+                node_config("answer", "answer", answer="[{{#source.output#}}]"),
             ],
             [("start", "source"), ("source", "answer")],
         )
@@ -1462,10 +1325,10 @@ def test_root_resume_keeps_partial_template_progress_with_observed_baseline() ->
         *stream_filter.on_event(GraphRunStartedEvent()),
         *stream_filter.on_event(start),
         *stream_filter.on_event(
-            _make_source_chunk("first").model_copy(update={"frame_id": "root"})
+            make_source_chunk("first").model_copy(update={"frame_id": "root"})
         ),
     ]
-    assert _join_stream_text(output) == "[first"
+    assert join_stream_text(output) == "[first"
     restored = ResponseStreamFilter()
     restored.loads(stream_filter.dumps())
     restored.initialize(context)
@@ -1485,17 +1348,17 @@ def test_root_resume_keeps_partial_template_progress_with_observed_baseline() ->
     output.extend(restored.on_event(resumed))
     output.extend(
         restored.on_event(
-            _make_source_chunk("last", final=True).model_copy(
+            make_source_chunk("last", final=True).model_copy(
                 update={"frame_id": "root"}
             )
         )
     )
-    assert _join_stream_text(output) == "[firstlast]"
+    assert join_stream_text(output) == "[firstlast]"
     assert list(restored.flush()) == []
 
 
 def test_resumed_child_without_response_progress_is_rejected() -> None:
-    stream_filter, start = _make_filter_and_start()
+    stream_filter, start = make_filter_and_start()
     resumed = start.model_copy(update={"reason": WorkflowStartReason.RESUMPTION})
     with pytest.raises(ValueError, match="child"):
         list(stream_filter.on_event(resumed))
@@ -1505,30 +1368,30 @@ def test_resumed_child_without_response_progress_is_rejected() -> None:
 def test_root_resume_preserves_skipped_sources_without_reading_future_node_states(
     legacy_snapshot: bool,
 ) -> None:
-    branch = _TestNode("branch", execution_type=NodeExecutionType.BRANCH)
-    source = _TestNode("source")
-    skipped = _TestNode("skipped")
-    answer = _TestNode(
+    branch = StubNode("branch", execution_type=NodeExecutionType.BRANCH)
+    source = StubNode("source")
+    skipped = StubNode("skipped")
+    answer = StubNode(
         "answer",
         execution_type=NodeExecutionType.RESPONSE,
         template=Template.from_answer_template(
             "[{{#source.output#}}/{{#skipped.output#}}]"
         ),
     )
-    graph = _TestGraph(
+    graph = StubGraph(
         nodes={node.id: node for node in [branch, source, skipped, answer]},
         edges={
             edge.id: edge
             for edge in [
-                _TestEdge("chosen", "branch", "source"),
-                _TestEdge("skip", "branch", "skipped"),
-                _TestEdge("source-answer", "source", "answer"),
-                _TestEdge("skipped-answer", "skipped", "answer"),
+                StubEdge("chosen", "branch", "source"),
+                StubEdge("skip", "branch", "skipped"),
+                StubEdge("source-answer", "source", "answer"),
+                StubEdge("skipped-answer", "skipped", "answer"),
             ]
         },
         root_node_id="branch",
     )
-    context = replace(_context(graph), run_id="run")
+    context = replace(filter_context(graph), run_id="run")
     stream_filter = ResponseStreamFilter()
     stream_filter.initialize(context)
     baseline = FrameStartedEvent(
@@ -1561,10 +1424,10 @@ def test_root_resume_preserves_skipped_sources_without_reading_future_node_state
     )
     output.extend(
         stream_filter.on_event(
-            _make_source_chunk("first").model_copy(update={"frame_id": "root"})
+            make_source_chunk("first").model_copy(update={"frame_id": "root"})
         )
     )
-    assert _join_stream_text(output) == "[first"
+    assert join_stream_text(output) == "[first"
     state = json.loads(stream_filter.dumps())
     skipped.state = NodeState.SKIPPED
     if legacy_snapshot:
@@ -1591,10 +1454,10 @@ def test_root_resume_preserves_skipped_sources_without_reading_future_node_state
     )
     output.extend(
         restored.on_event(
-            _make_source_chunk("last", final=True).model_copy(
+            make_source_chunk("last", final=True).model_copy(
                 update={"frame_id": "root"}
             )
         )
     )
-    assert _join_stream_text(output) == "[firstlast/]"
+    assert join_stream_text(output) == "[firstlast/]"
     assert list(restored.flush()) == []

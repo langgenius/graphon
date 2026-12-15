@@ -7,7 +7,7 @@ from graphon.nodes.code.limits import CodeNodeLimits
 from graphon.variables.types import SegmentType
 
 
-def _build_code_node() -> CodeNode:
+def build_code_node() -> CodeNode:
     node = object.__new__(CodeNode)
     node.limits = CodeNodeLimits(
         max_string_length=100,
@@ -23,7 +23,7 @@ def _build_code_node() -> CodeNode:
 
 
 def test_transform_result_reports_nested_missing_field_without_leading_dot() -> None:
-    node = _build_code_node()
+    node = build_code_node()
     output_schema = {
         "root": CodeNodeData.Output(
             type=SegmentType.OBJECT,
@@ -38,7 +38,7 @@ def test_transform_result_reports_nested_missing_field_without_leading_dot() -> 
 def test_transform_result_rejects_non_string_array_elements_with_validation_error() -> (
     None
 ):
-    node = _build_code_node()
+    node = build_code_node()
     output_schema = {
         "items": CodeNodeData.Output(type=SegmentType.ARRAY_STRING),
     }
@@ -54,7 +54,7 @@ def test_transform_result_rejects_non_string_array_elements_with_validation_erro
 
 
 def test_transform_result_prioritizes_array_object_shape_errors() -> None:
-    node = _build_code_node()
+    node = build_code_node()
     output_schema = {
         "items": CodeNodeData.Output(
             type=SegmentType.ARRAY_OBJECT,

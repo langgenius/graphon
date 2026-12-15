@@ -24,68 +24,18 @@ from .exc import (
     ListOperatorError,
 )
 
-_SUPPORTED_TYPES_TUPLE = (
-    ArrayFileSegment,
-    ArrayNumberSegment,
-    ArrayStringSegment,
-    ArrayBooleanSegment,
-)
-type _SUPPORTED_TYPES_ALIAS = (
+SupportedArray = (
     ArrayFileSegment | ArrayNumberSegment | ArrayStringSegment | ArrayBooleanSegment
 )
 
-
-def _negation[T](filter_: Callable[[T], bool]) -> Callable[[T], bool]:
-    """Returns the negation of a given filter function. If the original filter
-    returns `True` for a value, the negated filter will return `False`, and vice versa.
-
-    Returns:
-        A predicate that inverts the boolean result of `filter_`.
-
-    """
-
-    def wrapper(value: T) -> bool:
-        return not filter_(value)
-
-    return wrapper
-
-
-def _extract_file_name(file: File) -> str:
-    return file.filename or ""
-
-
-def _extract_file_type(file: File) -> str:
-    return str(file.type)
-
-
-def _extract_file_extension(file: File) -> str:
-    return file.extension or ""
-
-
-def _extract_file_mime_type(file: File) -> str:
-    return file.mime_type or ""
-
-
-def _extract_file_transfer_method(file: File) -> str:
-    return str(file.transfer_method)
-
-
-def _extract_file_url(file: File) -> str:
-    return file.remote_url or ""
-
-
-def _extract_file_related_id(file: File) -> str:
-    return file.related_id or ""
-
-
 _FILE_STRING_EXTRACTORS: dict[str, Callable[[File], str]] = {
-    "name": _extract_file_name,
-    "type": _extract_file_type,
-    "extension": _extract_file_extension,
-    "mime_type": _extract_file_mime_type,
-    "transfer_method": _extract_file_transfer_method,
-    "url": _extract_file_url,
-    "related_id": _extract_file_related_id,
+    "name": lambda file: file.filename or "",
+    "type": lambda file: str(file.type),
+    "extension": lambda file: file.extension or "",
+    "mime_type": lambda file: file.mime_type or "",
+    "transfer_method": lambda file: str(file.transfer_method),
+    "url": lambda file: file.remote_url or "",
+    "related_id": lambda file: file.related_id or "",
 }
 
 
@@ -106,7 +56,7 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
             )
         if not variable.value:
             return self._empty_result(variable)
-        if not isinstance(variable, _SUPPORTED_TYPES_TUPLE):
+        if not isinstance(variable, SupportedArray):
             return self._failed_result(
                 f"Variable {self.node_data.variable} is not an array type, "
                 f"actual type: {type(variable)}"
@@ -157,7 +107,7 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
 
     def _build_input_payloads(
         self,
-        variable: _SUPPORTED_TYPES_ALIAS,
+        variable: SupportedArray,
     ) -> tuple[dict[str, Sequence[object]], dict[str, Sequence[object]]]:
         if isinstance(variable, ArrayFileSegment):
             return (
@@ -168,8 +118,8 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
 
     def _apply_operations(
         self,
-        variable: _SUPPORTED_TYPES_ALIAS,
-    ) -> _SUPPORTED_TYPES_ALIAS:
+        variable: SupportedArray,
+    ) -> SupportedArray:
         operations = (
             (self.node_data.filter_by.enabled, self._apply_filter),
             (self.node_data.extract_by.enabled, self._extract_slice),
@@ -189,9 +139,7 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
             "last_record": variable.value[-1] if variable.value else None,
         }
 
-    def _apply_filter(self, variable: _SUPPORTED_TYPES_ALIAS) -> _SUPPORTED_TYPES_ALIAS:
-        filter_func: Callable[[Any], bool]
-        result: list[Any] = []
+    def _apply_filter(self, variable: SupportedArray) -> SupportedArray:
         for condition in self.node_data.filter_by.conditions:
             if isinstance(variable, ArrayStringSegment):
                 if not isinstance(condition.value, str):
@@ -201,12 +149,11 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
                     self.runtime_state.variable_pool,
                     condition.value,
                 ).text
-                filter_func = _get_string_filter_func(
+                predicate = _string_filter(
                     condition=condition.comparison_operator,
                     value=value,
                 )
-                result = list(filter(filter_func, variable.value))
-                variable = variable.model_copy(update={"value": result})
+                result = list(filter(predicate, variable.value))
             elif isinstance(variable, ArrayNumberSegment):
                 if not isinstance(condition.value, str):
                     msg = f"Invalid filter value: {condition.value}"
@@ -215,12 +162,11 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
                     self.runtime_state.variable_pool,
                     condition.value,
                 ).text
-                filter_func = _get_number_filter_func(
+                predicate = _number_filter(
                     condition=condition.comparison_operator,
                     value=float(value),
                 )
-                result = list(filter(filter_func, variable.value))
-                variable = variable.model_copy(update={"value": result})
+                result = list(filter(predicate, variable.value))
             elif isinstance(variable, ArrayFileSegment):
                 if isinstance(condition.value, str):
                     value = convert_template(
@@ -235,13 +181,12 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
                     raise TypeError(msg)
                 else:
                     value = condition.value
-                filter_func = _get_file_filter_func(
+                predicate = _file_filter(
                     key=condition.key,
                     condition=condition.comparison_operator,
                     value=value,
                 )
-                result = list(filter(filter_func, variable.value))
-                variable = variable.model_copy(update={"value": result})
+                result = list(filter(predicate, variable.value))
             else:
                 if not isinstance(condition.value, bool):
                     msg = (
@@ -249,15 +194,15 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
                         f"got {type(condition.value)}"
                     )
                     raise TypeError(msg)
-                filter_func = _get_boolean_filter_func(
+                predicate = _boolean_filter(
                     condition=condition.comparison_operator,
                     value=condition.value,
                 )
-                result = list(filter(filter_func, variable.value))
-                variable = variable.model_copy(update={"value": result})
+                result = list(filter(predicate, variable.value))
+            variable = variable.model_copy(update={"value": result})
         return variable
 
-    def _apply_order(self, variable: _SUPPORTED_TYPES_ALIAS) -> _SUPPORTED_TYPES_ALIAS:
+    def _apply_order(self, variable: SupportedArray) -> SupportedArray:
         if isinstance(
             variable,
             (ArrayStringSegment, ArrayNumberSegment, ArrayBooleanSegment),
@@ -268,7 +213,7 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
             )
             variable = variable.model_copy(update={"value": result})
         else:
-            result = _order_file(
+            result = _sort_files(
                 order=self.node_data.order_by.value,
                 order_by=self.node_data.order_by.key,
                 array=variable.value,
@@ -277,7 +222,7 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
 
         return variable
 
-    def _apply_slice(self, variable: _SUPPORTED_TYPES_ALIAS) -> _SUPPORTED_TYPES_ALIAS:
+    def _apply_slice(self, variable: SupportedArray) -> SupportedArray:
         if self.node_data.limit.size < 0:
             return variable
         result = variable.value[: self.node_data.limit.size]
@@ -285,8 +230,8 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
 
     def _extract_slice(
         self,
-        variable: _SUPPORTED_TYPES_ALIAS,
-    ) -> _SUPPORTED_TYPES_ALIAS:
+        variable: SupportedArray,
+    ) -> SupportedArray:
         value = int(
             convert_template(
                 self.runtime_state.variable_pool,
@@ -304,195 +249,112 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
         return variable.model_copy(update={"value": [result]})
 
 
-def _get_file_extract_number_func(*, key: str) -> Callable[[File], int]:
-    match key:
-        case "size":
-            return lambda x: x.size
-        case _:
-            msg = f"Invalid key: {key}"
-            raise InvalidKeyError(msg)
-
-
-def _get_file_extract_string_func(*, key: str) -> Callable[[File], str]:
-    extractor = _FILE_STRING_EXTRACTORS.get(key)
-    if extractor is None:
-        msg = f"Invalid key: {key}"
-        raise InvalidKeyError(msg)
-    return extractor
-
-
-def _get_string_filter_func(*, condition: str, value: str) -> Callable[[str], bool]:
-    if condition == "empty":
-        return operator.not_
-    if condition == "not empty":
-        return bool
-
-    builder_map: dict[str, Callable[[str], Callable[[str], bool]]] = {
-        "contains": _contains,
-        "start with": _startswith,
-        "end with": _endswith,
-        "is": _is,
-        "in": _in,
-        "not contains": lambda raw_value: _negation(_contains(raw_value)),
-        "is not": lambda raw_value: _negation(_is(raw_value)),
-        "not in": lambda raw_value: _negation(_in(raw_value)),
+def _string_filter(*, condition: str, value: str) -> Callable[[str], bool]:
+    filters: dict[str, Callable[[str], bool]] = {
+        "empty": operator.not_,
+        "not empty": bool,
+        "contains": lambda item: value in item,
+        "not contains": lambda item: value not in item,
+        "start with": lambda item: item.startswith(value),
+        "end with": lambda item: item.endswith(value),
+        "is": lambda item: item == value,
+        "is not": lambda item: item != value,
+        "in": lambda item: item in value,
+        "not in": lambda item: item not in value,
     }
-    builder = builder_map.get(condition)
-    if builder is None:
+    predicate = filters.get(condition)
+    if predicate is None:
         msg = f"Invalid condition: {condition}"
         raise InvalidConditionError(msg)
-    return builder(value)
+    return predicate
 
 
-def _get_sequence_filter_func(
+def _sequence_filter(
     *,
     condition: str,
     value: Sequence[str],
 ) -> Callable[[str], bool]:
     match condition:
         case "in":
-            return _in(value)
+            return lambda item: item in value
         case "not in":
-            return _negation(_in(value))
+            return lambda item: item not in value
         case _:
             msg = f"Invalid condition: {condition}"
             raise InvalidConditionError(msg)
 
 
-def _get_number_filter_func(
+def _number_filter(
     *,
     condition: str,
     value: float,
 ) -> Callable[[int | float], bool]:
     match condition:
         case "=":
-            return _eq(value)
+            return lambda item: item == value
         case "≠":
-            return _ne(value)
+            return lambda item: item != value
         case "<":
-            return _lt(value)
+            return lambda item: item < value
         case "≤":
-            return _le(value)
+            return lambda item: item <= value
         case ">":
-            return _gt(value)
+            return lambda item: item > value
         case "≥":
-            return _ge(value)
+            return lambda item: item >= value
         case _:
             msg = f"Invalid condition: {condition}"
             raise InvalidConditionError(msg)
 
 
-def _get_boolean_filter_func(
+def _boolean_filter(
     *,
     condition: FilterOperator,
     value: bool,
 ) -> Callable[[bool], bool]:
     match condition:
         case FilterOperator.IS:
-            return _is(value)
+            return lambda item: item == value
         case FilterOperator.IS_NOT:
-            return _negation(_is(value))
+            return lambda item: item != value
         case _:
             msg = f"Invalid condition: {condition}"
             raise InvalidConditionError(msg)
 
 
-def _get_file_filter_func(
+def _file_filter(
     *,
     key: str,
     condition: str,
     value: str | Sequence[str],
 ) -> Callable[[File], bool]:
-    if key in frozenset((
-        "name",
-        "extension",
-        "mime_type",
-        "url",
-        "related_id",
-    )) and isinstance(value, str):
-        extract_func = _get_file_extract_string_func(key=key)
-        return lambda x: _get_string_filter_func(condition=condition, value=value)(
-            extract_func(x),
-        )
-    if key in frozenset(("type", "transfer_method")):
-        extract_func = _get_file_extract_string_func(key=key)
-        return lambda x: _get_sequence_filter_func(condition=condition, value=value)(
-            extract_func(x),
-        )
     if key == "size" and isinstance(value, str):
-        extract_number = _get_file_extract_number_func(key=key)
-        return lambda x: _get_number_filter_func(
-            condition=condition,
-            value=float(value),
-        )(extract_number(x))
+        return lambda file: _number_filter(condition=condition, value=float(value))(
+            file.size
+        )
+    extract = _FILE_STRING_EXTRACTORS.get(key)
+    if extract is not None:
+        if key in {"type", "transfer_method"}:
+            return lambda file: _sequence_filter(condition=condition, value=value)(
+                extract(file)
+            )
+        if isinstance(value, str):
+            return lambda file: _string_filter(condition=condition, value=value)(
+                extract(file)
+            )
     msg = f"Invalid key: {key}"
     raise InvalidKeyError(msg)
 
 
-def _contains(value: str) -> Callable[[str], bool]:
-    return lambda x: value in x
-
-
-def _startswith(value: str) -> Callable[[str], bool]:
-    return lambda x: x.startswith(value)
-
-
-def _endswith(value: str) -> Callable[[str], bool]:
-    return lambda x: x.endswith(value)
-
-
-def _is[T](value: T) -> Callable[[T], bool]:
-    return lambda x: x == value
-
-
-def _in(value: str | Sequence[str]) -> Callable[[str], bool]:
-    return lambda x: x in value
-
-
-def _eq(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x == value
-
-
-def _ne(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x != value
-
-
-def _lt(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x < value
-
-
-def _le(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x <= value
-
-
-def _gt(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x > value
-
-
-def _ge(value: float) -> Callable[[int | float], bool]:
-    return lambda x: x >= value
-
-
-def _order_file(
+def _sort_files(
     *,
     order: Order,
     order_by: str = "",
     array: Sequence[File],
 ) -> list[File]:
-    extract_func: Callable[[File], Any]
-    if order_by in frozenset((
-        "name",
-        "type",
-        "extension",
-        "mime_type",
-        "transfer_method",
-        "url",
-        "related_id",
-    )):
-        extract_func = _get_file_extract_string_func(key=order_by)
-        return sorted(array, key=extract_func, reverse=order == Order.DESC)
     if order_by == "size":
-        extract_func = _get_file_extract_number_func(key=order_by)
-        return sorted(array, key=extract_func, reverse=order == Order.DESC)
+        return sorted(array, key=lambda file: file.size, reverse=order == Order.DESC)
+    if extract := _FILE_STRING_EXTRACTORS.get(order_by):
+        return sorted(array, key=extract, reverse=order == Order.DESC)
     msg = f"Invalid order key: {order_by}"
     raise InvalidKeyError(msg)

@@ -11,8 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from graphon.entities.exc import DefaultValueTypeError
 from graphon.enums import ErrorStrategy, NodeType
 
-_NumberType = int | float
-
 
 class RetryConfig(BaseModel):
     """node retry config"""
@@ -77,7 +75,7 @@ class DefaultValue(BaseModel):
                 "converter": lambda x: x,
             },
             DefaultValueType.NUMBER: {
-                "type": _NumberType,
+                "type": int | float,
                 "converter": self._convert_number,
             },
             DefaultValueType.BOOLEAN: {
@@ -90,7 +88,7 @@ class DefaultValue(BaseModel):
             },
             DefaultValueType.ARRAY_NUMBER: {
                 "type": list,
-                "element_type": _NumberType,
+                "element_type": int | float,
                 "converter": self._parse_json,
             },
             DefaultValueType.ARRAY_STRING: {

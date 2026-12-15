@@ -10,7 +10,7 @@ from graphon.nodes.http_request.node import HttpRequestNode
 from tests.helpers.builders import build_variable_pool
 
 
-def _build_http_request_config() -> HttpRequestNodeConfig:
+def build_http_request_config() -> HttpRequestNodeConfig:
     return HttpRequestNodeConfig(
         max_connect_timeout=10,
         max_read_timeout=10,
@@ -83,7 +83,7 @@ def test_executor_initializes_json_body_with_body_handler_map() -> None:
         }),
         timeout=HttpRequestNodeTimeout(connect=1, read=1, write=1),
         variable_pool=build_variable_pool(),
-        http_request_config=_build_http_request_config(),
+        http_request_config=build_http_request_config(),
         http_client=MagicMock(),
         file_manager=MagicMock(),
     )
@@ -114,7 +114,7 @@ def test_executor_initializes_form_data_placeholder_when_no_files_resolve() -> N
         }),
         timeout=HttpRequestNodeTimeout(connect=1, read=1, write=1),
         variable_pool=build_variable_pool(),
-        http_request_config=_build_http_request_config(),
+        http_request_config=build_http_request_config(),
         http_client=MagicMock(),
         file_manager=file_manager,
     )
@@ -147,7 +147,7 @@ def test_executor_assembling_headers_applies_bearer_auth_and_content_type() -> N
         }),
         timeout=HttpRequestNodeTimeout(connect=1, read=1, write=1),
         variable_pool=build_variable_pool(),
-        http_request_config=_build_http_request_config(),
+        http_request_config=build_http_request_config(),
         http_client=MagicMock(),
         file_manager=MagicMock(),
     )
@@ -180,7 +180,7 @@ def test_executor_to_log_masks_authorization_and_logs_raw_text_body() -> None:
         }),
         timeout=HttpRequestNodeTimeout(connect=1, read=1, write=1),
         variable_pool=build_variable_pool(),
-        http_request_config=_build_http_request_config(),
+        http_request_config=build_http_request_config(),
         http_client=MagicMock(),
         file_manager=MagicMock(),
     )
@@ -208,7 +208,7 @@ def test_executor_to_log_renders_file_entries_for_multipart_body() -> None:
         }),
         timeout=HttpRequestNodeTimeout(connect=1, read=1, write=1),
         variable_pool=build_variable_pool(),
-        http_request_config=_build_http_request_config(),
+        http_request_config=build_http_request_config(),
         http_client=MagicMock(),
         file_manager=MagicMock(),
     )

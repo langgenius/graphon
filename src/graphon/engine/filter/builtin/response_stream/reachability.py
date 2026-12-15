@@ -7,12 +7,12 @@ from graphon.runtime.runtime_state import GraphProtocol
 from .ids import EdgeID, NodeID
 
 
-class _EdgeDecision(Enum):
+class EdgeDecision(Enum):
     TAKEN = auto()
     SKIPPED = auto()
 
 
-class _ResponseReachability:
+class ResponseReachability:
     """Reachability through nonblocking edges and one frame's consumed events.
 
     Each node becomes reachable once, so shared suffixes never expand into
@@ -27,7 +27,7 @@ class _ResponseReachability:
         graph: GraphProtocol,
         response_node_id: NodeID,
         blocking_edge_ids: set[EdgeID],
-        first_edge_decisions: Mapping[EdgeID, _EdgeDecision],
+        first_edge_decisions: Mapping[EdgeID, EdgeDecision],
     ) -> None:
         self._graph = graph
         self._response_node_id = response_node_id
@@ -47,7 +47,7 @@ class _ResponseReachability:
             and NodeID(edge.tail) in self._reachable_node_ids
             and (
                 edge_id not in self._blocking_edge_ids
-                or self._first_edge_decisions.get(edge_id) is _EdgeDecision.TAKEN
+                or self._first_edge_decisions.get(edge_id) is EdgeDecision.TAKEN
             )
         ):
             self._add_reachable_nodes(NodeID(edge.head))
@@ -67,7 +67,7 @@ class _ResponseReachability:
                 if (
                     edge_id in self._blocking_edge_ids
                     and self._first_edge_decisions.get(edge_id)
-                    is not _EdgeDecision.TAKEN
+                    is not EdgeDecision.TAKEN
                 ):
                     continue
                 target_node_id = NodeID(edge.head)

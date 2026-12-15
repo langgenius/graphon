@@ -11,7 +11,7 @@ from graphon.entities.pause_reason import (
 )
 
 
-class _Holder(BaseModel):
+class PauseReasonModel(BaseModel):
     reason: PauseReason
 
 
@@ -50,7 +50,7 @@ class TestPauseReasonDiscriminator:
     def test_model_validate(
         self, dict_value: dict[str, Any], expected: PauseReason
     ) -> None:
-        holder = _Holder.model_validate(dict_value)
+        holder = PauseReasonModel.model_validate(dict_value)
 
         assert type(holder.reason) is type(expected)
         assert holder.reason == expected
@@ -68,20 +68,20 @@ class TestPauseReasonDiscriminator:
         ids=lambda x: type(x).__name__,
     )
     def test_model_construct(self, reason: PauseReason) -> None:
-        holder = _Holder(reason=reason)
+        holder = PauseReasonModel(reason=reason)
         assert holder.reason == reason
 
     def test_model_validate_with_invalid_type(self) -> None:
         with pytest.raises(ValidationError):
-            _Holder.model_validate({"reason": object()})
+            PauseReasonModel.model_validate({"reason": object()})
 
     def test_unknown_type_fails_validation(self) -> None:
         with pytest.raises(ValidationError):
-            _Holder.model_validate({"reason": {"TYPE": "UNKNOWN"}})
+            PauseReasonModel.model_validate({"reason": {"TYPE": "UNKNOWN"}})
 
     def test_hitl_required_rejects_form_payload(self) -> None:
         with pytest.raises(ValidationError):
-            _Holder.model_validate({
+            PauseReasonModel.model_validate({
                 "reason": {
                     "TYPE": "hitl_required",
                     "session_id": "session-1",
@@ -120,7 +120,7 @@ class TestPauseReasonDiscriminator:
             }
         })
 
-        holder = _Holder.model_validate_json(payload)
+        holder = PauseReasonModel.model_validate_json(payload)
 
         assert isinstance(holder.reason, HitlRequired)  # ty: ignore[deprecated]
         assert holder.reason.TYPE == "hitl_required"

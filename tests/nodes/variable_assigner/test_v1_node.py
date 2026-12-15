@@ -23,7 +23,7 @@ from graphon.variables.variables import (
 from ...helpers import build_init_params, build_variable_pool
 
 
-def _build_node(
+def build_node(
     *,
     variable_pool: VariablePool,
     assigned_selector: Sequence[str],
@@ -67,7 +67,7 @@ def test_overwrite_string_variable() -> None:
         conversation_variables=[conversation_variable],
         variables=[(("node_id", input_variable.name), input_variable)],
     )
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         assigned_selector=("conversation", conversation_variable.name),
         write_mode=WriteMode.OVER_WRITE,
@@ -110,7 +110,7 @@ def test_append_variable_to_array() -> None:
         conversation_variables=[conversation_variable],
         variables=[(("node_id", input_variable.name), input_variable)],
     )
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         assigned_selector=("conversation", conversation_variable.name),
         write_mode=WriteMode.APPEND,
@@ -141,7 +141,7 @@ def test_clear_array() -> None:
     )
 
     variable_pool = build_variable_pool(conversation_variables=[conversation_variable])
-    node = _build_node(
+    node = build_node(
         variable_pool=variable_pool,
         assigned_selector=("conversation", conversation_variable.name),
         write_mode=WriteMode.CLEAR,
@@ -192,7 +192,7 @@ def test_invalid_value_fails_without_updating_variables(
     )
     original_before = original.model_copy(deep=True)
     pool_before = pool.model_copy(deep=True)
-    node = _build_node(
+    node = build_node(
         variable_pool=pool,
         assigned_selector=("conversation", original.name),
         write_mode=write_mode,
@@ -219,7 +219,7 @@ def test_overwrite_number_keeps_fractional_value_and_variable_identity() -> None
         conversation_variables=[original],
         variables=[(("input", "number"), FloatVariable(name="input", value=0.5))],
     )
-    node = _build_node(
+    node = build_node(
         variable_pool=pool,
         assigned_selector=original.selector,
         write_mode=WriteMode.OVER_WRITE,

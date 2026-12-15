@@ -79,17 +79,6 @@ _JSON_OPEN_TOKENS = frozenset(("{", "["))
 _JSON_CLOSE_TOKENS = frozenset(("}", "]"))
 _EMPTY_STRING_PARAMETER_TYPES = frozenset(("string", "select"))
 _TRANSFORM_RESULT_UNSET = object()
-_VALUE_TRANSFORMER_NAMES: dict[SegmentType, str] = {
-    SegmentType.NUMBER: "_transform_number_value",
-    SegmentType.BOOLEAN: "_transform_boolean_value",
-    SegmentType.STRING: "_transform_string_value",
-}
-_ARRAY_ITEM_TRANSFORMER_NAMES: dict[SegmentType, str] = {
-    SegmentType.NUMBER: "_transform_number_value",
-    SegmentType.STRING: "_transform_string_value",
-    SegmentType.OBJECT: "_transform_object_value",
-    SegmentType.BOOLEAN: "_transform_boolean_item_value",
-}
 
 
 def extract_json(text: str) -> str | None:
@@ -122,7 +111,7 @@ class _ParameterExtractorRunContext:
 
 
 @dataclass(frozen=True)
-class _ParameterExtractorNodeDependencies:
+class ParameterExtractorNodeDependencies:
     """Runtime collaborators used directly by ParameterExtractorNode."""
 
     model_instance: LLMProtocol
@@ -147,7 +136,7 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
         *,
         init_params: InitParams,
         runtime_state: RuntimeState,
-        dependencies: _ParameterExtractorNodeDependencies,
+        dependencies: ParameterExtractorNodeDependencies,
         credentials_provider: object | None = None,
         model_factory: object | None = None,
         model_instance: None = None,
@@ -178,7 +167,7 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
         *,
         init_params: InitParams,
         runtime_state: RuntimeState,
-        dependencies: _ParameterExtractorNodeDependencies | None = None,
+        dependencies: ParameterExtractorNodeDependencies | None = None,
         credentials_provider: object | None = None,
         model_factory: object | None = None,
         model_instance: LLMProtocol | None = None,
@@ -207,11 +196,11 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
     @staticmethod
     def _resolve_dependencies(
         *,
-        dependencies: _ParameterExtractorNodeDependencies | None,
+        dependencies: ParameterExtractorNodeDependencies | None,
         model_instance: LLMProtocol | None,
         memory: PromptMessageMemory | None,
         prompt_message_serializer: PromptMessageSerializerProtocol | None,
-    ) -> _ParameterExtractorNodeDependencies:
+    ) -> ParameterExtractorNodeDependencies:
         if dependencies is not None:
             if (
                 model_instance is not None
@@ -239,7 +228,7 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             )
             raise TypeError(msg)
 
-        return _ParameterExtractorNodeDependencies(
+        return ParameterExtractorNodeDependencies(
             model_instance=model_instance,
             prompt_message_serializer=prompt_message_serializer,
             memory=memory,
@@ -329,7 +318,7 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             error = str(e)
 
         # transform result into standard format
-        result = self._transform_result(data=self.node_data, result=result or {})
+        result = self.transform_result(data=self.node_data, result=result or {})
 
         return NodeRunResult(
             status=WorkflowNodeExecutionStatus.SUCCEEDED,
@@ -517,12 +506,12 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             model_instance=model_instance,
             context="",
         )
-        prompt_template = self._get_function_calling_prompt_template(
-            node_data,
-            query,
-            variable_pool,
-            memory,
-            rest_token,
+        prompt_template = self.get_function_calling_prompt_template(
+            node_data=node_data,
+            query=query,
+            variable_pool=variable_pool,
+            memory=memory,
+            max_token_limit=rest_token,
         )
         prompt_messages = self._compile_prompt_messages(
             model_instance=model_instance,
@@ -781,12 +770,12 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
                     transformed_value = None
         return transformed_value
 
-    def _transform_result(
+    def transform_result(
         self,
         data: ParameterExtractorNodeData,
         result: dict[str, Any],
     ) -> dict[str, Any]:
-        """Transform result into standard format."""
+        """Transform model output into the node's normalized result shape."""
         transformed_result: dict[str, Any] = {}
         for parameter in data.parameters:
             transformed_value = self._transform_parameter_value(
@@ -801,14 +790,6 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             transformed_result[parameter.name] = transformed_value
 
         return transformed_result
-
-    def transform_result(
-        self,
-        data: ParameterExtractorNodeData,
-        result: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Transform model output into the node's normalized result shape."""
-        return self._transform_result(data, result)
 
     def _transform_parameter_value(
         self,
@@ -825,10 +806,16 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
                 param_value=param_value,
             )
 
-        handler_name = _VALUE_TRANSFORMER_NAMES.get(parameter.type)
-        if handler_name is None:
-            return _TRANSFORM_RESULT_UNSET
-        return getattr(self, handler_name)(param_value)
+        match parameter.type:
+            case SegmentType.NUMBER:
+                number = self._transform_number(param_value)
+                return number if number is not None else _TRANSFORM_RESULT_UNSET
+            case SegmentType.BOOLEAN if isinstance(param_value, (bool, int)):
+                return bool(param_value)
+            case SegmentType.STRING if isinstance(param_value, str):
+                return param_value
+            case _:
+                return _TRANSFORM_RESULT_UNSET
 
     def _transform_array_parameter_value(
         self,
@@ -840,46 +827,20 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
         if not isinstance(param_value, list):
             return _TRANSFORM_RESULT_UNSET
 
-        values = []
-        handler_name = _ARRAY_ITEM_TRANSFORMER_NAMES.get(element_type)
-        if handler_name is None:
-            return build_segment_with_type(parameter_type, values)
-
-        for item in param_value:
-            transformed_item = getattr(self, handler_name)(item)
-            if transformed_item is not _TRANSFORM_RESULT_UNSET:
-                values.append(transformed_item)
+        values: list[Any] = []
+        match element_type:
+            case SegmentType.NUMBER:
+                for item in param_value:
+                    number = self._transform_number(item)
+                    if number is not None:
+                        values.append(number)
+            case SegmentType.STRING:
+                values = [item for item in param_value if isinstance(item, str)]
+            case SegmentType.OBJECT:
+                values = [item for item in param_value if isinstance(item, dict)]
+            case SegmentType.BOOLEAN:
+                values = [item for item in param_value if isinstance(item, bool)]
         return build_segment_with_type(parameter_type, values)
-
-    def _transform_number_value(self, value: Any) -> Any:
-        transformed = self._transform_number(value)
-        if transformed is None:
-            return _TRANSFORM_RESULT_UNSET
-        return transformed
-
-    @staticmethod
-    def _transform_boolean_value(value: Any) -> Any:
-        if isinstance(value, (bool, int)):
-            return bool(value)
-        return _TRANSFORM_RESULT_UNSET
-
-    @staticmethod
-    def _transform_boolean_item_value(value: Any) -> Any:
-        if isinstance(value, bool):
-            return value
-        return _TRANSFORM_RESULT_UNSET
-
-    @staticmethod
-    def _transform_string_value(value: Any) -> Any:
-        if isinstance(value, str):
-            return value
-        return _TRANSFORM_RESULT_UNSET
-
-    @staticmethod
-    def _transform_object_value(value: Any) -> Any:
-        if isinstance(value, dict):
-            return value
-        return _TRANSFORM_RESULT_UNSET
 
     @staticmethod
     def _build_default_parameter_value(parameter_type: SegmentType) -> Any:
@@ -964,14 +925,16 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
 
         return result
 
-    def _get_function_calling_prompt_template(
+    def get_function_calling_prompt_template(
         self,
+        *,
         node_data: ParameterExtractorNodeData,
         query: str,
         variable_pool: VariablePool,
         memory: PromptMessageMemory | None,
         max_token_limit: int = 2000,
     ) -> list[LLMNodeChatModelMessage]:
+        """Build the function-calling prompt template for the current request."""
         input_text = query
         memory_str = ""
         instruction = convert_template(
@@ -1000,24 +963,6 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             return [system_prompt_messages, user_prompt_message]
         msg = f"Model mode {node_data.model.mode} not support."
         raise InvalidModelModeError(msg)
-
-    def get_function_calling_prompt_template(
-        self,
-        *,
-        node_data: ParameterExtractorNodeData,
-        query: str,
-        variable_pool: VariablePool,
-        memory: PromptMessageMemory | None,
-        max_token_limit: int = 2000,
-    ) -> list[LLMNodeChatModelMessage]:
-        """Build the function-calling prompt template for the current request."""
-        return self._get_function_calling_prompt_template(
-            node_data=node_data,
-            query=query,
-            variable_pool=variable_pool,
-            memory=memory,
-            max_token_limit=max_token_limit,
-        )
 
     def _get_prompt_engineering_prompt_template(
         self,
@@ -1088,12 +1033,12 @@ class ParameterExtractorNode(Node[ParameterExtractorNodeData]):
             ModelFeature.TOOL_CALL,
             ModelFeature.MULTI_TOOL_CALL,
         )):
-            prompt_template = self._get_function_calling_prompt_template(
-                node_data,
-                query,
-                variable_pool,
-                None,
-                2000,
+            prompt_template = self.get_function_calling_prompt_template(
+                node_data=node_data,
+                query=query,
+                variable_pool=variable_pool,
+                memory=None,
+                max_token_limit=2000,
             )
         else:
             prompt_template = self._get_prompt_engineering_prompt_template(

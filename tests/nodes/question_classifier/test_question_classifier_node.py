@@ -1,6 +1,5 @@
 import inspect
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,12 +15,6 @@ from graphon.nodes.question_classifier.question_classifier_node import llm_utils
 from graphon.runtime.runtime_state import RuntimeState
 
 from ...helpers import build_init_params
-
-
-def _build_question_classifier_dependencies(
-    **kwargs: Any,
-) -> QuestionClassifierNodeDependencies:
-    return QuestionClassifierNodeDependencies(**kwargs)
 
 
 def test_question_classifier_node_data_accepts_optional_label() -> None:
@@ -66,7 +59,7 @@ def test_question_classifier_node_data_defaults_label_to_empty_string() -> None:
     assert not node_data.classes[0].label
 
 
-def _build_question_classifier_node(
+def build_question_classifier_node(
     node_data: QuestionClassifierNodeData,
     *,
     variable_pool: MagicMock,
@@ -126,7 +119,7 @@ def test_question_classifier_constructor_accepts_dependency_bundle(
     )
     prompt_message_serializer = MagicMock()
     prompt_message_serializer.serialize.return_value = ["serialized prompt"]
-    dependencies = _build_question_classifier_dependencies(
+    dependencies = QuestionClassifierNodeDependencies(
         model_instance=model_instance,
         template_renderer=template_renderer,
         llm_file_saver=MagicMock(),
@@ -191,7 +184,7 @@ def test_question_classifier_constructor_rejects_mixed_dependency_inputs() -> No
         "instruction": "Classify the query",
     })
     variable_pool = MagicMock()
-    dependencies = _build_question_classifier_dependencies(
+    dependencies = QuestionClassifierNodeDependencies(
         model_instance=MagicMock(
             provider="openai",
             model_name="gpt-4o",
@@ -260,7 +253,7 @@ def test_question_classifier_run_returns_custom_class_label(
     variable_pool = MagicMock()
     variable_pool.get.return_value = SimpleNamespace(value="Where is my refund?")
     template_renderer = MagicMock()
-    node = _build_question_classifier_node(
+    node = build_question_classifier_node(
         node_data,
         variable_pool=variable_pool,
         template_renderer=template_renderer,
@@ -329,7 +322,7 @@ def test_question_classifier_run_falls_back_to_canonical_class_label(
     variable_pool = MagicMock()
     variable_pool.get.return_value = SimpleNamespace(value="Where is my refund?")
     template_renderer = MagicMock()
-    node = _build_question_classifier_node(
+    node = build_question_classifier_node(
         node_data,
         variable_pool=variable_pool,
         template_renderer=template_renderer,

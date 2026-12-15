@@ -43,19 +43,19 @@ CONVERSATION_VARIABLE_NODE_ID = "conversation"
 # Captured from the runtime-state serializer on main at 1d0f32c, the last
 # version 2 writer. Keeping the bytes fixed prevents current serializers from
 # redefining what this compatibility test considers a historical snapshot.
-_FIXTURES_DIR = Path(__file__).with_name("fixtures")
-_VERSION_2_FULL_GRAPH_SNAPSHOT = (
-    _FIXTURES_DIR / "runtime_state_v2_full_graph.json"
+FIXTURES_DIR = Path(__file__).with_name("fixtures")
+VERSION_2_FULL_GRAPH_SNAPSHOT = (
+    FIXTURES_DIR / "runtime_state_v2_full_graph.json"
 ).read_text()
-_VERSION_2_GRAPH_BUILDER_SNAPSHOT = (
-    _FIXTURES_DIR / "runtime_state_v2_graph_builder.json"
+VERSION_2_GRAPH_BUILDER_SNAPSHOT = (
+    FIXTURES_DIR / "runtime_state_v2_graph_builder.json"
 ).read_text()
-_VERSION_2_UNATTACHED_SNAPSHOT = (
-    _FIXTURES_DIR / "runtime_state_v2_unattached.json"
+VERSION_2_UNATTACHED_SNAPSHOT = (
+    FIXTURES_DIR / "runtime_state_v2_unattached.json"
 ).read_text()
 
 
-class _PrefixedReadyQueue:
+class PrefixedReadyQueue:
     def __init__(self) -> None:
         self._queue = InMemoryReadyQueue()
 
@@ -259,7 +259,7 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
 
     @pytest.mark.parametrize(
         "legacy_snapshot",
-        [_VERSION_2_UNATTACHED_SNAPSHOT, None],
+        [VERSION_2_UNATTACHED_SNAPSHOT, None],
         ids=["version-2", "version-3"],
     )
     def test_snapshot_before_graph_attachment_accepts_rebuilt_graph(
@@ -298,8 +298,8 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
         }
 
     def test_custom_ready_queues_round_trip_with_supplied_factory(self) -> None:
-        ready_queue: ReadyQueue = _PrefixedReadyQueue()
-        deferred_ready_queue: ReadyQueue = _PrefixedReadyQueue()
+        ready_queue: ReadyQueue = PrefixedReadyQueue()
+        deferred_ready_queue: ReadyQueue = PrefixedReadyQueue()
         state = RuntimeState(
             workflow_id="workflow",
             variable_pool=VariablePool(),
@@ -314,10 +314,10 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
 
         restored = RuntimeState.from_snapshot(
             state.dumps(),
-            ready_queue_factory=_PrefixedReadyQueue,
+            ready_queue_factory=PrefixedReadyQueue,
         )
 
-        assert isinstance(restored.ready_queue, _PrefixedReadyQueue)
+        assert isinstance(restored.ready_queue, PrefixedReadyQueue)
         assert restored.ready_queue.take_all() == [live_task]
         assert restored.take_deferred_ready_tasks() == [deferred_task]
 
@@ -455,7 +455,7 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
         version 2 state is a full-graph map keyed by global positional IDs; graph
         attachment must select only the root entry before writing version 3.
         """
-        restored = RuntimeState.from_snapshot(_VERSION_2_FULL_GRAPH_SNAPSHOT)
+        restored = RuntimeState.from_snapshot(VERSION_2_FULL_GRAPH_SNAPSHOT)
 
         with pytest.raises(
             RuntimeError,
@@ -513,7 +513,7 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
         graph = Graph.new().add_root(root).add_node(end).build()
         assert graph.graph_config is None
 
-        restored = RuntimeState.from_snapshot(_VERSION_2_GRAPH_BUILDER_SNAPSHOT)
+        restored = RuntimeState.from_snapshot(VERSION_2_GRAPH_BUILDER_SNAPSHOT)
         restored.attach_graph(graph)
 
         assert json.loads(restored.dumps())["version"] == "3.0"
@@ -525,7 +525,7 @@ class TestRuntimeState:  # ruff:ignore[too-many-public-methods]
         self,
     ) -> None:
         """Leave legacy state retryable when the rebuilt root graph does not match."""
-        restored = RuntimeState.from_snapshot(_VERSION_2_GRAPH_BUILDER_SNAPSHOT)
+        restored = RuntimeState.from_snapshot(VERSION_2_GRAPH_BUILDER_SNAPSHOT)
         graph_config = {
             "nodes": [
                 {"id": "start", "data": {}},

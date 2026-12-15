@@ -5,11 +5,11 @@ from graphon.file.enums import (
     FileTransferMethod,
     FileType,
 )
-from graphon.file.models import File, _FileConstructorConflictError
+from graphon.file.models import File, FileIdentityConflictError
 
 from ..helpers import build_file_reference
 
-_HISTORICAL_FILE_JSON_FROM_749751D_PARENT = """{
+HISTORICAL_FILE_JSON_FROM_749751D_PARENT = """{
   "dify_model_identity": "__dify__file__",
   "id": "message-file-id",
   "type": "document",
@@ -23,7 +23,7 @@ _HISTORICAL_FILE_JSON_FROM_749751D_PARENT = """{
 }"""
 
 
-def _build_local_file(*, reference: str, storage_key: str | None = None) -> File:
+def build_local_file(*, reference: str, storage_key: str | None = None) -> File:
     return File(
         file_id="file-id",
         file_type=FileType.DOCUMENT,
@@ -43,7 +43,7 @@ def test_file_exposes_legacy_aliases_from_opaque_reference() -> None:
         storage_key="files/report.pdf",
     )
 
-    file = _build_local_file(reference=reference)
+    file = build_local_file(reference=reference)
 
     assert file.reference == reference
     assert file.related_id == "upload-file-id"
@@ -51,7 +51,7 @@ def test_file_exposes_legacy_aliases_from_opaque_reference() -> None:
 
 
 def test_file_falls_back_to_raw_reference_when_opaque_reference_is_invalid() -> None:
-    file = _build_local_file(
+    file = build_local_file(
         reference="dify-file-ref:not-base64",
         storage_key="fallback-key",
     )
@@ -67,7 +67,7 @@ def test_file_to_dict_keeps_reference_and_legacy_related_id(
         record_id="upload-file-id",
         storage_key="files/report.pdf",
     )
-    file = _build_local_file(reference=reference)
+    file = build_local_file(reference=reference)
 
     def fake_resolve_file_url(_file: File, *, for_external: bool = True) -> str:
         _ = for_external
@@ -87,7 +87,7 @@ def test_file_to_dict_keeps_reference_and_legacy_related_id(
 
 
 def test_file_related_id_setter_updates_reference_alias() -> None:
-    file = _build_local_file(reference="upload-file-id", storage_key="files/report.pdf")
+    file = build_local_file(reference="upload-file-id", storage_key="files/report.pdf")
 
     file.related_id = "replacement-upload-id"
 
@@ -96,7 +96,7 @@ def test_file_related_id_setter_updates_reference_alias() -> None:
 
 
 def test_file_model_validate_accepts_historical_payload_from_749751d_parent() -> None:
-    restored = File.model_validate_json(_HISTORICAL_FILE_JSON_FROM_749751D_PARENT)
+    restored = File.model_validate_json(HISTORICAL_FILE_JSON_FROM_749751D_PARENT)
 
     assert restored.id == "message-file-id"
     assert restored.type == FileType.DOCUMENT
@@ -104,9 +104,7 @@ def test_file_model_validate_accepts_historical_payload_from_749751d_parent() ->
 
 
 def test_file_constructor_rejects_conflicting_identity_kwargs() -> None:
-    with pytest.raises(
-        _FileConstructorConflictError, match="Conflicting file identifiers"
-    ):
+    with pytest.raises(FileIdentityConflictError, match="Conflicting file identifiers"):
         File(
             id="message-file-id",
             file_id="other-file-id",

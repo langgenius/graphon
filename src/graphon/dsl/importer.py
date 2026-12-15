@@ -34,7 +34,11 @@ from .entities import (
     PluginDependencyType,
 )
 from .errors import DslError
-from .node_factory import SUPPORTED_DEFAULT_FACTORY_NODE_TYPES, SlimDslNodeFactory
+from .node_factory import (
+    SUPPORTED_DEFAULT_FACTORY_NODE_TYPES,
+    SlimDslNodeFactory,
+    canonical_vendor,
+)
 
 
 class _DslKey(StrEnum):
@@ -53,23 +57,6 @@ _CONFIG_ONLY_DIFY_APP_MODES = frozenset((
     "agent-chat",
     "channel",
 ))
-
-
-def _dsl_error(
-    message: str,
-    *,
-    code: str,
-    path: str | None = None,
-    kind: str | None = None,
-    details: Mapping[str, Any] | None = None,
-) -> DslError:
-    return DslError(
-        message,
-        code=code,
-        path=path,
-        kind=kind,
-        details=details,
-    )
 
 
 def inspect(
@@ -100,13 +87,13 @@ def loads(
 ) -> Engine:
     plan = inspect(dsl, source_kind=source_kind)
     if plan.load_status == LoadStatus.UNSUPPORTED:
-        raise _dsl_error(
+        raise DslError(
             plan.load_reason or "DSL cannot be loaded.",
             code="plan.unsupported",
             kind=plan.document.kind,
         )
     if plan.load_status == LoadStatus.FAILED:
-        raise _dsl_error(
+        raise DslError(
             plan.load_reason or "DSL import failed.",
             code="plan.failed",
             kind=plan.document.kind,
@@ -115,7 +102,7 @@ def loads(
     graph_config = plan.document.graph_config
     if graph_config is None:
         msg = "DSL does not contain an executable graph."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.missing",
             kind=plan.document.kind,
@@ -158,14 +145,14 @@ def loads(
     except DslError:
         raise
     except GraphValidationError as error:
-        raise _dsl_error(
+        raise DslError(
             str(error),
             code="graph.validation_failed",
             kind=plan.document.kind,
             details={"issues": [asdict(issue) for issue in error.issues]},
         ) from error
     except Exception as error:
-        raise _dsl_error(
+        raise DslError(
             str(error),
             code="graph.build_failed",
             kind=plan.document.kind,
@@ -193,14 +180,14 @@ def _parse_credentials(
             return DslCredentials.model_validate(credentials)
     except ValidationError as error:
         msg = "Invalid credentials JSON."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="credentials.invalid",
             path="/credentials",
         ) from error
 
     msg = "Credentials must be a JSON object or JSON string."
-    raise _dsl_error(
+    raise DslError(
         msg,
         code="credentials.expected_json",
         path="/credentials",
@@ -213,13 +200,13 @@ def _parse_yaml(dsl: str) -> dict[str, Any]:
         loaded = yaml.safe_load(dsl)
     except yaml.YAMLError as error:
         msg = "Invalid YAML DSL."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="parse.invalid_yaml",
         ) from error
     if not isinstance(loaded, dict):
         msg = "DSL content must be a mapping."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="parse.expected_mapping",
         )
@@ -235,7 +222,7 @@ def _resolve_kind(
     if source_kind is not None:
         if actual_kind != source_kind:
             msg = "DSL kind does not match requested source kind."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="kind.mismatch",
                 path="/kind",
@@ -249,7 +236,7 @@ def _resolve_kind(
 def _kind_from_value(kind: object) -> DslKind:
     if not isinstance(kind, str) or not kind:
         msg = "DSL kind is required."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="kind.missing",
             path="/kind",
@@ -258,7 +245,7 @@ def _kind_from_value(kind: object) -> DslKind:
         return DslKind(kind)
     except ValueError:
         msg = f"Unsupported DSL kind: {kind}"
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="kind.unsupported",
             path="/kind",
@@ -292,7 +279,7 @@ def _build_dify_app_plan(payload: Mapping[str, Any]) -> DslImportPlan:
     app = payload.get(_DslKey.APP)
     if not isinstance(app, Mapping):
         msg = "Dify app DSL must contain an app mapping."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="kind.missing_app",
             path="/app",
@@ -317,7 +304,7 @@ def _build_dify_app_plan(payload: Mapping[str, Any]) -> DslImportPlan:
     workflow = payload.get(_DslKey.WORKFLOW)
     if not isinstance(workflow, Mapping):
         msg = "Dify workflow app DSL must contain a workflow mapping."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.missing_workflow",
             path="/workflow",
@@ -326,7 +313,7 @@ def _build_dify_app_plan(payload: Mapping[str, Any]) -> DslImportPlan:
     graph = workflow.get(_DslKey.GRAPH)
     if not isinstance(graph, Mapping):
         msg = "Dify workflow app DSL must contain workflow.graph."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.missing",
             path="/workflow/graph",
@@ -399,7 +386,7 @@ def _extract_graphon_graph(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     ):
         return workflow[_DslKey.GRAPH]
     msg = "Graphon workflow DSL must contain graph_config or graph."
-    raise _dsl_error(
+    raise DslError(
         msg,
         code="graph.missing",
         kind=DslKind.GRAPH,
@@ -447,7 +434,7 @@ def _normalize_runtime_variables(
         return []
     if not isinstance(raw_variables, list):
         msg = "Runtime variables must be a list."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="runtime_variables.invalid",
             path=path,
@@ -460,7 +447,7 @@ def _normalize_runtime_variables(
         variable_path = f"{path}/{index}"
         if not isinstance(raw_variable, Mapping):
             msg = "Runtime variable must be a mapping."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="runtime_variables.invalid_item",
                 path=variable_path,
@@ -471,7 +458,7 @@ def _normalize_runtime_variables(
         name = variable.get("name")
         if not isinstance(name, str) or not name:
             msg = "Runtime variable name must be a non-empty string."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="runtime_variables.invalid_name",
                 path=f"{variable_path}/name",
@@ -530,7 +517,7 @@ def _unsupported_http_request_reason(data: Mapping[str, Any]) -> str | None:
 def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
     if not isinstance(nodes, list):
         msg = "Graph nodes must be a list."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.invalid_nodes",
             path="/workflow/graph/nodes",
@@ -543,7 +530,7 @@ def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
         path = f"/workflow/graph/nodes/{index}"
         if not isinstance(node, Mapping):
             msg = "Graph node must be a mapping."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_node",
                 path=path,
@@ -555,7 +542,7 @@ def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
         node_id = node_mapping.get("id")
         if not isinstance(node_id, str) or not node_id:
             msg = "Graph node id must be a non-empty string."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_node_id",
                 path=f"{path}/id",
@@ -563,7 +550,7 @@ def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
             )
         if node_id in seen:
             msg = f"Duplicate graph node id: {node_id}"
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.duplicate_node_id",
                 path=f"{path}/id",
@@ -574,7 +561,7 @@ def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
         data = node_mapping.get("data")
         if not isinstance(data, Mapping):
             msg = "Graph node data must be a mapping."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_node_data",
                 path=f"{path}/data",
@@ -583,7 +570,7 @@ def _normalize_nodes(nodes: object, *, kind: DslKind) -> list[dict[str, Any]]:
         node_type = data.get("type")
         if not isinstance(node_type, str) or not node_type:
             msg = "Graph node data.type must be a non-empty string."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_node_type",
                 path=f"{path}/data/type",
@@ -607,15 +594,8 @@ def _normalize_node_data(data: dict[str, Any]) -> None:
             normalized_model = dict(model)
             provider = normalized_model.get("provider")
             if isinstance(provider, str) and provider:
-                normalized_model["provider"] = _canonical_vendor(provider)
+                normalized_model["provider"] = canonical_vendor(provider)
             data["model"] = normalized_model
-
-
-def _canonical_vendor(provider: str | None) -> str | None:
-    if not provider:
-        return None
-    parts = [part for part in provider.split("/") if part]
-    return parts[-1] if parts else provider
 
 
 def _node_owner_for_edge_validation(
@@ -649,7 +629,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
         return []
     if not isinstance(edges, list):
         msg = "Graph edges must be a list."
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.invalid_edges",
             path="/workflow/graph/edges",
@@ -675,7 +655,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
         path = f"/workflow/graph/edges/{index}"
         if not isinstance(edge, Mapping):
             msg = "Graph edge must be a mapping."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_edge",
                 path=path,
@@ -686,7 +666,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
         target = edge_mapping.get("target")
         if not isinstance(source, str) or not isinstance(target, str):
             msg = "Graph edge source and target must be strings."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.invalid_edge_endpoint",
                 path=path,
@@ -694,7 +674,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
             )
         if source not in node_types or target not in node_types:
             msg = "Graph edge references an unknown node."
-            raise _dsl_error(
+            raise DslError(
                 msg,
                 code="graph.edge_unknown_node",
                 path=path,
@@ -705,7 +685,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
             edge_id = edge_mapping["id"]
             if not isinstance(edge_id, str) or not edge_id:
                 msg = "Graph edge id must be a non-empty string."
-                raise _dsl_error(
+                raise DslError(
                     msg,
                     code="graph.invalid_edge_id",
                     path=f"{path}/id",
@@ -716,7 +696,7 @@ def _normalize_edges(  # ruff:ignore[complex-structure]
                 scoped_edge_id = (source_owner, edge_id)
                 if scoped_edge_id in seen_edge_ids:
                     msg = f"Duplicate graph edge id: {edge_id}"
-                    raise _dsl_error(
+                    raise DslError(
                         msg,
                         code="graph.duplicate_edge_id",
                         path=f"{path}/id",
@@ -828,7 +808,7 @@ def _select_root_node_id(graph_config: Mapping[str, Any]) -> str:
         msg = (
             "DSL graph must contain exactly one start node unless root_node_id is set."
         )
-        raise _dsl_error(
+        raise DslError(
             msg,
             code="graph.root_ambiguous",
             details={"root_node_candidates": candidates},

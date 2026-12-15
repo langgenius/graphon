@@ -37,19 +37,19 @@ def _get_value_without_resolving_file_url(
 
 
 @dataclass
-class _SourceStream:
+class SourceStream:
     events: list[NodeRunStreamChunkEvent] = field(default_factory=list)
     closed: bool = False
 
 
 @dataclass
-class _ResponseSession:
+class ResponseSession:
     """Streaming cursor for one response node template."""
 
     node_id: str
     template: Template
     index: int = 0
-    segment_streams: dict[int, _SourceStream] = field(default_factory=dict)
+    segment_streams: dict[int, SourceStream] = field(default_factory=dict)
     segment_positions: dict[int, int] = field(default_factory=dict)
     emitted: bool = False
     answer_text: str | None = None
@@ -57,7 +57,7 @@ class _ResponseSession:
     default_pending: bool = False
 
     @classmethod
-    def from_node(cls, node: NodeProtocol) -> _ResponseSession:
+    def from_node(cls, node: NodeProtocol) -> ResponseSession:
         get_streaming_template = getattr(node, "get_streaming_template", None)
         if not callable(get_streaming_template):
             msg = (
@@ -139,7 +139,7 @@ class _ResponseSession:
 
 
 @dataclass
-class _StreamBuffers:
+class StreamBuffers:
     """Buffered stream chunks plus per-selector read cursors."""
 
     events: dict[Selector, list[NodeRunStreamChunkEvent]] = field(default_factory=dict)
@@ -153,7 +153,7 @@ class _StreamBuffers:
         buffers: Sequence[StreamBufferState],
         positions: Sequence[StreamPositionState],
         closed_selectors: Sequence[Selector],
-    ) -> _StreamBuffers:
+    ) -> StreamBuffers:
         stream_buffers = cls(
             events={
                 tuple(buffer.selector): [
@@ -240,19 +240,19 @@ class _StreamBuffers:
 
 
 @dataclass
-class _TemplateStream:
+class TemplateStream:
     """Source buffers and identities used to drain response templates."""
 
-    stream_buffers: _StreamBuffers = field(default_factory=_StreamBuffers)
+    stream_buffers: StreamBuffers = field(default_factory=StreamBuffers)
     node_execution_ids: dict[str, str] = field(default_factory=dict)
     frame_id: str = ROOT_FRAME_ID
     container_id: str = ""
     skipped_node_ids: set[str] | None = None
     skipped_outer_node_ids: frozenset[str] = frozenset()
-    source_streams: dict[tuple[str, int, Selector], _SourceStream] = field(
+    source_streams: dict[tuple[str, int, Selector], SourceStream] = field(
         default_factory=dict
     )
-    latest_streams: dict[Selector, _SourceStream] = field(default_factory=dict)
+    latest_streams: dict[Selector, SourceStream] = field(default_factory=dict)
     finished_node_ids: set[str] = field(default_factory=set)
     frame_finished: bool = False
 
@@ -265,7 +265,7 @@ class _TemplateStream:
         selector = tuple(event.selector)
         key = (event.id, event.retry_index, selector)
         if key not in self.source_streams:
-            self.source_streams[key] = _SourceStream()
+            self.source_streams[key] = SourceStream()
             self.latest_streams[selector] = self.source_streams[key]
         source = self.source_streams[key]
         if not source.closed:
@@ -301,7 +301,7 @@ class _TemplateStream:
             source.closed = True
 
     def clear(self) -> None:
-        self.stream_buffers = _StreamBuffers()
+        self.stream_buffers = StreamBuffers()
         self.source_streams.clear()
         self.latest_streams.clear()
 
@@ -312,7 +312,7 @@ class _TemplateStream:
         return bool(node and node.state == NodeState.SKIPPED)
 
     def finish_response(
-        self, session: _ResponseSession, *, graph: GraphProtocol
+        self, session: ResponseSession, *, graph: GraphProtocol
     ) -> list[NodeRunStreamChunkEvent]:
         if (
             self.frame_id == ROOT_FRAME_ID
@@ -332,7 +332,7 @@ class _TemplateStream:
 
     def flush(
         self,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
@@ -406,7 +406,7 @@ class _TemplateStream:
     def _read_child_variable_chunks(
         self,
         segment: VariableSegment,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
@@ -464,7 +464,7 @@ class _TemplateStream:
             graph=graph,
         )
         # Rebuilding a hidden retry must preserve other already-read values.
-        session.segment_streams[session.index] = _SourceStream(
+        session.segment_streams[session.index] = SourceStream(
             events=[event], closed=True
         )
         session.segment_positions[session.index] = 1
@@ -474,7 +474,7 @@ class _TemplateStream:
         self,
         value: FileSegment | ArrayFileSegment,
         segment: VariableSegment,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
@@ -503,13 +503,13 @@ class _TemplateStream:
             if graph.nodes[session.node_id].node_type != BuiltinNodeTypes.ANSWER:
                 raise
             # Wait for the node's rendered answer or handled failure.
-            session.segment_streams[session.index] = _SourceStream()
+            session.segment_streams[session.index] = SourceStream()
             return None
         return text
 
     def _should_defer_file_rendering(
         self,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
@@ -548,7 +548,7 @@ class _TemplateStream:
     def _create_child_response_chunk(
         self,
         event: NodeRunStreamChunkEvent,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
     ) -> NodeRunStreamChunkEvent:
@@ -565,7 +565,7 @@ class _TemplateStream:
     def _read_root_variable_chunks(
         self,
         segment: VariableSegment,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
         variable_pool: ReadOnlyVariablePool,
@@ -632,7 +632,7 @@ class _TemplateStream:
     def _create_response_text_chunks(
         self,
         text: str,
-        session: _ResponseSession,
+        session: ResponseSession,
         *,
         graph: GraphProtocol,
     ) -> list[NodeRunStreamChunkEvent]:

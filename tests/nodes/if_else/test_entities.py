@@ -5,7 +5,7 @@ from graphon.nodes.if_else.if_else_node import IfElseNode
 from graphon.utils.condition.entities import Condition
 
 
-def _condition(selector: list[str], value: str) -> Condition:
+def make_condition(selector: list[str], value: str) -> Condition:
     return Condition(
         variable_selector=selector,
         comparison_operator="is",
@@ -13,7 +13,7 @@ def _condition(selector: list[str], value: str) -> Condition:
     )
 
 
-def _extract_variable_mapping(
+def extract_variable_mapping(
     node_data: IfElseNodeData,
 ) -> dict[str, Sequence[str]]:
     return dict(
@@ -29,7 +29,7 @@ def _extract_variable_mapping(
 
 class TestIfElseNodeDataIterCases:
     def test_iter_cases_normalizes_legacy_conditions(self) -> None:
-        condition = _condition(["start", "flag"], "yes")
+        condition = make_condition(["start", "flag"], "yes")
         node_data = IfElseNodeData(
             logical_operator="or",
             conditions=[condition],
@@ -43,8 +43,8 @@ class TestIfElseNodeDataIterCases:
         assert cases[0].conditions == [condition]
 
     def test_iter_cases_preserves_explicit_cases(self) -> None:
-        legacy_condition = _condition(["legacy", "flag"], "legacy")
-        case_condition = _condition(["cases", "flag"], "case")
+        legacy_condition = make_condition(["legacy", "flag"], "legacy")
+        case_condition = make_condition(["cases", "flag"], "case")
         explicit_case = IfElseNodeData.Case(
             case_id="explicit",
             logical_operator="and",
@@ -60,7 +60,7 @@ class TestIfElseNodeDataIterCases:
 
     def test_iter_cases_preserves_explicit_empty_cases(self) -> None:
         node_data = IfElseNodeData(
-            conditions=[_condition(["legacy", "flag"], "legacy")],
+            conditions=[make_condition(["legacy", "flag"], "legacy")],
             cases=[],
         )
 
@@ -70,26 +70,26 @@ class TestIfElseNodeDataIterCases:
 class TestIfElseNodeVariableMapping:
     def test_extract_variable_mapping_includes_legacy_conditions(self) -> None:
         node_data = IfElseNodeData(
-            conditions=[_condition(["start", "flag"], "yes")],
+            conditions=[make_condition(["start", "flag"], "yes")],
         )
 
-        assert _extract_variable_mapping(node_data) == {
+        assert extract_variable_mapping(node_data) == {
             "if-node.#start.flag#": ["start", "flag"],
         }
 
     def test_extract_variable_mapping_uses_cases_when_present(self) -> None:
         node_data = IfElseNodeData(
-            conditions=[_condition(["legacy", "flag"], "legacy")],
+            conditions=[make_condition(["legacy", "flag"], "legacy")],
             cases=[
                 IfElseNodeData.Case(
                     case_id="explicit",
                     logical_operator="and",
-                    conditions=[_condition(["cases", "flag"], "case")],
+                    conditions=[make_condition(["cases", "flag"], "case")],
                 )
             ],
         )
 
-        assert _extract_variable_mapping(node_data) == {
+        assert extract_variable_mapping(node_data) == {
             "if-node.#cases.flag#": ["cases", "flag"],
         }
 
@@ -97,8 +97,8 @@ class TestIfElseNodeVariableMapping:
         self,
     ) -> None:
         node_data = IfElseNodeData(
-            conditions=[_condition(["legacy", "flag"], "legacy")],
+            conditions=[make_condition(["legacy", "flag"], "legacy")],
             cases=[],
         )
 
-        assert _extract_variable_mapping(node_data) == {}
+        assert extract_variable_mapping(node_data) == {}

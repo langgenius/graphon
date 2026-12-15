@@ -18,37 +18,6 @@ from .entities import Condition, SubCondition, SupportedComparisonOperator
 
 _FILE_SUB_CONDITION_OPERATORS = frozenset(("contains", "not contains", "all of"))
 _EXISTENCE_OPERATORS = frozenset(("exists", "not exists"))
-_CONDITION_EVALUATOR_NAMES: dict[SupportedComparisonOperator, str] = {
-    "contains": "_assert_contains",
-    "not contains": "_assert_not_contains",
-    "start with": "_assert_start_with",
-    "end with": "_assert_end_with",
-    "is": "_assert_is",
-    "is not": "_assert_is_not",
-    "empty": "_assert_empty",
-    "not empty": "_assert_not_empty",
-    "=": "_assert_equal",
-    "≠": "_assert_not_equal",
-    ">": "_assert_greater_than",
-    "<": "_assert_less_than",
-    "≥": "_assert_greater_than_or_equal",
-    "≤": "_assert_less_than_or_equal",
-    "null": "_assert_null",
-    "not null": "_assert_not_null",
-    "in": "_assert_in",
-    "not in": "_assert_not_in",
-    "all of": "_evaluate_all_of_condition",
-    "exists": "_assert_exists",
-    "not exists": "_assert_not_exists",
-}
-_UNARY_CONDITION_OPERATORS = frozenset((
-    "empty",
-    "not empty",
-    "null",
-    "not null",
-    "exists",
-    "not exists",
-))
 
 
 def _convert_to_bool(value: Any) -> bool:
@@ -93,7 +62,7 @@ class ConditionProcessor:
                 raise ValueError(msg)
 
             if (
-                _is_array_file_segment(variable)
+                isinstance(variable, ArrayFileSegment)
                 and condition.comparison_operator in _FILE_SUB_CONDITION_OPERATORS
             ):
                 # check sub conditions
@@ -148,18 +117,19 @@ def _evaluate_condition(
     value: Any,
     expected: str | Sequence[str] | bool | Sequence[bool] | None,
 ) -> bool:
-    evaluator_name = _CONDITION_EVALUATOR_NAMES.get(operator)
-    if evaluator_name is None:
+    if operator == "empty":
+        return not value
+    if operator == "not empty":
+        return bool(value)
+    if operator in {"null", "not exists"}:
+        return value is None
+    if operator in {"not null", "exists"}:
+        return value is not None
+    compare = _COMPARISONS.get(operator)
+    if compare is None:
         msg = f"Unsupported operator: {operator}"
         raise ValueError(msg)
-    evaluator: Callable[..., bool] = globals()[evaluator_name]
-    if operator in _UNARY_CONDITION_OPERATORS:
-        return evaluator(value=value)
-    return evaluator(value=value, expected=expected)
-
-
-def _is_array_file_segment(variable: object) -> TypeIs[ArrayFileSegment]:
-    return isinstance(variable, ArrayFileSegment)
+    return compare(value=value, expected=expected)
 
 
 def _is_string_sequence(value: object) -> TypeIs[Sequence[str]]:
@@ -209,23 +179,23 @@ def _prepare_expected_value(
     raise TypeError(msg)
 
 
-def _evaluate_all_of_condition(*, value: Any, expected: Any) -> bool:
+def _contains_all(*, value: Any, expected: Any) -> bool:
     match expected:
         case list() if all(isinstance(item, str) for item in expected):
             str_list: list[str] = [item for item in expected if isinstance(item, str)]
-            result = _assert_all_of(value=value, expected=str_list)
+            result = _contains_all_strings(value=value, expected=str_list)
         case list() if all(isinstance(item, bool) for item in expected):
             bool_list: list[bool] = [
                 item for item in expected if isinstance(item, bool)
             ]
-            result = _assert_all_of_bool(value=value, expected=bool_list)
+            result = _contains_all_booleans(value=value, expected=bool_list)
         case _:
             msg = "all of operator expects homogeneous list of strings or booleans"
             raise ValueError(msg)
     return result
 
 
-def _assert_contains(*, value: Any, expected: Any) -> bool:
+def _contains(*, value: Any, expected: Any) -> bool:
     if not value:
         return False
 
@@ -245,7 +215,7 @@ def _assert_contains(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_not_contains(*, value: Any, expected: Any) -> bool:
+def _does_not_contain(*, value: Any, expected: Any) -> bool:
     if not value:
         return True
 
@@ -265,7 +235,7 @@ def _assert_not_contains(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_start_with(*, value: Any, expected: Any) -> bool:
+def _starts_with(*, value: Any, expected: Any) -> bool:
     if not value:
         return False
 
@@ -278,7 +248,7 @@ def _assert_start_with(*, value: Any, expected: Any) -> bool:
     return value.startswith(expected)
 
 
-def _assert_end_with(*, value: Any, expected: Any) -> bool:
+def _ends_with(*, value: Any, expected: Any) -> bool:
     if not value:
         return False
 
@@ -291,7 +261,7 @@ def _assert_end_with(*, value: Any, expected: Any) -> bool:
     return value.endswith(expected)
 
 
-def _assert_is(*, value: Any, expected: Any) -> bool:
+def _matches(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -304,7 +274,7 @@ def _assert_is(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_is_not(*, value: Any, expected: Any) -> bool:
+def _does_not_match(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -315,14 +285,6 @@ def _assert_is_not(*, value: Any, expected: Any) -> bool:
             msg = "Invalid actual value type: string or boolean"
             raise ValueError(msg)
     return result
-
-
-def _assert_empty(*, value: Any) -> bool:
-    return not value
-
-
-def _assert_not_empty(*, value: Any) -> bool:
-    return bool(value)
 
 
 def _normalize_numeric_values(
@@ -400,7 +362,7 @@ def _normalize_numeric_equality_expected(*, value: Any, expected: Any) -> Any:
     return normalized_expected
 
 
-def _assert_equal(*, value: Any, expected: Any) -> bool:
+def _numeric_equal(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -411,7 +373,7 @@ def _assert_equal(*, value: Any, expected: Any) -> bool:
     return value == normalized_expected
 
 
-def _assert_not_equal(*, value: Any, expected: Any) -> bool:
+def _numeric_not_equal(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -422,7 +384,7 @@ def _assert_not_equal(*, value: Any, expected: Any) -> bool:
     return value != normalized_expected
 
 
-def _assert_greater_than(*, value: Any, expected: Any) -> bool:
+def _greater_than(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -439,7 +401,7 @@ def _assert_greater_than(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_less_than(*, value: Any, expected: Any) -> bool:
+def _less_than(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -456,7 +418,7 @@ def _assert_less_than(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_greater_than_or_equal(*, value: Any, expected: Any) -> bool:
+def _greater_than_or_equal(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -473,7 +435,7 @@ def _assert_greater_than_or_equal(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_less_than_or_equal(*, value: Any, expected: Any) -> bool:
+def _less_than_or_equal(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -490,15 +452,7 @@ def _assert_less_than_or_equal(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_null(*, value: Any) -> bool:
-    return value is None
-
-
-def _assert_not_null(*, value: Any) -> bool:
-    return value is not None
-
-
-def _assert_in(*, value: Any, expected: Any) -> bool:
+def _is_in(*, value: Any, expected: Any) -> bool:
     if value is None:
         return False
 
@@ -511,7 +465,7 @@ def _assert_in(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_not_in(*, value: Any, expected: Any) -> bool:
+def _is_not_in(*, value: Any, expected: Any) -> bool:
     if value is None:
         return True
 
@@ -524,7 +478,7 @@ def _assert_not_in(*, value: Any, expected: Any) -> bool:
     return result
 
 
-def _assert_all_of(*, value: Any, expected: Sequence[str]) -> bool:
+def _contains_all_strings(*, value: Any, expected: Sequence[str]) -> bool:
     if not value:
         return False
 
@@ -536,7 +490,7 @@ def _assert_all_of(*, value: Any, expected: Sequence[str]) -> bool:
     return result
 
 
-def _assert_all_of_bool(*, value: Any, expected: Sequence[bool]) -> bool:
+def _contains_all_booleans(*, value: Any, expected: Sequence[bool]) -> bool:
     if not value:
         return False
 
@@ -548,12 +502,23 @@ def _assert_all_of_bool(*, value: Any, expected: Sequence[bool]) -> bool:
     return result
 
 
-def _assert_exists(*, value: Any) -> bool:
-    return value is not None
-
-
-def _assert_not_exists(*, value: Any) -> bool:
-    return value is None
+_COMPARISONS: dict[SupportedComparisonOperator, Callable[..., bool]] = {
+    "contains": _contains,
+    "not contains": _does_not_contain,
+    "start with": _starts_with,
+    "end with": _ends_with,
+    "is": _matches,
+    "is not": _does_not_match,
+    "=": _numeric_equal,
+    "≠": _numeric_not_equal,
+    ">": _greater_than,
+    "<": _less_than,
+    "≥": _greater_than_or_equal,
+    "≤": _less_than_or_equal,
+    "in": _is_in,
+    "not in": _is_not_in,
+    "all of": _contains_all,
+}
 
 
 def _process_sub_conditions(

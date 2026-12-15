@@ -64,6 +64,7 @@ public surface.
   For polling, subclass [`graphon.protocols.LLMPollingCapableProtocol`](../src/graphon/nodes/llm/runtime_protocols.py).
   See the [LLM node tests](../tests/nodes/llm/test_node.py) for polling
   completion and reasoning separation.
+  For `ParameterExtractorNode`, pass [`ParameterExtractorNodeDependencies`](../src/graphon/nodes/parameter_extractor/__init__.py) as `dependencies` to supply the model, prompt serializer, and optional memory together.
 - **Files and HTTP:** use the [file binding guidance](../ARCHITECTURE.md#state-and-execution-invariants)
   when wiring engines, filters, or host rendering. Node-specific ports live in
   [nodes/protocols.py](../src/graphon/nodes/protocols.py); generated LLM files use
@@ -96,11 +97,10 @@ Start with the mapped test file, for example:
 uv run pytest tests/dsl/test_node_factory.py -k http_request -n 0
 ```
 
-See [pytest defaults](../pyproject.toml) when adjusting test execution. Reuse
-[test builders](../tests/helpers/builders.py) for runtime inputs and variable pools;
-[workflow helpers](../tests/helpers/workflow_events.py) provide mocked Slim responses,
-event paths, and final output assertions. For live integration setup, use the
-[Slim example guide](../examples/slim_llm/README.md).
+See [pytest defaults](../pyproject.toml) when adjusting test execution.
+Reuse [runtime builders](../tests/helpers/builders.py) for inputs and variable pools and [graph builders](../tests/helpers/graphs.py) for workflow DSL.
+[Workflow helpers](../tests/helpers/workflow_events.py) provide mocked Slim responses, event paths, and final outputs.
+For live integration setup, use the [Slim example guide](../examples/slim_llm/README.md).
 
 Before handoff, follow [validation](../CONTRIBUTING.md#testing-and-validation)
 and the [independent review sequence](../CONTRIBUTING.md#context-free-reviews).

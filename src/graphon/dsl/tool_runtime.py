@@ -64,7 +64,7 @@ type SlimActionInvoker = Callable[
 
 
 @dataclass(frozen=True, slots=True)
-class _SlimToolParameter:
+class SlimToolParameter:
     name: str
     required: bool = False
     form: SlimToolParameterForm = SlimToolParameterForm.LLM
@@ -73,7 +73,7 @@ class _SlimToolParameter:
     options: tuple[Mapping[str, Any], ...] = ()
 
     @classmethod
-    def from_mapping(cls, parameter: Mapping[str, Any]) -> _SlimToolParameter:
+    def from_mapping(cls, parameter: Mapping[str, Any]) -> SlimToolParameter:
         name = parameter.get("name")
         if not isinstance(name, str) or not name:
             msg = "Slim tool parameter is missing a name."
@@ -103,8 +103,8 @@ class _SlimToolParameter:
 
 
 @dataclass(frozen=True, slots=True)
-class _SlimToolDeclaration:
-    parameters: tuple[_SlimToolParameter, ...] = ()
+class SlimToolDeclaration:
+    parameters: tuple[SlimToolParameter, ...] = ()
     has_runtime_parameters: bool = False
 
 
@@ -116,7 +116,7 @@ class _SlimPreparedTool:
     tool_name: str
     credentials: Mapping[str, Any]
     credential_type: str
-    parameters: tuple[_SlimToolParameter, ...]
+    parameters: tuple[SlimToolParameter, ...]
     form_values: Mapping[str, Any]
 
 
@@ -192,7 +192,7 @@ class _SlimToolParameterResolver:
     def resolve_form_values(
         self,
         *,
-        parameters: Sequence[_SlimToolParameter],
+        parameters: Sequence[SlimToolParameter],
         tool_configurations: Mapping[str, Any],
     ) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -215,7 +215,7 @@ class _SlimToolParameterResolver:
     def _resolve_configured_value(
         self,
         *,
-        parameter: _SlimToolParameter,
+        parameter: SlimToolParameter,
         raw_config: Any,
     ) -> Any:
         selector_value = _extract_selector_value(
@@ -383,7 +383,7 @@ class SlimToolNodeRuntime(ToolNodeRuntimeProtocol):
     def _load_tool_parameters(
         self,
         node_data: ToolNodeData,
-    ) -> tuple[_SlimToolParameter, ...]:
+    ) -> tuple[SlimToolParameter, ...]:
         declaration = self._load_tool_declaration()
         if declaration.has_runtime_parameters:
             dynamic_parameters = self._load_dynamic_tool_parameters()
@@ -395,9 +395,9 @@ class SlimToolNodeRuntime(ToolNodeRuntimeProtocol):
 
         return _parameters_from_node_data(node_data)
 
-    def _load_tool_declaration(self) -> _SlimToolDeclaration:
+    def _load_tool_declaration(self) -> SlimToolDeclaration:
         if self.action_invoker is not None:
-            return _SlimToolDeclaration(has_runtime_parameters=True)
+            return SlimToolDeclaration(has_runtime_parameters=True)
 
         return tool_declaration_from_extract_payload(
             self._actions.extract(),
@@ -405,7 +405,7 @@ class SlimToolNodeRuntime(ToolNodeRuntimeProtocol):
             tool_name=self.tool_name,
         )
 
-    def _load_dynamic_tool_parameters(self) -> tuple[_SlimToolParameter, ...]:
+    def _load_dynamic_tool_parameters(self) -> tuple[SlimToolParameter, ...]:
         payload = self._actions.invoke_mapping(
             action=SlimToolAction.GET_TOOL_RUNTIME_PARAMETERS,
             data={
@@ -494,7 +494,7 @@ def tool_declaration_from_extract_payload(
     *,
     provider: str,
     tool_name: str,
-) -> _SlimToolDeclaration:
+) -> SlimToolDeclaration:
     manifest = _extract_manifest(payload)
     tool_provider = _extract_tool_provider(manifest)
     provider_name = _provider_name_from_tool_provider(tool_provider, fallback=provider)
@@ -516,7 +516,7 @@ def tool_declaration_from_extract_payload(
         if not isinstance(raw_parameters, list):
             msg = f"Slim tool {tool_name!r} has invalid parameters."
             raise ToolNodeError(msg)
-        return _SlimToolDeclaration(
+        return SlimToolDeclaration(
             parameters=_parameters_from_mappings(raw_parameters),
             has_runtime_parameters=bool(raw_tool.get("has_runtime_parameters")),
         )
@@ -563,9 +563,9 @@ def _tool_name(raw_tool: Mapping[str, Any]) -> str:
 
 def _parameters_from_mappings(
     raw_parameters: Sequence[Any],
-) -> tuple[_SlimToolParameter, ...]:
+) -> tuple[SlimToolParameter, ...]:
     return tuple(
-        _SlimToolParameter.from_mapping(parameter)
+        SlimToolParameter.from_mapping(parameter)
         for parameter in raw_parameters
         if isinstance(parameter, Mapping)
     )
@@ -573,11 +573,11 @@ def _parameters_from_mappings(
 
 def _parameters_from_node_data(
     node_data: ToolNodeData,
-) -> tuple[_SlimToolParameter, ...]:
+) -> tuple[SlimToolParameter, ...]:
     names = dict.fromkeys(
         [*node_data.tool_parameters.keys(), *node_data.tool_configurations.keys()],
     )
-    return tuple(_SlimToolParameter(name=name) for name in names)
+    return tuple(SlimToolParameter(name=name) for name in names)
 
 
 def _tool_parameter_form(value: Any) -> SlimToolParameterForm:
@@ -610,7 +610,7 @@ _MISSING = _Missing()
 
 def _extract_selector_value(
     *,
-    parameter: _SlimToolParameter,
+    parameter: SlimToolParameter,
     raw_config: Any,
 ) -> Mapping[str, Any] | None:
     if parameter.type not in _OBJECT_PARAMETER_TYPES:
@@ -630,7 +630,7 @@ def _extract_selector_value(
 
 
 def _is_selector_value(
-    parameter: _SlimToolParameter,
+    parameter: SlimToolParameter,
     value: Mapping[str, Any],
 ) -> bool:
     if parameter.type == SlimToolParameterType.MODEL_SELECTOR:
@@ -646,7 +646,7 @@ def _is_selector_value(
 
 def _init_frontend_parameter(
     *,
-    parameter: _SlimToolParameter,
+    parameter: SlimToolParameter,
     value: Any,
 ) -> Any:
     if value is not None:
@@ -673,7 +673,7 @@ def _empty_parameter_value(parameter_type: SlimToolParameterType) -> Any:
 
 def _cast_tool_parameter_value(
     *,
-    parameter: _SlimToolParameter,
+    parameter: SlimToolParameter,
     value: Any,
 ) -> Any:
     match parameter.type:

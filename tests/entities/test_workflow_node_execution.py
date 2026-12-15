@@ -127,7 +127,7 @@ class ProcessDataScenario:
     expected_response_data: dict[str, Any] | None
 
 
-def _get_process_data_scenarios() -> list[ProcessDataScenario]:
+def get_process_data_scenarios() -> list[ProcessDataScenario]:
     return [
         ProcessDataScenario(
             name="no_process_data",
@@ -182,8 +182,8 @@ def _get_process_data_scenarios() -> list[ProcessDataScenario]:
 class TestWorkflowNodeExecutionProcessDataScenarios:
     @pytest.mark.parametrize(
         "scenario",
-        _get_process_data_scenarios(),
-        ids=[scenario.name for scenario in _get_process_data_scenarios()],
+        get_process_data_scenarios(),
+        ids=[scenario.name for scenario in get_process_data_scenarios()],
     )
     def test_process_data_scenarios(self, scenario: ProcessDataScenario) -> None:
         execution = WorkflowNodeExecution(

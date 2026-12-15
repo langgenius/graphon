@@ -180,7 +180,7 @@ class ToolNode(Node[ToolNodeData]):
 
         try:
             # convert tool messages
-            yield from self._transform_message(
+            yield from self.transform_message(
                 messages=message_stream,
                 tool_info=tool_info,
                 parameters_for_log=parameters_for_log,
@@ -269,16 +269,17 @@ class ToolNode(Node[ToolNodeData]):
             node_execution_id=node_execution_id,
         )
 
-    def _transform_message(
+    def transform_message(
         self,
         messages: Generator[ToolRuntimeMessage, None, None],
         tool_info: Mapping[str, Any],
         parameters_for_log: dict[str, Any],
         node_id: str,
         tool_runtime: ToolRuntimeHandle,
-        **_: Any,
+        **kwargs: Any,
     ) -> Generator[NodeEventPayload, None, None]:
         """Convert graph-owned tool runtime messages into node outputs."""
+        _ = kwargs
         state = _ToolMessageState()
 
         for message in messages:
@@ -306,25 +307,6 @@ class ToolNode(Node[ToolNodeData]):
                 inputs=parameters_for_log,
                 llm_usage=usage,
             ),
-        )
-
-    def transform_message(
-        self,
-        messages: Generator[ToolRuntimeMessage, None, None],
-        tool_info: Mapping[str, Any],
-        parameters_for_log: dict[str, Any],
-        node_id: str,
-        tool_runtime: ToolRuntimeHandle,
-        **kwargs: Any,
-    ) -> Generator[NodeEventPayload, None, None]:
-        """Convert tool runtime messages using the node's public test seam."""
-        yield from self._transform_message(
-            messages=messages,
-            tool_info=tool_info,
-            parameters_for_log=parameters_for_log,
-            node_id=node_id,
-            tool_runtime=tool_runtime,
-            **kwargs,
         )
 
     def _dispatch_message(

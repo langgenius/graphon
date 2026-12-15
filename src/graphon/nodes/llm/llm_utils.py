@@ -9,6 +9,7 @@ from typing import Any, assert_never
 from graphon.file import file_manager
 from graphon.file.enums import FileType
 from graphon.file.models import File
+from graphon.model_runtime.entities.llm_entities import LLMMode
 from graphon.model_runtime.entities.message_entities import (
     AssistantPromptMessage,
     ImagePromptMessageContent,
@@ -55,6 +56,17 @@ logger = logging.getLogger(__name__)
 
 VARIABLE_PATTERN = re.compile(r"\{\{#[^#]+#\}\}")
 MAX_RESOLVED_VALUE_LENGTH = 1024
+
+
+class PassthroughPromptMessageSerializer:
+    def serialize(
+        self,
+        *,
+        model_mode: LLMMode,
+        prompt_messages: Sequence[PromptMessage],
+    ) -> list[PromptMessage]:
+        _ = model_mode
+        return list(prompt_messages)
 
 
 def fetch_model_schema(*, model_instance: LLMProtocol) -> AIModelEntity:

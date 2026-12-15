@@ -23,7 +23,7 @@ from graphon.variables.segments import StringSegment
 from ...helpers import build_init_params, build_variable_pool
 
 
-def _build_node(
+def build_node(
     callback: Callable[[HITLContext], HITLDecision],
     *,
     workflow_execution_id: str | None = "workflow-exec-1",
@@ -57,7 +57,7 @@ def test_human_input_pause_uses_callback_context_and_minimal_pause_reason() -> N
         captured_contexts.append(ctx)
         return PauseRequested(session_id="session-1")
 
-    events = list(_build_node(callback).run())
+    events = list(build_node(callback).run())
     paused = next(
         event for event in events if isinstance(event, NodeRunPauseRequestedEvent)
     )
@@ -98,7 +98,7 @@ def test_human_input_completed_decision_finishes_on_selected_handle() -> None:
             outputs=outputs,
         )
 
-    events = list(_build_node(callback).run())
+    events = list(build_node(callback).run())
     completed = next(
         event for event in events if isinstance(event, NodeRunSucceededEvent)
     )
@@ -115,7 +115,7 @@ def test_human_input_expired_decision_finishes_on_timeout_handle() -> None:
         _ = ctx
         return Expired(selected_handle="timeout", outputs=outputs)
 
-    events = list(_build_node(callback).run())
+    events = list(build_node(callback).run())
     completed = next(
         event for event in events if isinstance(event, NodeRunSucceededEvent)
     )
@@ -130,7 +130,7 @@ def test_human_input_requires_workflow_execution_id() -> None:
         _ = ctx
         return PauseRequested(session_id="session-1")
 
-    node = _build_node(callback, workflow_execution_id=None)
+    node = build_node(callback, workflow_execution_id=None)
 
     with pytest.raises(ValueError, match="workflow_execution_id is required"):
         list(node._run())
@@ -141,7 +141,7 @@ def test_human_input_rejects_unknown_hitl_decision() -> None:
         _ = ctx
         return cast(HITLDecision, object())
 
-    node = _build_node(callback)
+    node = build_node(callback)
 
     with pytest.raises(AssertionError, match="unsupported HITL decision"):
         list(node._run())

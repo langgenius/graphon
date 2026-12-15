@@ -12,10 +12,16 @@ from graphon.engine_events.base import EngineEvent, NodeEvent
 from graphon.engine_events.graph import GraphRunSucceededEvent
 from graphon.engine_events.traversal import GraphEdgeTakenEvent
 from graphon.model_runtime.entities.common_entities import I18nObject
-from graphon.model_runtime.entities.llm_entities import LLMResult, LLMUsage
+from graphon.model_runtime.entities.llm_entities import (
+    LLMResult,
+    LLMResultChunk,
+    LLMResultChunkDelta,
+    LLMUsage,
+)
 from graphon.model_runtime.entities.message_entities import (
     AssistantPromptMessage,
     PromptMessage,
+    PromptMessageContentUnionTypes,
     PromptMessageTool,
 )
 from graphon.model_runtime.entities.model_entities import (
@@ -45,21 +51,13 @@ class FakeSlimLLM:
     ) -> None:
         self.config = config
         self.plugin_id = plugin_id
-        self._provider = provider
-        self._model_name = model_name
+        self.provider = provider
+        self.model_name = model_name
         self.credentials = dict(credentials)
         self._parameters = dict(parameters or {})
         self._stop = list(stop) if stop is not None else []
         self.invoke_calls: list[dict[str, Any]] = []
         self.instances.append(self)
-
-    @property
-    def provider(self) -> str:
-        return self._provider
-
-    @property
-    def model_name(self) -> str:
-        return self._model_name
 
     @property
     def parameters(self) -> Mapping[str, Any]:
@@ -75,8 +73,8 @@ class FakeSlimLLM:
 
     def get_model_schema(self) -> AIModelEntity:
         return AIModelEntity(
-            model=self._model_name,
-            label=I18nObject(en_US=self._model_name),
+            model=self.model_name,
+            label=I18nObject(en_US=self.model_name),
             model_type=ModelType.LLM,
             features=[ModelFeature.STREAM_TOOL_CALL],
             fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
@@ -107,13 +105,13 @@ class FakeSlimLLM:
             "stop": list(stop_values),
             "stream": stream,
         })
-        remaining = self.responses[self._model_name]
+        remaining = self.responses[self.model_name]
         if not remaining:
-            msg = f"No fake Slim LLM responses left for model {self._model_name}"
+            msg = f"No fake Slim LLM responses left for model {self.model_name}"
             raise AssertionError(msg)
         content = remaining.pop(0)
         return LLMResult(
-            model=self._model_name,
+            model=self.model_name,
             prompt_messages=list(prompt_messages),
             message=AssistantPromptMessage(content=content),
             usage=LLMUsage.empty_usage(),
@@ -183,3 +181,20 @@ def final_outputs(events: Sequence[EngineEvent]) -> dict[str, object]:
             return event.outputs
     msg = "graph did not succeed"
     raise AssertionError(msg)
+
+
+def llm_chunk(
+    content: str | list[PromptMessageContentUnionTypes] | None,
+    *,
+    usage: LLMUsage | None = None,
+    finish_reason: str | None = None,
+) -> LLMResultChunk:
+    return LLMResultChunk(
+        model="gpt-4o",
+        delta=LLMResultChunkDelta(
+            index=0,
+            message=AssistantPromptMessage(content=content),
+            usage=usage,
+            finish_reason=finish_reason,
+        ),
+    )

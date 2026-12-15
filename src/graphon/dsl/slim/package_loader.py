@@ -60,13 +60,6 @@ class SlimPackageLoader:
     def __init__(self, config: SlimConfig) -> None:
         self._config = config
 
-    def convert_model_entity(
-        self,
-        raw_model: dict[str, Any],
-    ) -> AIModelEntity | None:
-        """Convert a raw provider-declared model into a validated entity."""
-        return self._convert_model_entity(raw_model)
-
     def load(self, binding: SlimProviderBinding) -> LoadedSlimProvider:
         plugin_root = (
             binding.plugin_root
@@ -267,7 +260,7 @@ class SlimPackageLoader:
             models=[
                 model_entity
                 for raw_model in provider_declaration.get("models", []) or []
-                if (model_entity := self._convert_model_entity(raw_model)) is not None
+                if (model_entity := self.convert_model_entity(raw_model)) is not None
             ],
             provider_credential_schema=self._convert_provider_credential_schema(
                 provider_declaration.get("provider_credential_schema"),
@@ -278,7 +271,11 @@ class SlimPackageLoader:
             position=provider_declaration.get("position") or {},
         )
 
-    def _convert_model_entity(self, raw_model: dict[str, Any]) -> AIModelEntity | None:
+    def convert_model_entity(
+        self,
+        raw_model: dict[str, Any],
+    ) -> AIModelEntity | None:
+        """Convert a raw provider-declared model into a validated entity."""
         model_type = self._convert_model_type(raw_model.get("model_type"))
         fetch_from = self._convert_fetch_from(raw_model.get("fetch_from"))
         if model_type is None or fetch_from is None:
