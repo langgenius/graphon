@@ -295,6 +295,14 @@
       "created_at": "2026-12-11T01:41:26Z",
       "repoId": 1189279581,
       "pullRequestNo": 463
+    },
+    {
+      "name": "hyoban",
+      "id": 38493346,
+      "comment_id": 7758595518,
+      "created_at": "2026-12-16T03:54:03Z",
+      "repoId": 1189279581,
+      "pullRequestNo": 484
     }
   ]
 }
