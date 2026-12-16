@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1460" height="762" viewBox="0 0 1460 762" role="img" aria-labelledby="title description">
   <title id="title">Review and merge order for four Graphon modules</title>
-  <desc id="description">Start independently with V1 in PR 485 and G1 in PR 476. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence otherwise independent changes in one module. After V3, P1 and V4 can start. G5 needs V3 and G4. D1 needs G1, D2 needs D1 and G2, and D4 needs D3 and G5. Every prerequisite must be merged into main before opening the next PR.</desc>
+  <desc id="description">G1 in PR 476 and V1 in PR 485 have merged. G2, D1 and V2 can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. D2 needs D1 and G2. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#27475e"/></marker>
     <marker id="order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#806329"/></marker>
@@ -13,9 +13,11 @@
       .hint { font-size: 15px; fill: #456074; }
       .caption { font-size: 16px; font-weight: 700; }
       .step { fill: #fff; stroke: #819bab; stroke-width: 1.5; }
-      .first { fill: #d8f5e9; stroke: #007454; stroke-width: 2.5; }
+      .merged { fill: #d8f5e9; stroke: #007454; stroke-width: 2.5; }
+      .next { fill: #e1eeff; stroke: #2362b3; stroke-width: 2.5; }
       .id { font-size: 16px; font-weight: 700; fill: #355f80; }
-      .ready { fill: #00583d; }
+      .merged-text { fill: #00583d; }
+      .next-text { fill: #124b93; }
       .label { font-size: 18px; font-weight: 600; text-anchor: middle; }
       .needs { fill: none; stroke: #27475e; stroke-width: 2.6; marker-end: url(#arrow); }
       .sequence { fill: none; stroke: #806329; stroke-width: 2.6; stroke-dasharray: 6 4; marker-end: url(#order); }
@@ -24,8 +26,10 @@
   <rect width="1460" height="762" fill="#fff"/>
   <text x="28" y="40" class="heading">Review and merge order</text>
   <text x="28" y="75" class="guide">One box per PR. Open it when all its predecessors have merged into main.</text>
-  <rect x="694" y="26" width="23" height="18" rx="4" class="first"/>
-  <text x="728" y="41" class="caption ready">Independent first review</text>
+  <rect x="694" y="26" width="23" height="18" rx="4" class="merged"/>
+  <text x="728" y="41" class="caption merged-text">Merged</text>
+  <rect x="826" y="26" width="23" height="18" rx="4" class="next"/>
+  <text x="860" y="41" class="caption next-text">Next</text>
   <path class="needs" d="M954 35 H994"/>
   <text x="1004" y="41" class="caption">Required change</text>
   <path class="sequence" d="M1178 35 H1218"/>
@@ -111,16 +115,16 @@
     <text class="label" x="85" y="76">nearest owner</text>
   </g>
   <g id="V1" transform="translate(202 298)">
-    <title>V1 — Value type rules</title>
-    <rect class="first" width="170" height="96" rx="10"/>
-    <text class="id ready" x="85" y="24" text-anchor="middle">V1  ·  #485</text>
-    <text class="label ready" x="85" y="53">Value type</text>
-    <text class="label ready" x="85" y="76">rules</text>
+    <title>V1 — Value type rules, merged in #485</title>
+    <rect class="merged" width="170" height="96" rx="10"/>
+    <text class="id merged-text" x="85" y="24" text-anchor="middle">V1 · #485 merged</text>
+    <text class="label merged-text" x="85" y="53">Value type</text>
+    <text class="label merged-text" x="85" y="76">rules</text>
   </g>
   <g id="V2" transform="translate(414 298)">
-    <title>V2 — Typed values</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">V2</text>
+    <title>V2 — Typed values, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">V2 · Next</text>
     <text class="label" x="85" y="64">Typed values</text>
   </g>
   <g id="V3" transform="translate(626 298)">
@@ -137,16 +141,16 @@
     <text class="label" x="85" y="64">File references</text>
   </g>
   <g id="G1" transform="translate(202 458)">
-    <title>G1 — Connection points</title>
-    <rect class="first" width="170" height="96" rx="10"/>
-    <text class="id ready" x="85" y="24" text-anchor="middle">G1  ·  #476</text>
-    <text class="label ready" x="85" y="53">Connection</text>
-    <text class="label ready" x="85" y="76">points</text>
+    <title>G1 — Connection points, merged in #476</title>
+    <rect class="merged" width="170" height="96" rx="10"/>
+    <text class="id merged-text" x="85" y="24" text-anchor="middle">G1 · #476 merged</text>
+    <text class="label merged-text" x="85" y="53">Connection</text>
+    <text class="label merged-text" x="85" y="76">points</text>
   </g>
   <g id="G2" transform="translate(414 458)">
-    <title>G2 — Edges and shared points</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">G2</text>
+    <title>G2 — Edges and shared points, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">G2 · Next</text>
     <text class="label" x="85" y="53">Edges and</text>
     <text class="label" x="85" y="76">shared points</text>
   </g>
@@ -172,11 +176,11 @@
     <text class="label" x="85" y="76">and outputs</text>
   </g>
   <g id="D1" transform="translate(202 618)">
-    <title>D1 — Read explicit edge handles</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">D1</text>
+    <title>D1 — Read explicit points, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">D1 · Next</text>
     <text class="label" x="85" y="53">Read explicit</text>
-    <text class="label" x="85" y="76">edge handles</text>
+    <text class="label" x="85" y="76">points</text>
   </g>
   <g id="D2" transform="translate(414 618)">
     <title>D2 — Check branch coverage</title>

@@ -17,17 +17,19 @@ the reason for its change and a small example.
 
 > **User story** · As a reviewer, I want to see which change can land on its own so that I can merge it without waiting for unrelated work.
 
-[![Dependency diagram. Start with V1 and G1 independently. D1 needs G1. D2 also needs G2. P1 needs V3. G5 needs G4 and V3. D4 needs D3 and G5. Follow each row in order.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
+[![G1 and V1 have merged. G2, D1 and V2 can proceed independently. D2 needs G2 and D1. P1 needs V3. G5 needs G4 and V3. D4 needs D3 and G5.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-Green identifies independent first reviews, not approval or CI status.
-Solid arrows mark technical prerequisites. Dashed arrows enforce one open
-PR per module even when the next change could be built separately.
-Follow incoming arrows, not columns.
+Green marks merged changes and blue marks the next changes. Solid arrows
+show technical dependencies. Dashed arrows show review order within a
+module when there is no technical dependency. Follow arrows, not columns.
 
-Start [V1 in #485](https://github.com/langgenius/graphon/pull/485) and
-[G1 in #476](https://github.com/langgenius/graphon/pull/476) in parallel.
-After G1 merges, G2 and D1 can start together. After V3 merges, P1 and V4
-can start immediately. G5 can also start if G4 has merged.
+**G1 and V1 have merged. G2, D1 and V2 can proceed in parallel.**
+G2 connects `Point` values with edges. D1 reads both points from DSL
+without constructing an edge. D2 needs both G2 and D1.
+
+V2 pairs a present value with its `ValueType`. Variable Pool starts at P1
+only after V3 supplies the declaration shared with Graph. It does not wait
+for G5 or the DSL importer.
 
 ## How to take the next change
 
@@ -42,11 +44,13 @@ branch or duplicate its types.
 
 ### Variables
 
-- [ ] **V1 — Define value types.** Check numeric compatibility and nested
-  array element types. A Boolean cannot satisfy Number. Leave existing
-  segment types and the runtime untouched.
-- [ ] **V2 — Represent typed values.** Preserve the concrete type of a
-  present value, including zero, false and an empty typed array.
+- [x] **V1 — Define value types.** [#485](https://github.com/langgenius/graphon/pull/485)
+  added [`ValueType`](../../src/graphon/variables/README.md#value-types) for
+  numeric compatibility and nested array types.
+- [ ] **V2 — Represent typed values.** Preserve the concrete type and
+  contents of a present value, including zero, false and an empty typed
+  array. Reject mismatched items at any depth. A caller changing an input
+  collection must not change a value already created.
 - [ ] **V3 — Declare a variable.** Pair a name and type with an optional
   value. A replacement must satisfy the declaration and leave the old value
   unchanged. Use this single contract in G5 and P1.
@@ -69,9 +73,9 @@ branch or duplicate its types.
 
 ### Graph
 
-- [ ] **G1 — Define connection points.** Accept a pair of explicit IDs for
-  either endpoint. Reject missing IDs and a slash in a local node ID. Keep
-  the existing executable edge API unchanged.
+- [x] **G1 — Define connection points.** [#476](https://github.com/langgenius/graphon/pull/476)
+  added [`Point(node_id, exit_id)`](../../src/graphon/graph/README.md#connection-points)
+  for either end of an edge.
 - [ ] **G2 — Connect points with edges.** Keep edge IDs unique within the
   graph and distinct from every point ID there. Multiple edges can reuse
   one point. All incoming edges of a node must share its target point.
@@ -86,9 +90,10 @@ branch or duplicate its types.
 
 ### DSL
 
-- [ ] **D1 — Read explicit edge handles.** After G1, require both Points
-  before pruning paths. Accept legacy node IDs only with two valid handles.
-  Never generate or rename a point ID. Only the edge ID may default.
+- [ ] **D1 — Read explicit points.** Accept `[node_id, exit_id]` pairs for
+  both endpoints or legacy node IDs with valid `sourceHandle` and `targetHandle`.
+  Reject missing or conflicting point IDs before pruning paths. Never
+  generate or rename a point ID. Only the edge ID may default.
 - [ ] **D2 — Check branch coverage.** After D1 and G2, check each declared
   choice, including false. Permit multiple edges on the same route. Reject
   missing choices, duplicate declarations and undeclared routes.
@@ -107,11 +112,9 @@ branch or duplicate its types.
 
 ## Decision log
 
-The original drafts changed 115 and 94 files. Splitting by directory alone
-would leave two incompatible value type definitions and force an Engine
-migration before the graph model could be reviewed. Start with two additive
-values instead. Graph depends on Variables for declarations, never on a
-running pool. DSL depends on Graph for structure, never on execution.
+Starting with `Point` and `ValueType` avoided an Engine migration and a
+second type system for Graph. Graph depends on Variables for declarations,
+never on a running pool. DSL depends on Graph for structure, never on execution.
 
 Before D4, settle how legacy `any` and omitted types map to the new contract.
 An unknown type and an absent value are different decisions. Do not silently
@@ -120,9 +123,10 @@ event publication and reply delivery in separate follow-up changes.
 
 ## Validation and outcome
 
-The initial comparison used the common base `16e129c`. A `git merge-tree`
-preview of the pre-split drafts (`fc4cf4c` and `89f76f4`) found 21 conflicting
-paths, including 10 production Python files. It did not change either branch.
+G1 and V1 landed independently on `main` in
+[`acb6bde`](https://github.com/langgenius/graphon/commit/acb6bdee6753566987c767cf096e8dd39a3bc070)
+and [`7613af8`](https://github.com/langgenius/graphon/commit/7613af82361647ddb5cf165054bfdf3cd11038bd).
+Existing callers still use the original edge and segment APIs.
 
 For each box, demonstrate its stated behavior with real objects, then follow
 the [repository checks](../../CONTRIBUTING.md#testing-and-validation).

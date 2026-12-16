@@ -38,8 +38,8 @@ on resume without putting version tracking in Graph Execution.
 The [DSL importer](../src/graphon/engine/README.md#entry-selection) chooses
 one node with no incoming edges in each graph and keeps only reachable
 paths. The Engine can then start each graph without marking other entries
-as skipped. Graphs can reuse node IDs because
-[connections](../src/graphon/nodes/README.md#edges-and-points) are local. A
+as skipped. A [connection point](../src/graphon/graph/README.md#connection-points)
+pairs a graph-local node ID with a point ID local to that node. A
 [call path](../src/graphon/runtime/README.md#node-paths) identifies the call
 site, and a frame distinguishes repeated calls at that site.
 
@@ -74,11 +74,10 @@ cleared declaration holds `None`. This says nothing about whether its type
 is known. `Some(value)` holds a compatible typed value, including zero,
 false or an empty array. Assignment never changes the declared type.
 
-A typed value keeps its concrete type and contents for comparison and
-recovery. `Number` accepts `Integer` and `Float` without converting them,
-but not `Boolean`. A `Float` cannot be assigned directly to an `Integer`.
-`Array<T>` checks each item against `T` recursively, even for nested
-arrays. An empty array keeps its element type.
+[`ValueType`](../src/graphon/variables/README.md#value-types) checks type
+compatibility without inspecting values. A typed value keeps its concrete
+type and contents for comparison and recovery. An integer accepted by a
+number declaration stays an integer, and an empty array retains its element type.
 
 For a node output, a selector pairs the producer's local ID with a variable
 name. The frame supplies the scope, so the same template works in every
@@ -111,10 +110,8 @@ Recovery needs the current bindings, not a history of every variable write.
 
 ## Domain modules
 
-Select a class in the domain map for its target design. Each module's
-implementation guide belongs in the PR that introduces its contract.
-The first two guides cover [Graph connection points](https://github.com/langgenius/graphon/blob/fcf180bc98f0e4e4b8fabcf4fc043f9982cbcbad/src/graphon/graph/README.md#connection-points)
-and [Variable value types](https://github.com/langgenius/graphon/blob/ae403928498705497878d1c66fe3e8fb3dca9e18/src/graphon/variables/README.md#value-types).
+Select a class in the domain map for its design. See the
+[component references](#component-references) for implementation guides.
 
 The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
 design after edge migration and extraction of nested graphs. See [Current gap](../src/graphon/engine/README.md#current-gap)
