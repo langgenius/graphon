@@ -24,9 +24,10 @@ sequenceDiagram
     Note over CI,Check: Graph inputs, outputs and pool entries use the same Variable value object.<br/>Reject a second Graph variable type or a variable ID.<br/>Keep application rules for required fields outside Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
-    Note over CI,Check: Allow Graph Execution to append a Node Execution and replace the pool<br/>for its frame. Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
+    Note over CI,Check: Allow Graph Execution to append a Node Execution and replace its one pool.<br/>Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
     Note over CI,Check: Allow the Engine to publish committed frame updates.<br/>Reject dependencies from Graph Execution on stored variable updates<br/>or host retention and disclosure policies.
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
+    Note over CI,Check: Reject Engine dependencies on concrete nodes for variable access.<br/>Frames supply scopes. Reject per-frame pools, copying changes back<br/>and special permissions for assigning to an ancestor.
     Note over CI,Check: Allow Engine to bind targets by ID within the supplied graphs.<br/>Reject graph loading during dispatch, including custom calls.<br/>Keep graph versions on the host, outside Graph and Graph Execution.<br/>Node.version selects an implementation, never a graph version.
     Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
@@ -34,7 +35,7 @@ sequenceDiagram
     Check->>Check: Import public contracts in a fresh process
     Note over CI,Check: Node registrations must remain unchanged.
     Check->>Check: Load a saved Graph Execution in another fresh process
-    Note over CI,Check: Read current pools and recorded attempts without importing the Engine,<br/>registering nodes or binding live services. No work runs and saved progress stays unchanged.
+    Note over CI,Check: Read the current pool and recorded attempts without importing the Engine,<br/>registering nodes or binding live services. No work runs and saved progress stays unchanged.
     alt Every dependency is allowed and regression and isolation checks pass
         Check-->>CI: Pass
     else Missing owner, forbidden or unresolved dependency, incorrect verdict or failed isolation check
@@ -59,7 +60,7 @@ sequenceDiagram
     Note over CI,Suite: Derive the catalogue from public contracts and registrations,<br/>independently of test discovery. Fail if a feature is missing<br/>or has no cases. Map each case, its inputs and its expected<br/>outcome to an executable test ID.
     CI->>Suite: Run the scenarios through production entry points
     Note over CI,Suite: Cover graph construction, validation, sequence and IF-ELSE.<br/>Exercise built-in Graph Call and event-driven human input.<br/>Run downstream extensions separately against the same contracts.
-    Note over CI,Suite: Check serial and concurrent Iteration, including out-of-order completion.<br/>Assert private child scope and results in input order. For Loops with zero,<br/>one and many passes, assert a fresh call per pass with no overlap.
+    Note over CI,Suite: Check serial and concurrent Iteration, including out-of-order completion.<br/>Assert distinct local bindings and results in input order. For Loops with zero,<br/>one and many passes, assert a fresh call per pass with no overlap.
     Note over CI,Suite: Include pause, restore, resume, retry, abort, events and outputs.<br/>Cover each supported node and integration.
     Suite->>Suite: Verify the implementations used by every executor test
     Note over CI,Suite: Permit doubles only at a named third-party service's I/O boundary.<br/>Run the real Graphon adapter and in-process libraries. Check tests,<br/>fixtures, helpers and runtime bindings for internal mocks, stubs,<br/>fakes, patches and injected outcomes. Real fixture data is valid.
@@ -231,7 +232,7 @@ sequenceDiagram
         E-->>Test: Reject the binding before entering the graph
         Test->>E: Publish an undeclared name or an incompatible output value
         E-->>Test: Report the binding failure to the caller
-        Note over Test,E: Check that each graph’s declarations still match the imported lists.
+        Note over Test,E: In a child, omission and clearing both hide a matching parent<br/>binding without changing it. Each graph keeps its imported declarations.
     end
 ```
 
@@ -254,7 +255,7 @@ sequenceDiagram
     Host->>Host: Give each binding a distinct label keyed by<br/>(execution_id, frame_id, selector)
     E->>R: Commit Some(0) in the first item
     E-->>Host: Integer binding with Some(0) in variables
-    Host->>R: Read the first item’s pool at a pause before clearing
+    Host->>R: Inspect the first item’s binding at a pause before clearing
     Host->>Host: Retain the pool and the assignment event
     Host->>E: Resume the execution
     E->>R: Clear the value by assigning None
@@ -263,7 +264,7 @@ sequenceDiagram
     E->>R: Remove the binding
     E-->>Host: Selector in removed_selectors, no binding for it
     Host->>Host: Retire its label
-    Note over Host,R: Lookup and assignment now fail for that selector in this frame.
+    Note over Host,R: No ancestor declares this selector. Lookup and assignment both fail.
     E->>R: Declare a String at the same selector
     E-->>Host: New String binding at None in declarations
     Host->>Host: Classify the new declaration independently
@@ -293,6 +294,64 @@ sequenceDiagram
     Host->>E: Repeat the graph with emit_frame_events disabled
     E-->>Host: Same resulting bindings and outputs, no frame events
 ```
+
+### Variable scopes
+
+> **User story** · As a graph author, I want the same selector to reach the nearest declaration in any nested call so that I can choose which values to share.
+
+```mermaid
+sequenceDiagram
+    accTitle: Assignment updates the declaring scope before the call returns
+    accDescr: Exercise the same two-part selectors in built-in and custom calls. Check ownership, shadowing, recovery and failures against the current pool and live events.
+    actor Test as Feature test
+    participant Engine
+    participant Host as Subscriber
+    Test->>Engine: Start with [start, counter] = 0 and [start, name] = Ada
+    Test->>Engine: Have a child assign 1 to [start, counter]
+    Engine-->>Host: One committed counter update with the root frame ID
+    Engine-->>Test: After commit, the root, child and an active sibling<br/>all read 1 before the child returns
+    Test->>Engine: Declare a String at [start, counter] in the child
+    Test->>Engine: Pause in a nested call, save, reload and resume
+    Engine-->>Test: The nested call reads None for counter and Ada for name
+    alt Assign an Integer in the nested call
+        Engine-->>Test: Reject without changing either binding or publishing an update
+    else Assign a String, then clear it in the nested call
+        Engine-->>Host: Both updates identify the child frame
+        Engine-->>Test: Child reads None. Root and sibling still read 1.
+        Test->>Engine: After the nested call returns, remove the child declaration
+        Engine-->>Test: The child reads 1 again. Returning causes no second write.
+    end
+    Note over Test,Host: Repeat through Graph Call, Iteration, Loop and a custom Container.<br/>A missing selector fails without creating a binding. When both a caller<br/>and the child’s first node are named cycle, preserve [cycle, count]<br/>in the caller through child startup and cleanup.
+    Note over Test,Host: Parallel items can declare the same selector independently.<br/>A sibling-only declaration is invisible. Verify shared writes in a graph<br/>that orders them. Do not assume a winner for concurrent assignments.
+```
+
+[Assignment across scopes](../src/graphon/variables/README.md#assignment-across-scopes) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
+
+> **User story** · As a reader, I want a streamed reply to match the executed Output even when a nested graph reuses an outer node ID.
+
+```mermaid
+sequenceDiagram
+    accTitle: A pending local output cannot release an outer value early
+    accDescr: Compare live and delayed delivery with the actual Output in each frame. A skipped producer or omitted field allows fallback only if the selector has no local declaration.
+    actor Test as Feature test
+    participant Engine
+    participant Stream as Reply stream
+    Test->>Engine: Set [produce, output] to OUTER in the parent
+    Test->>Engine: Start two items with their own produce nodes
+    Note over Test,Stream: While the local output is pending, release neither OUTER<br/>nor a final marker for the reply.
+    Engine-->>Stream: Local chunks for INNER and NEXT in their respective frames
+    Stream-->>Test: Original chunks in reply order, one final marker per reply
+    Note over Test,Stream: For live delivery, the first eligible chunk arrives<br/>before its producer finishes.
+    Engine-->>Test: Executed replies and results agree with INNER and NEXT
+    Test->>Engine: Repeat with the first item assigning EDIT<br/>to its local [produce, output] before replying
+    Stream-->>Test: EDIT and NEXT, with no chunks from the replaced INNER
+    Engine-->>Test: The parent still reads OUTER
+    Test->>Engine: Repeat with a skipped producer or an omitted output field
+    Engine-->>Test: Without a local declaration, use OUTER.<br/>With a cleared local declaration, rendering fails.
+    Note over Test,Stream: Repeat with concurrent calls, across a pause and with delayed delivery<br/>from collected events. Compare each stream to the executed reply.
+```
+
+[Reply stream](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-stream) · [Variable Selector](../src/graphon/variables/README.md#variable-selector)
 
 ### Typed inputs and files
 
@@ -342,11 +401,11 @@ sequenceDiagram
         E->>N: Supply the resolved input
         N->>M: Send the model request
         M-->>N: Model result and reported usage
-        N-->>E: Return declared writes and usage
-        E->>G: Commit the frame’s next pool value and progress together
+        N-->>E: Return local outputs and usage
+        E->>G: Commit the local output and frame progress together
     end
     E-->>Test: Two distinct results in input order
-    Note over Test,G: Retained pools and sibling bindings stay unchanged.<br/>A failed assignment leaves all bindings intact. Restore the current<br/>pools without repeating a completed model call.
+    Note over Test,G: Earlier pool values and sibling outputs stay unchanged.<br/>A failed assignment leaves all bindings intact. Restore the pool<br/>without repeating a completed model call.
     Note over Test,M: Compare streamed and complete responses for the same turn.<br/>Preserve content order, tool calls, provider state and usage. Exercise provider<br/>failure through the real adapter and assert that no success value is committed.
 ```
 
@@ -406,9 +465,9 @@ sequenceDiagram
     E->>E: Bind every nonempty target_graph_id during construction
     Test->>H: Make the source documents unavailable
     H->>E: Run with recipient Ada
-    E->>R: Open a private frame for each call
+    E->>R: Open a new frame and scope for each call
     E-->>Test: Return message "Hello, Ada!"
-    Note over Test,R: Verify calls from root to root/compose and then to sequence.<br/>Only published results leave each frame. Repeat in a different graph order.
+    Note over Test,R: Verify calls from root to root/compose and then to sequence.<br/>Only published names appear in a call’s result.<br/>Repeat in a different graph order.
     Test->>E: Supply the same graphs with entry=sequence.id and run with name Ada
     E-->>Test: Run only the greeting graph, beginning at its local start
     Test->>E: Try an empty set, duplicate IDs, an unknown entry or a missing child
@@ -446,9 +505,9 @@ sequenceDiagram
     Note over Test,E: Both calls keep the point [render, in] and selector [render, text] local.<br/>With greeting as entry the path is greeting/render.
     Test->>E: Run two items concurrently through Iteration and Loop
     E-->>Test: Both ask for input at orders/iteration/loop/check
-    Note over Test,R: Expect distinct frame and request IDs. Both frames declare<br/>the same local selector [check, answer] in separate pools.
+    Note over Test,R: Expect distinct frame and request IDs. Both frames declare<br/>the same local selector [check, answer] in separate scopes.
     Test->>R: Save, reload and submit the second request
-    R-->>Test: Only the second pool contains the answer
+    R-->>Test: Only the second request’s local binding contains the answer
     Test->>E: Resume with the original graphs, entry and execution
     E-->>Test: Same path and frame for the second item, first still waiting
     Note over Test,R: The next pass uses the same path with a fresh frame.<br/>Completed records still identify the original calls after reload.
@@ -471,7 +530,7 @@ sequenceDiagram
     Note over Host,E: Exercise a step boundary, an interruption inside a step after<br/>an observable effect and a nested call. Without an input event,<br/>the same graph finishes without a question.
     E->>R: Open a request and declare [nodeId, variableName] for each input
     E-->>Host: InputRequested with both IDs, fields and respondent context
-    Note over Host,R: Verify each new variable starts at None in the requesting frame.<br/>An existing value or an ordinary pool write cannot settle a request.
+    Note over Host,R: Each input starts at None even if an ancestor has a value at<br/>the same selector. Neither that value nor an ordinary pool write<br/>can settle a request.
     Host->>R: Omit a required field, send an incompatible or extra field,<br/>or supply an invalid choice or a foreign selector
     R-->>Host: Same open request, unchanged variables and no new ready work
     Host->>R: submitInput(inputRequestId, values) with an optional field omitted
@@ -547,9 +606,9 @@ sequenceDiagram
     Test->>E: Resume with the original graphs, entry and restored execution
     E->>R: Commit the second result, then the third
     E-->>Test: Completed under the original execution ID
-    Note over Test,R: Read three records for the same local node in three child frames.<br/>Their outcomes are equal. The first record is unchanged.<br/>Check one Loop record in the root frame and four private pools.
+    Note over Test,R: Read three records for the same local node in three child frames.<br/>Their outcomes are equal. The first record is unchanged.<br/>Check one Loop record in the root frame and one pool for the run.
     Test->>E: Start a new execution with the same graphs and entry ID
-    E-->>Test: A new execution ID with independent history and pools
+    E-->>Test: A new execution ID with its own history and pool
     Note over Test,R: Changes in the new run leave the first run and all graphs unchanged.
 ```
 
@@ -609,10 +668,10 @@ sequenceDiagram
     Note over Test,Next: Save the terminal Graph Execution and discard all in-memory run state.
     Test->>Run: Reload and replay the recorded steps twice
     Run-->>Test: Both reads show the same attempts, chosen exit, response and failure
-    Note over Test,Next: The saved pools and terminal outcome stay unchanged.<br/>Neither read emits variable updates or invokes nodes or external services.
+    Note over Test,Next: The saved pool and terminal outcome stay unchanged.<br/>Neither read emits variable updates or invokes nodes or external services.
     Test->>Next: Retry with the original graphs and entry, recorded inputs and committed prerequisites
     Next-->>Test: New run linked to the failure, committed predecessors reused
-    Note over Test,Next: The original failure and prior attempts remain readable.<br/>The new run has its own execution ID, pools and history.
+    Note over Test,Next: The original failure and prior attempts remain readable.<br/>The new run has its own execution ID, pool and history.
     Test->>E: Run a node that fails twice with the same error<br/>and succeeds on its second automatic retry
     E-->>Test: One Graph Execution with three Node Executions for that node
     Note over Test,E: Check three records in the same frame in commit order.<br/>Both failures remain intact. Only the success enables the successor.

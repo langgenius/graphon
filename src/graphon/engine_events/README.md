@@ -39,7 +39,7 @@ classDiagram
 ```mermaid
 classDiagram
     direction TB
-    accTitle: Live updates to a frame’s Variable Pool
+    accTitle: Live updates by declaring frame
     accDescr: With frame events enabled, the Engine reports committed declarations, assignments, type changes and removals to live subscribers. Loading or resuming a run never replays earlier updates.
     class FrameVariablesUpdatedEvent {
         <<Domain Event>>
@@ -54,7 +54,7 @@ classDiagram
         <<Value Object>>
     }
     FrameVariablesUpdatedEvent --> "0..*" VariableBinding : reuses pool bindings
-    note for FrameVariablesUpdatedEvent "When enabled, publish after commit in order within each frame.<br/>Rejected writes and unchanged type assertions produce no update.<br/>Resume reports only new commits. Disabling frame events<br/>leaves pool updates intact."
+    note for FrameVariablesUpdatedEvent "After commit, group changes by the declaring frame’s ID,<br/>even when a child assigns an ancestor’s variable. Report each<br/>change once, in commit order for that scope. Rejected writes<br/>and unchanged type assertions produce no update.<br/>Disabling frame events leaves pool updates intact."
     note for VariableBinding "Each binding pairs a selector with the resulting Variable.<br/>Clearing appears in variables with value None. Removal reports<br/>only the selector. Later writes cannot change an earlier event."
 ```
 
@@ -108,7 +108,7 @@ sequenceDiagram
     ExecutionA-->>Reader: Started (initial)
     ExecutionB-->>Reader: Started (initial)
     ExecutionA-->>Reader: Frame update with frame ID and copies of committed variables
-    Note over ExecutionA,ExecutionB: Neither event type carries the run ID. The frame update has<br/>no separate declarations, type assertions or removed selectors.
+    Note over ExecutionA,ExecutionB: Neither event type carries the run ID. A write to a shared pool<br/>produces an update for every frame using it. Updates do not<br/>distinguish declarations, type assertions or removals.
 ```
 
 [Current pause event and callback](../protocols/README.md#current-gap) · [Start event payload](graph.py) · [Frame events](frame.py) · [Frame commits](../engine/frame.py) · [Run context](../engine/filter/protocol.py) · [Frame observations and run identity](../../../tests/engine/test_frame_observations.py)

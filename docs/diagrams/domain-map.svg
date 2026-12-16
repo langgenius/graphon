@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names its target directly by ID. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one current Variable Pool per frame. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. A selector keys each variable within a pool. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names its target directly by ID. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -239,7 +239,7 @@
       <path class="note-paper" d="M1086 394 h218 l12 12 v49 h-230 Z"/>
       <path class="fold" d="M1304 394 v12 h12"/>
       <text class="note-text" x="1098" y="419">The request keeps field rules.</text>
-      <text class="note-text" x="1098" y="439">The frame’s pool holds values.</text>
+      <text class="note-text" x="1098" y="439">The pool holds input values.</text>
     </g>
     <g id="node-execution" class="classifier" transform="translate(751 493)">
       <title>Node Execution — «Value Object»</title>
@@ -274,9 +274,9 @@
     <g class="uml-note">
       <path class="note-paper" d="M998 680 h206 l12 12 v69 h-218 Z"/>
       <path class="fold" d="M1204 680 v12 h12"/>
-      <text class="note-text" x="1010" y="705">One current pool per frame.</text>
-      <text class="note-text" x="1010" y="725">The host can subscribe to</text>
-      <text class="note-text" x="1010" y="745">live updates and keep them.</text>
+      <text class="note-text" x="1010" y="705">One pool per execution.</text>
+      <text class="note-text" x="1010" y="725">Each frame defines a scope.</text>
+      <text class="note-text" x="1010" y="745">Search it, then its parents.</text>
     </g>
     <g id="container-runner" class="classifier" transform="translate(751 798)">
       <title>Container Runner — «Domain Service»</title>
@@ -356,7 +356,7 @@
         <text class="role" x="116.5" y="20">«Value Object»</text>
         <text class="name" x="116.5" y="43">Variable Pool</text>
         <path class="divider" d="M0 55 H233"/>
-        <text class="member" x="12" y="77">replace a variable by selector</text>
+        <text class="member" x="12" y="77">read or assign nearest binding</text>
       </a>
     </g>
     <g id="variable" class="classifier" transform="translate(1084 1111)">
@@ -450,11 +450,11 @@
     <text class="count" x="882" y="484">0..*</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="variable-pool">
-    <title>Graph Execution owns the root pool and a private pool for every child frame.</title>
+    <title>Graph Execution owns one current Variable Pool across all frame scopes.</title>
     <path d="M973 380 H1329 V918 H1115 V996"/>
-    <text class="verb" x="1032" y="370">owns pools</text>
+    <text class="verb" x="1032" y="370">owns pool</text>
     <text class="count" x="986" y="398">1</text>
-    <text class="count" x="1094" y="989">1..*</text>
+    <text class="count" x="1094" y="989">1</text>
   </g>
   <g class="relation composition" data-source="graph-execution" data-target="execution-frame">
     <title>A Graph Execution owns all its root and child frames.</title>
@@ -510,12 +510,12 @@
     <text class="verb" x="497" y="916">uses selectors</text>
   </g>
   <g class="relation dependency" data-source="variable-pool" data-target="variable-selector">
-    <title>A selector is unique within one pool. Separate frames can reuse the same selector.</title>
+    <title>Reads and assignments search the current scope, then its parents. The first declaration of the exact selector wins, even when cleared.</title>
     <path d="M1084 1039 H713"/>
     <text class="verb" x="898" y="1027">looks up variables by</text>
   </g>
   <g class="relation association" data-source="variable-pool" data-target="variable">
-    <title>Each pool holds at most one variable per selector.</title>
+    <title>Each scope holds at most one variable per selector.</title>
     <path d="M1200 1082 V1111"/>
     <text class="count" x="1221" y="1104">0..*</text>
   </g>
