@@ -26,6 +26,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Topic | Reference |
 | --- | --- |
 | Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
+| Reading edge points from DSL | [DSL](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
 | Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
