@@ -25,6 +25,7 @@ from .segments import (
 )
 from .sensitivity import is_sensitive
 from .types import SegmentType
+from .value_type import ValueType
 from .variables import (
     ArrayAnyVariable,
     ArrayFileVariable,
@@ -75,6 +76,7 @@ __all__ = [
     "StringVariable",
     "TypeMismatchError",
     "UnsupportedSegmentTypeError",
+    "ValueType",
     "Variable",
     "VariableBase",
     "VariableEntity",
