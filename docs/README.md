@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T01:14:51Z"
+last_checked: "2026-12-16T20:46:43Z"
 -->
 # Repository knowledge
 
@@ -26,6 +26,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Topic | Reference |
 | --- | --- |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
+| Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
 | Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
 | Response activation and reply ordering | [Response sessions](../ARCHITECTURE.md#response-sessions) |
 | Pause and resume with streamed replies | [Runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies) |
