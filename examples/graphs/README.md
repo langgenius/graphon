@@ -183,4 +183,4 @@ sequenceDiagram
     Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
 ```
 
-[Output](../../src/graphon/nodes/README.md#output) · [Input variables](../../src/graphon/variables/README.md#input-variables) · [Human input events](../../src/graphon/engine_events/README.md#human-input-events) · [Parallel input requests](../../src/graphon/engine/README.md#parallel-input-requests) · [Resuming an execution](../../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
+[Output](../../src/graphon/nodes/README.md#output) · [Input variables](../../src/graphon/engine/README.md#input-request) · [Human input events](../../src/graphon/engine_events/README.md#human-input-events) · [Parallel input requests](../../src/graphon/engine/README.md#parallel-input-requests) · [Resuming an execution](../../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)

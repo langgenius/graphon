@@ -13,9 +13,9 @@ Choose boundaries around state ownership and callers. Extract a responsibility
 when it has independent ownership or repeated churn; file length alone does not
 justify splitting a module.
 
-Follow the [variable contracts](../src/graphon/variables/README.md) and
-[frame boundaries](../src/graphon/runtime/README.md#execution-frame)
-when changing runtime types, state transfers, or presentation values.
+For the target design, see [variable types and selectors](README.md#variable-types-and-selectors)
+and [frame boundaries](../src/graphon/runtime/README.md#execution-frame).
+The table below maps the implementation in this checkout.
 
 | Task | Start in source | Relevant checks |
 | --- | --- | --- |

@@ -41,7 +41,160 @@ classDiagram
     note for GraphExecution "Commit each pool change with the initiating frame’s progress.<br/>An assignment updates its declaring scope immediately on commit.<br/>Returning a result never copies bindings back to the caller."
 ```
 
-[Assignment across scopes](../variables/README.md#assignment-across-scopes) · [Input variables](../variables/README.md#input-variables)
+[Assignment across scopes](#assignment-across-scopes) · [Input variables](../engine/README.md#input-request)
+
+### Variable Pool
+
+Graph Execution supplies the active scope and its ancestors. The pool needs
+no knowledge of graphs or node types. Each successful write returns a new
+pool that Graph Execution commits for all frames.
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: Variable Pool
+    accDescr: Graph Execution owns one current pool. Each frame supplies a scope. A selector can have a separate declaration in each scope.
+    class VariablePool["Variable Pool"] {
+        <<Value Object>>
+        declare(selector, type) VariablePool
+        assign(selector, value) VariablePool
+        resolve(selector) Variable
+        remove(selector) VariablePool
+    }
+    class GraphExecution["Graph Execution"] {
+        <<Entity, Aggregate Root>>
+    }
+    class VariableBinding {
+        <<Value Object>>
+        VariableSelector selector
+        Variable variable
+    }
+    GraphExecution "1" *-- "1" VariablePool : owns
+    VariablePool --> "0..*" VariableBinding : one per scope and selector
+    note for VariablePool "Declare locally at None. Reject a duplicate in that scope.<br/>Read and assign the nearest declaration of the exact selector.<br/>Assignment preserves the name and type. A type assertion can<br/>specify a previously unknown type. Remove only a local declaration."
+    note for GraphExecution "Commit the replacement pool with progress. Keep no log of writes.<br/>Earlier pool values held by readers stay unchanged."
+```
+
+[Execution Frame](#execution-frame) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Saving a Graph Execution](#saving-a-graph-execution)
+
+#### Assignment across scopes
+
+> **User story** · As a graph author, I want to declare a local counter so that nested calls can count independently of the shared total.
+
+```mermaid
+sequenceDiagram
+    accTitle: Reads and assignments stop at the same declaration
+    accDescr: A child first updates the root counter. A local declaration then shadows that exact selector for the child and its descendants, even when cleared. Removing it reveals the root counter.
+    participant Root as Root frame
+    participant Child as Child frame
+    participant Nested as Nested frame
+    participant Pool as Variable Pool
+    Root->>Pool: Declare [start, counter] as Integer and set it to 0
+    Child->>Pool: assign([start, counter], Some(1))
+    Root->>Pool: resolve([start, counter])
+    Pool-->>Root: Root variable with Some(1) before the child returns
+    Child->>Pool: declare([start, counter], Integer)
+    Nested->>Pool: resolve([start, counter])
+    Pool-->>Nested: Child variable with None
+    Nested->>Pool: assign([start, counter], Some(2))
+    Child->>Pool: resolve([start, counter])
+    Pool-->>Child: Child variable with Some(2)
+    Child->>Pool: assign([start, counter], None)
+    Note over Root,Pool: The cleared declaration still hides the root counter.<br/>Other names under start remain visible.
+    Child->>Pool: remove([start, counter])
+    Child->>Pool: resolve([start, counter])
+    Pool-->>Child: Root variable with Some(1)
+    Note over Root,Pool: Search the current scope, then its parents, never siblings.<br/>A missing declaration or incompatible assignment fails.<br/>Never skip a nearer declaration to find a compatible type.
+    Note over Root,Pool: Authors control sharing. Order writes to a shared variable<br/>or combine local results when order matters.<br/>Concurrent calls have no guaranteed write order.
+```
+
+[Frame scopes](#execution-frame) · [Scope acceptance](../../../docs/acceptance.md#variable-scopes)
+
+#### Assigning and clearing a value
+
+> **User story** · As a graph author, I want to clear a previous result while keeping its declared type so that a later step can safely assign a new value.
+
+```mermaid
+sequenceDiagram
+    accTitle: A selector locates the current variable in one frame
+    accDescr: A declaration starts with None. Assigning Some replaces the variable. Assigning None clears its value. Removing the variable releases the selector.
+    participant F as Execution Frame
+    participant P as Variable Pool
+    F->>P: resolve([score, total])
+    P-->>F: Lookup fails: no visible declaration
+    F->>P: declare([score, total], Integer)
+    P-->>F: New pool with Variable("total", Integer, None)
+    F->>P: assign([score, total], Some(0))
+    P-->>F: New pool with Variable("total", Integer, Some(0))
+    F->>P: assign([score, total], None)
+    P-->>F: New pool with the value cleared
+    F->>P: resolve([score, total])
+    P-->>F: Variable("total", Integer, None)
+    F->>P: remove([score, total])
+    P-->>F: New pool without that local declaration
+```
+
+[Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Pool acceptance](../../../docs/acceptance.md#variable-replacement)
+
+### Variable Selector
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: A selector finds a variable and a path reads part of its value
+    accDescr: The pool resolves exactly two identifiers. A separate path traverses a typed value without changing the binding.
+    class Pool["Variable Pool"] {
+        <<Value Object>>
+        resolve(selector) Variable
+    }
+    class Selector["Variable Selector"] {
+        <<Value Object>>
+        namespace
+        name
+    }
+    class Path["Value Path"] {
+        <<Value Object>>
+        read(value) TypedValue
+    }
+    class Value["Typed Value"] {
+        <<Value Object>>
+    }
+    Pool ..> Selector : looks up a variable
+    Path ..> Value : reads fields or indices
+    note for Selector "A selector pairs a namespace with the variable’s name.<br/>A node uses its local ID as the namespace. The pool treats<br/>it as an opaque key. Authors and nodes never supply a frame ID."
+    note for Path "Read fields and array indices in order.<br/>A missing field, invalid index or incompatible step fails.<br/>A path can never select a variable for removal."
+```
+
+#### Reading values for a template
+
+> **User story** · As a graph author, I want to show the first item and the order total in one message without declaring a separate variable for every field.
+
+```mermaid
+sequenceDiagram
+    accTitle: Resolve two variables and read a nested field from one of them
+    accDescr: The pool resolves order and total in the current frame. The template follows a path inside order and uses the numeric total directly.
+    participant P as Variable Pool
+    participant F as Execution Frame
+    participant E as Engine
+    participant N as Node
+    participant T as Template
+    participant V as Value Path
+    E->>F: Read node inputs
+    F->>P: resolve([lookup, order])
+    P-->>F: Order variable with Some(order)
+    F->>P: resolve([lookup, total])
+    P-->>F: Total variable with Some(12)
+    F-->>E: Order object<br/>and total of 12
+    E->>N: Read-only inputs
+    N->>T: render(inputs)
+    T->>V: Read items[0].name<br/>from order
+    V-->>T: "Coffee"
+    T->>T: Use total directly
+    T-->>N: "First item is Coffee.<br/>Order total is 12."
+    Note over P,V: Resolve each selector before reading fields.<br/>A missing field never changes which variable was selected.
+```
+
+[Template structure](../nodes/README.md#templates) · [Execution Frame](#execution-frame)
 
 ### Node paths
 
@@ -130,7 +283,7 @@ sequenceDiagram
 
 [![UML sequence. When all paths wait, run() returns. The caller loads the execution, submits the text once and saves the updated variables, request status and ready work together. The host restores the original graphs and entry ID. The replacement Engine continues the original step, which reads its text from the same frame.](../../../docs/diagrams/resume-execution.svg)](../../../docs/diagrams/resume-execution.svg)
 
-[Input variables](../variables/README.md#input-variables) · [Engine startup](../engine/README.md#engine) · [Parallel input requests](../engine/README.md#parallel-input-requests) · [Human input](../protocols/README.md#human-input) · [Recovery acceptance](../../../docs/acceptance.md#execution-startup-and-recovery)
+[Input variables](../engine/README.md#input-request) · [Engine startup](../engine/README.md#engine) · [Parallel input requests](../engine/README.md#parallel-input-requests) · [Human input](../protocols/README.md#human-input) · [Recovery acceptance](../../../docs/acceptance.md#execution-startup-and-recovery)
 
 ### Replay and retry
 
@@ -166,6 +319,14 @@ sequenceDiagram
 ---
 
 ## Current gap
+
+The [current pool](variable_pool.py) mutates bindings in place. Adding
+`None` stores a [NoneVariable](../variables/factory.py), while the
+[v2 assigner](../nodes/variable_assigner/v2/node.py) clears a file array
+to [an empty array](../../../tests/nodes/variable_assigner/test_v2_node.py).
+Neither operation is the [typed clear](#assigning-and-clearing-a-value).
+Today `get` can [read nested fields](../../../tests/runtime/test_variable_pool.py),
+but `remove` on that same path deletes the entire binding.
 
 ```mermaid
 classDiagram

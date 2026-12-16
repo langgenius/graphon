@@ -27,7 +27,7 @@ classDiagram
     note for ExecutionEvent "Keep each reply contiguous and close it once. Ordered Iteration<br/>releases replies in input order. Waiting for a reply never blocks<br/>execution or input requests."
 ```
 
-[Output](../../../../nodes/README.md#output) · [Assignment across scopes](../../../../variables/README.md#assignment-across-scopes) · [Scoped replies](../../../../../../docs/acceptance.md#variable-scopes) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
+[Output](../../../../nodes/README.md#output) · [Assignment across scopes](../../../../runtime/README.md#assignment-across-scopes) · [Scoped replies](../../../../../../docs/acceptance.md#variable-scopes) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
 
 ### Reply lifecycle
 

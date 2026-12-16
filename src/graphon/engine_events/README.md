@@ -58,7 +58,7 @@ classDiagram
     note for VariableBinding "Each binding pairs a selector with the resulting Variable.<br/>Clearing appears in variables with value None. Removal reports<br/>only the selector. Later writes cannot change an earlier event."
 ```
 
-[Variable Pool](../variables/README.md#variable-pool) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#variable-replacement)
+[Variable Pool](../runtime/README.md#variable-pool) · [Graph inputs and results](../protocols/README.md#graph-inputs-and-results) · [Host labels and disclosure](../protocols/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#variable-replacement)
 
 ### Human input events
 
@@ -90,7 +90,7 @@ classDiagram
     note for InputRequested "Publish each committed request independently of other questions<br/>and ordered replies. Show the fields and respondent context.<br/>Keep pool selectors and the resume point private."
 ```
 
-[Input variables](../variables/README.md#input-variables) · [Input Request](../engine/README.md#input-request) · [Parallel input requests](../engine/README.md#parallel-input-requests) · [Human input delivery](../protocols/README.md#human-input)
+[Input Request](../engine/README.md#input-request) · [Parallel input requests](../engine/README.md#parallel-input-requests) · [Human input delivery](../protocols/README.md#human-input)
 
 ---
 
