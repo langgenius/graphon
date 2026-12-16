@@ -24,6 +24,7 @@ from .segments import (
     StringSegment,
 )
 from .sensitivity import is_sensitive
+from .typed_value import TypedValue
 from .types import SegmentType
 from .value_type import ValueType
 from .variables import (
@@ -75,6 +76,7 @@ __all__ = [
     "StringSegment",
     "StringVariable",
     "TypeMismatchError",
+    "TypedValue",
     "UnsupportedSegmentTypeError",
     "ValueType",
     "Variable",
