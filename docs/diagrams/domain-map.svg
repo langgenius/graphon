@@ -331,7 +331,7 @@
     <text class="package-role" x="1334" y="965" text-anchor="end">«Bounded Context» · Supporting</text>
     <g id="variable-selector" class="classifier" transform="translate(496 996)">
       <title>Variable Selector — «Value Object»</title>
-      <a href="../../src/graphon/variables/README.md#variable-selector" aria-label="Variable Selector design">
+      <a href="../../src/graphon/runtime/README.md#variable-selector" aria-label="Variable Selector design">
         <rect width="217" height="86"/>
         <text class="role" x="108.5" y="20">«Value Object»</text>
         <text class="name" x="108.5" y="43">Variable Selector</text>
@@ -341,7 +341,7 @@
     </g>
     <g id="typed-value" class="classifier" transform="translate(496 1111)">
       <title>Typed Value — «Value Object»</title>
-      <a href="../../src/graphon/variables/README.md#typed-value" aria-label="Typed Value design">
+      <a href="../README.md#variable-types-and-selectors" aria-label="Typed Value design">
         <rect width="217" height="86"/>
         <text class="role" x="108.5" y="20">«Value Object»</text>
         <text class="name" x="108.5" y="43">Typed Value</text>
@@ -351,7 +351,7 @@
     </g>
     <g id="variable-pool" class="classifier" transform="translate(1084 996)">
       <title>Variable Pool — «Value Object»</title>
-      <a href="../../src/graphon/variables/README.md#variable-pool" aria-label="Variable Pool design">
+      <a href="../../src/graphon/runtime/README.md#variable-pool" aria-label="Variable Pool design">
         <rect width="233" height="86"/>
         <text class="role" x="116.5" y="20">«Value Object»</text>
         <text class="name" x="116.5" y="43">Variable Pool</text>
@@ -361,7 +361,7 @@
     </g>
     <g id="variable" class="classifier" transform="translate(1084 1111)">
       <title>Variable — «Value Object»</title>
-      <a href="../../src/graphon/variables/README.md#variable" aria-label="Variable design">
+      <a href="../README.md#variable-types-and-selectors" aria-label="Variable design">
         <rect width="233" height="86"/>
         <text class="role" x="116.5" y="20">«Value Object»</text>
         <text class="name" x="116.5" y="43">Variable</text>

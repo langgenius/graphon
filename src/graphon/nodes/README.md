@@ -31,7 +31,7 @@ classDiagram
     note for NodeImplementation "The Engine resolves the node type and its implementation version.<br/>An empty version requests no specific version.<br/>An empty target_graph_id means the node calls no graph."
 ```
 
-[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Node paths](../runtime/README.md#node-paths) · [Node Execution](../engine/README.md#node-execution) · [Declaring and reading input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events)
+[Edges and points](#edges-and-points) · [Node roles](#node-roles) · [Node paths](../runtime/README.md#node-paths) · [Node Execution](../engine/README.md#node-execution) · [Declaring and reading input variables](../engine/README.md#input-request) · [Human input events](../engine_events/README.md#human-input-events)
 
 ### Edges and points
 
@@ -118,7 +118,7 @@ classDiagram
     note for Node "A role describes the behavior requested by the declaration.<br/>Any role can start a graph. Loop progress and outstanding calls<br/>belong to the current execution."
 ```
 
-[Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../variables/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
+[Branch](#branch) · [Model capabilities](../model_runtime/README.md#model-capabilities) · [Variable selectors](../runtime/README.md#variable-selector) · [Container](#container) · [Graph Call](#graph-call) · [Iteration](#iteration) · [Loop](#loop) · [Output](#output)
 
 ### Templates
 
@@ -156,7 +156,7 @@ classDiagram
     note for Placeholder "Interpolate text and scalar values once.<br/>Bind structured values and file attachments directly<br/>to preserve their types."
 ```
 
-[Reading values for a template](../variables/README.md#reading-values-for-a-template) · [Output](#output) · [File access](../protocols/README.md#file-access)
+[Reading values for a template](../runtime/README.md#reading-values-for-a-template) · [Output](#output) · [File access](../protocols/README.md#file-access)
 
 ### Output
 
@@ -234,7 +234,7 @@ sequenceDiagram
     Call-->>N: Return the recorded result
 ```
 
-[Graph targets](../protocols/README.md#graph-targets) · [Container Runner](../engine/README.md#container-runner) · [Assignment across scopes](../variables/README.md#assignment-across-scopes) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+[Graph targets](../protocols/README.md#graph-targets) · [Container Runner](../engine/README.md#container-runner) · [Assignment across scopes](../runtime/README.md#assignment-across-scopes) · [Nested call example](../../../examples/graphs/README.md#graph-call)
 
 ### Branch
 

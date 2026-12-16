@@ -236,7 +236,7 @@ sequenceDiagram
     end
 ```
 
-[Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/variables/README.md#variable-pool) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
+[Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [Variable bindings](../src/graphon/runtime/README.md#variable-pool) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
 
 ### Variable replacement
 
@@ -271,7 +271,7 @@ sequenceDiagram
     Note over Host,R: Verify commit order per frame with no repeats on resume.<br/>The sibling and the other execution keep their Integer bindings<br/>at None and their labels. Repeat with Some(false), Some("")<br/>and Some([]) under matching declarations.
 ```
 
-[Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Assigning and clearing](../src/graphon/variables/README.md#assigning-and-clearing-a-value) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) · [Host labels](../src/graphon/variables/README.md#secret-handling-by-the-host)
+[Variable Pool](../src/graphon/runtime/README.md#variable-pool) · [Assigning and clearing](../src/graphon/runtime/README.md#assigning-and-clearing-a-value) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) · [Host labels](../src/graphon/protocols/README.md#secret-handling-by-the-host)
 
 > **User story** · As a host developer, I want to turn off frame events without changing the values a graph computes.
 
@@ -289,7 +289,9 @@ sequenceDiagram
     R-->>E: Reject each without replacing the pool
     E->>R: Assert the binding’s existing type
     Note over Host,R: Neither observer receives an update for the rejected writes<br/>or the unchanged type assertion.
-    E->>R: Commit an assertion that changes the type
+    E->>R: Declare a second variable with an unresolved type
+    E-->>Host: Both observers see the new binding in declarations
+    E->>R: Resolve that type with an Integer assertion
     E-->>Host: Both observers see the binding in type_assertions
     Host->>E: Repeat the graph with emit_frame_events disabled
     E-->>Host: Same resulting bindings and outputs, no frame events
@@ -312,12 +314,12 @@ sequenceDiagram
     Engine-->>Test: After commit, the root, child and an active sibling<br/>all read 1 before the child returns
     Test->>Engine: Declare a String at [start, counter] in the child
     Test->>Engine: Pause in a nested call, save, reload and resume
-    Engine-->>Test: The nested call reads None for counter and Ada for name
+    Engine-->>Test: The nested call finds the child's unset counter<br/>and still reads Ada for name
     alt Assign an Integer in the nested call
         Engine-->>Test: Reject without changing either binding or publishing an update
     else Assign a String, then clear it in the nested call
         Engine-->>Host: Both updates identify the child frame
-        Engine-->>Test: Child reads None. Root and sibling still read 1.
+        Engine-->>Test: The child counter is unset. Root and sibling still read 1.
         Test->>Engine: After the nested call returns, remove the child declaration
         Engine-->>Test: The child reads 1 again. Returning causes no second write.
     end
@@ -325,7 +327,7 @@ sequenceDiagram
     Note over Test,Host: Parallel items can declare the same selector independently.<br/>A sibling-only declaration is invisible. Verify shared writes in a graph<br/>that orders them. Do not assume a winner for concurrent assignments.
 ```
 
-[Assignment across scopes](../src/graphon/variables/README.md#assignment-across-scopes) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
+[Assignment across scopes](../src/graphon/runtime/README.md#assignment-across-scopes) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
 
 > **User story** · As a reader, I want a streamed reply to match the executed Output even when a nested graph reuses an outer node ID.
 
@@ -351,7 +353,7 @@ sequenceDiagram
     Note over Test,Stream: Repeat with concurrent calls, across a pause and with delayed delivery<br/>from collected events. Compare each stream to the executed reply.
 ```
 
-[Reply stream](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-stream) · [Variable Selector](../src/graphon/variables/README.md#variable-selector)
+[Reply stream](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-stream) · [Variable Selector](../src/graphon/runtime/README.md#variable-selector)
 
 ### Typed inputs and files
 
@@ -378,7 +380,7 @@ sequenceDiagram
     Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or None in a placeholder without changing its variable.<br/>Pass the reference through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
 ```
 
-[Typed values](../src/graphon/variables/README.md#typed-value) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
+[Numeric and array types](README.md#variable-types-and-selectors) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
 
 ### Model calls and variable bindings
 
@@ -409,7 +411,7 @@ sequenceDiagram
     Note over Test,M: Compare streamed and complete responses for the same turn.<br/>Preserve content order, tool calls, provider state and usage. Exercise provider<br/>failure through the real adapter and assert that no success value is committed.
 ```
 
-[Model capabilities](../src/graphon/model_runtime/README.md#model-capabilities) · [Variable Pool](../src/graphon/variables/README.md#variable-pool) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame)
+[Model capabilities](../src/graphon/model_runtime/README.md#model-capabilities) · [Variable Pool](../src/graphon/runtime/README.md#variable-pool) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame)
 
 ### Downstream node registration
 
@@ -545,7 +547,7 @@ sequenceDiagram
     end
 ```
 
-[Input variables](../src/graphon/variables/README.md#input-variables) · [Input Request](../src/graphon/engine/README.md#input-request) · [Host interaction](../src/graphon/protocols/README.md#human-input)
+[Input Request](../src/graphon/engine/README.md#input-request) · [Host interaction](../src/graphon/protocols/README.md#human-input)
 
 ### Parallel human input
 
@@ -724,6 +726,6 @@ sequenceDiagram
     Note over CI,Tests: Some execution tests exercise real branches and loops.<br/>Other tests replace a node's execution method or the model adapter.<br/>CI does not yet reconcile all supported features with passing cases.
 ```
 
-[Import contract](../pyproject.toml) · [File dependencies](../src/graphon/variables/README.md#current-gap) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
+[Import contract](../pyproject.toml) · [File segments](../src/graphon/variables/segments.py) · [File model imports](../src/graphon/file/models.py) · [Import regression tests](../tests/test_import_layers.py) · [Runtime snapshot isolation](../tests/runtime/test_runtime_imports.py) · [Public protocol imports](../tests/test_protocols_exports.py) · [PR checks](../.github/workflows/pr.yml)
 
 [Workflow tests](../tests/workflows/test_full_engine_events.py) · [Node method replacements](../tests/engine/test_frame_observations.py) · [Model adapter replacement](../tests/helpers/workflow_events.py) · [Test workflow](../.github/workflows/test.yml)

@@ -193,7 +193,7 @@ classDiagram
     note for VariablePool "Each frame supplies a scope. Reads and assignments use<br/>the nearest declaration, regardless of node type."
 ```
 
-[Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../variables/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
+[Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../runtime/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
 
 ### Graph Execution lifecycle
 
@@ -263,6 +263,11 @@ classDiagram
 
 ### Input Request
 
+Declare each requested field as `[node_id, field_name]` in the requesting
+frame, even if an ancestor declares the same selector. Reject a collision
+with a local output or another active request. Release the input after the
+node consumes it, before a later request reuses the name.
+
 ```mermaid
 classDiagram
     direction TB
@@ -324,7 +329,7 @@ stateDiagram-v2
     end note
 ```
 
-[Variable](../variables/README.md#variable) · [Input variables](../variables/README.md#input-variables) · [Human input events](../engine_events/README.md#human-input-events) · [Submitting input](../protocols/README.md#human-input)
+[Variable](../../../docs/README.md#variable-types-and-selectors) · [Human input events](../engine_events/README.md#human-input-events) · [Submitting input](../protocols/README.md#human-input)
 
 ### Parallel input requests
 

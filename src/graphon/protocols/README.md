@@ -135,7 +135,7 @@ classDiagram
     note for Graph "Each declaration is a Variable(name, type, None).<br/>Callers and Output nodes keep selectors and paths in their mappings."
 ```
 
-[Variable](../variables/README.md#variable) · [Variable Selector](../variables/README.md#variable-selector) · [Output](../nodes/README.md#output)
+[Variables and selectors](../../../docs/README.md#variable-types-and-selectors) · [Output](../nodes/README.md#output)
 
 > **User story** · As a host developer, I want two applications to use the same graph even when only one requires a particular field.
 
@@ -173,7 +173,7 @@ sequenceDiagram
     end
 ```
 
-[Startup](../engine/README.md#engine) · [Variable Pool](../variables/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Host labels and disclosure](../variables/README.md#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#graph-inputs-and-outputs)
+[Startup](../engine/README.md#engine) · [Variable Pool](../runtime/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Host labels and disclosure](#secret-handling-by-the-host) · [Acceptance](../../../docs/acceptance.md#graph-inputs-and-outputs)
 
 ### File access
 
@@ -204,7 +204,64 @@ classDiagram
     note for Reader "Open returns the referenced bytes or fails if they are unavailable.<br/>Passing a reference, inspecting metadata and replaying history<br/>require no reader."
 ```
 
-[File reference](../variables/README.md#file-reference) · [Human input](#human-input) · [Model calls](../model_runtime/README.md#model-capabilities)
+[File reference](#file-reference) · [Human input](#human-input) · [Model calls](../model_runtime/README.md#model-capabilities)
+
+### File reference
+
+```mermaid
+classDiagram
+    direction TB
+    accTitle: A File Reference identifies one version of the content
+    accDescr: The variable holds a File Reference with an opaque content ID and metadata. Reading metadata and restoring the reference require no file service.
+    class FileReference["File Reference"] {
+        <<Value Object>>
+        contentId
+    }
+    class Metadata["File Metadata"] {
+        <<Value Object>>
+        mimeType [0..1]
+        name [0..1]
+        sizeInBytes [0..1]
+    }
+    FileReference *-- "1" Metadata
+    note for FileReference "The host assigns the content ID. Changing the bytes<br/>requires a new ID even if the name stays the same."
+    note for Metadata "Read metadata without opening the file.<br/>Leave an unknown MIME type unset."
+```
+
+[File access](#file-access) · [Acceptance](../../../docs/acceptance.md#typed-inputs-and-files)
+
+### Secret handling by the host
+
+> **User story** · As a host developer, I want a node to process a confidential document while keeping its name and contents out of execution logs, even after a restart.
+
+```mermaid
+sequenceDiagram
+    accTitle: The host applies its disclosure policy to a variable of any type
+    accDescr: The host subscribes to live updates and decides which values to label, redact or retain. The node receives the original value. The host keeps its labels across restarts.
+    participant H as Host application
+    participant E as Engine
+    participant N as Processing node
+    H->>H: Mark the document input as secret<br/>in the host policy
+    H->>E: Subscribe to the raw event stream or Layer.on_event
+    H->>E: Run with a FileReference
+    E-->>H: FrameVariablesUpdatedEvent for the document input
+    H->>H: Label (execution_id, frame_id, selector)<br/>using the declaring frame’s ID
+    H->>H: Redact the assigned value before logging
+    Note over H,N: The host decides which updates to retain and for how long.<br/>Graph Execution keeps no log of variable writes.
+    E->>N: Supply the original FileReference
+    opt Resume after a restart
+        H->>H: Restore labels from host storage for this execution
+        H->>E: Subscribe to new updates
+        H->>E: Engine(graphs, entry, execution).run()
+    end
+    E-->>H: Cleared binding in variables with value None
+    H->>H: Keep the label while the declaration exists
+    E-->>H: Report the selector in removed_selectors
+    H->>H: Retire the label and classify<br/>any new declaration independently
+    Note over H,N: The host classifies derived outputs separately.<br/>Keep raw values out of diagnostics even when a label is unavailable.
+```
+
+[Graph inputs and results](#graph-inputs-and-results) · [Frame variable updates](../engine_events/README.md#frame-variable-updates)
 
 ### Reply delivery
 
@@ -270,7 +327,7 @@ sequenceDiagram
     Note over E,R: A decision such as approve or revise is a declared value.<br/>Expiry and cancellation close requests under their policy<br/>without supplying any field values.
 ```
 
-[Human input events](../engine_events/README.md#human-input-events) · [Input variables](../variables/README.md#input-variables) · [Request lifecycle](../engine/README.md#input-request) · [Recovery](../runtime/README.md#resuming-an-interrupted-graph-execution) · [Acceptance](../../../docs/acceptance.md#human-input-submissions)
+[Human input events](../engine_events/README.md#human-input-events) · [Input variables and request lifecycle](../engine/README.md#input-request) · [Recovery](../runtime/README.md#resuming-an-interrupted-graph-execution) · [Acceptance](../../../docs/acceptance.md#human-input-submissions)
 
 ---
 
@@ -295,7 +352,13 @@ classDiagram
     note for File "The current file records a category and transfer method.<br/>The host must convert legacy locators to stable references<br/>and handle source-specific attributes outside the graph."
 ```
 
-[Bootstrap inputs](../runtime/variable_pool.py) · [Legacy import](../dsl/importer.py) · [App inputs](../../../tests/dsl/test_app_bootstrap.py) · [Secret migration](../variables/README.md#current-gap) · [File model](../file/models.py) · [Current file service](../file/protocols.py) · [Generated files](../nodes/llm/file_saver.py)
+[Bootstrap inputs](../runtime/variable_pool.py) · [Legacy import](../dsl/importer.py) · [App inputs](../../../tests/dsl/test_app_bootstrap.py) · [File model](../file/models.py) · [Current file service](../file/protocols.py) · [Generated files](../nodes/llm/file_saver.py)
+
+The [current encoder](../workflow_type_encoder.py) masks
+[secret segments](../variables/sensitivity.py), not plain strings.
+Before converting a legacy Secret to a string, the host must map its
+declaration to a [disclosure policy](#secret-handling-by-the-host) or reject
+the conversion. See the [masking cases](../../../tests/variables/test_workflow_type_encoder_secret.py).
 
 > **User story** · As a host developer, I want an external response applied to the requesting invocation so that unrelated work stays isolated.
 
