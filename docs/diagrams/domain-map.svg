@@ -112,7 +112,7 @@
     </g>
     <g id="point" class="classifier" transform="translate(42 545)">
       <title>Point — «Value Object»</title>
-      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Point used for either end of an edge">
+      <a href="../../src/graphon/graph/README.md#connection-points" aria-label="Point used for either end of an edge">
         <rect width="174" height="82"/>
         <text class="role" x="87" y="20">«Value Object»</text>
         <text class="name" x="87" y="43">Point</text>

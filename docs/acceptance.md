@@ -380,7 +380,7 @@ sequenceDiagram
     Note over Test,E: Check literal text, repeated fields and an array index in order.<br/>Reject a missing path or None in a placeholder without changing its variable.<br/>Pass the reference through a child frame and compare the bytes read.<br/>An unavailable reference fails on access. Never substitute another file.
 ```
 
-[Numeric and array types](README.md#variable-types-and-selectors) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
+[Numeric and array types](../src/graphon/variables/README.md#value-types) · [Templates](../src/graphon/nodes/README.md#templates) · [Graph inputs and results](../src/graphon/protocols/README.md#graph-inputs-and-results) · [File access](../src/graphon/protocols/README.md#file-access)
 
 ### Model calls and variable bindings
 
