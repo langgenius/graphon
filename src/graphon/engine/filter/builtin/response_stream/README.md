@@ -23,10 +23,11 @@ classDiagram
         <<Domain Event>>
     }
     ReplyStream ..> ExecutionEvent : derives replies from
-    note for ReplyStream "Output nodes on selected paths supply the replies.<br/>Parallel work can finish in any order while an ordered Iteration<br/>presents replies in input order. Each reply stays contiguous.<br/>Waiting to release a reply never blocks work or an input request."
+    note for ReplyStream "Stream live chunks only for the value Output will read.<br/>Withhold an outer value while a local producer can supply the field.<br/>If it skips or omits the field, use ordinary lookup. Wait for any<br/>assignment ordered before Output that could replace the value."
+    note for ExecutionEvent "Keep each reply contiguous and close it once. Ordered Iteration<br/>releases replies in input order. Waiting for a reply never blocks<br/>execution or input requests."
 ```
 
-[Output](../../../../nodes/README.md#output) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
+[Output](../../../../nodes/README.md#output) · [Assignment across scopes](../../../../variables/README.md#assignment-across-scopes) · [Scoped replies](../../../../../../docs/acceptance.md#variable-scopes) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
 
 ### Reply lifecycle
 

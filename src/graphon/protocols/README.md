@@ -155,7 +155,7 @@ sequenceDiagram
         end
         E->>R: Bind inputs in the root frame
         R->>R: Declare each input and assign<br/>only the supplied values
-        Note over H,R: Omission leaves the frame variable at None with no assignment.<br/>For a supplied field, assign None to clear it or Some(value) to set it.<br/>Child frames follow the same rules.
+        Note over H,R: Each frame declares its own inputs. An omitted input stays at None<br/>and hides any outer declaration of the same selector.<br/>A supplied None clears the local value. Some(value) sets it.
     else Continue a saved execution
         H->>E: Engine(graphs, entry, execution).run()
         E->>R: Use the saved bindings

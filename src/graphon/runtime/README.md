@@ -13,7 +13,7 @@ Execution bounded context · [Domain map](../../../docs/architecture.md#domain-m
 classDiagram
     direction TB
     accTitle: Execution Frame
-    accDescr: Graph Execution owns a frame and private pool for the root and for every Container call. A frame tracks work until its outcomes are committed.
+    accDescr: Graph Execution owns one pool and a tree of frames. The root and every Container call each have a scope. Parent links determine which declarations are visible.
     class ExecutionFrame["Execution Frame"] {
         <<Entity>>
         frameId
@@ -35,13 +35,13 @@ classDiagram
         <<Entity, Aggregate Root>>
     }
     GraphExecution "1" *-- "1..*" ExecutionFrame : tracks work
-    GraphExecution "1" *-- "1..*" VariablePool : one per frame
-    VariablePool "1" <-- "1" ExecutionFrame : uses
-    note for ExecutionFrame "A child records its parent frame ID and the caller’s local node ID<br/>and work ID. These links survive completion and recovery.<br/>The caller tracks loop state, item positions and outstanding calls."
-    note for GraphExecution "The root commits a pool change with the affected frame’s progress.<br/>A child result and the caller’s next work also commit together."
+    GraphExecution "1" *-- "1" VariablePool : owns
+    ExecutionFrame --> ExecutionFrame : parent
+    note for ExecutionFrame "Frame identity distinguishes scopes, even at the same call site.<br/>Inputs and node outputs bind locally. Reads and assignments<br/>follow the frame’s parent chain to the nearest declaration.<br/>Closing a scope never removes an ancestor’s bindings."
+    note for GraphExecution "Commit each pool change with the initiating frame’s progress.<br/>An assignment updates its declaring scope immediately on commit.<br/>Returning a result never copies bindings back to the caller."
 ```
 
-[Variable Pool](../variables/README.md#variable-pool) · [Input variables](../variables/README.md#input-variables)
+[Assignment across scopes](../variables/README.md#assignment-across-scopes) · [Input variables](../variables/README.md#input-variables)
 
 ### Node paths
 
@@ -64,7 +64,7 @@ sequenceDiagram
         Note over E,F: Every pass has this path and a distinct frame ID.
     else home and work both call the greeting graph
         R-->>E: orders/home/render or orders/work/render
-        Note over E,F: Both frames use the local selector [render, text].<br/>Each reads its own pool, including after recovery.
+        Note over E,F: Both frames declare [render, text] locally.<br/>Each reads its own binding, including after recovery.
     end
 ```
 
@@ -77,7 +77,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Saving a consistent Graph Execution
-    accDescr: The host saves the aggregate in a versioned format. The current pools, pending work and completed attempts describe the same commit. Live services remain with the host.
+    accDescr: The host saves the aggregate in a versioned format. The current pool, frame tree, pending work and completed attempts describe the same commit. Live services remain with the host.
     actor Host
     participant Run as Graph Execution<br/>«Entity, Aggregate Root»
     participant Store as Host storage<br/>«Infrastructure»
@@ -90,7 +90,7 @@ sequenceDiagram
     Note over Host,Store: Each frame identifies its graph by ID. The host retains the exact<br/>graph values, including custom call targets, outside the execution.
     Host->>Store: save(execution)
     Note over Host,Store: A stale save cannot overwrite a newer commit. On conflict, reload<br/>the execution and repeat submitInput with the same request ID and values.
-    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions and only the current pool per frame.<br/>Include pending work, Container progress and input requests with<br/>their status, declarations, respondent context, responses and resume points.<br/>Preserve pending replies and release positions.
+    Note over Host,Store: Save the execution ID, status, inputs, outputs and usage.<br/>Keep the ordered Node Executions, frame links and current pool<br/>with each binding in its declaring scope. Include pending work,<br/>Container progress and input requests with their status, declarations,<br/>respondent context, responses and resume points.<br/>Preserve pending replies and release positions.
     Note over Host,Store: The saved execution contains portable values and references.<br/>The host keeps live connections, credentials and service instances.
 ```
 
@@ -108,7 +108,7 @@ sequenceDiagram
     participant E as Engine<br/>«Application Service»
     Host->>Store: Load by execution ID
     Store-->>Host: Graph Execution at the saved commit
-    Host->>Run: Inspect current pools, pending work and completed attempts
+    Host->>Run: Inspect scoped bindings, pending work and completed attempts
     Note over Host,Run: Loading and inspection require no Engine, node registration<br/>or live services. Pending work stays pending.
     opt Resume on this host
         Host->>Store: Find the original graphs and entry ID by execution ID
@@ -148,7 +148,7 @@ sequenceDiagram
     alt Replay a recorded execution
         Host->>R: Inspect the completed attempts
         R-->>Host: Recorded steps and outcomes in order
-        Note over Host,R: Replay invokes no nodes, models or tools.<br/>It leaves current pools intact without rebuilding<br/>earlier pools or emitting variable updates.
+        Note over Host,R: Replay invokes no nodes, models or tools.<br/>It leaves the current pool intact without rebuilding<br/>earlier values or emitting variable updates.
     else Retry a failed attempt while the run is active
         R->>R: Queue another attempt under the retry policy
         E->>R: Take ready work
@@ -197,22 +197,22 @@ classDiagram
 
 [GraphExecution serialization](execution.py) · [Frame startup](../engine/frame.py) · [Retry handling](../engine/event/processor.py) · [Reserved IDs and attempts](../../../tests/engine/test_frame_observations.py) · [RuntimeState](runtime_state/state.py) · [Runtime snapshot formats](runtime_state/snapshot.py) · [Paired checkpoint restoration](../../../tests/engine/test_response_stream_pause.py)
 
-> **User story** · As a graph author, I want each Container call to keep variable changes in its frame so that sibling calls can run independently.
+> **User story** · As a graph author, I want the declaration to determine which variable a call updates, whichever Container I use.
 
 ```mermaid
 sequenceDiagram
     accTitle: How child writes currently reach the parent
-    accDescr: Built-in containers copy the parent pool and propagate selected writes. A custom container can share the parent pool directly.
+    accDescr: Iteration and Loop copy the parent pool but treat the same assignment differently. A custom handler can share the mutable pool directly.
     participant Parent as Parent frame
     participant Child as Child frame
-    alt Iteration item or Loop pass
-        Parent->>Child: Copy the parent pool
-        Child->>Parent: Propagate an update to an inherited host variable
-    else Custom handler using the parent pool
-        Parent->>Child: Share the mutable pool
-        Child->>Child: Update a binding
-        Parent->>Parent: Read the changed value from the same pool
+    Parent->>Child: Copy the pool with [start, counter] at 0
+    Child->>Child: Assign 1 to [start, counter]
+    alt Iteration item
+        Parent->>Parent: Read 0 from [start, counter]
+    else Loop pass
+        Child->>Parent: Write 1 back to the matching selector
     end
+    Note over Parent,Child: Both handlers propagate writes to inherited host variables.<br/>A custom handler can share the pool instead of copying it.
 ```
 
-[Iteration](../engine/container_handler/builtin/iteration.py) · [Loop](../engine/container_handler/builtin/loop.py) · [Nested writes](../../../tests/workflows/test_full_engine_events.py) · [Frame commits](../engine/frame.py) · [Shared-pool scenario](../../../tests/engine/test_frame_observations.py)
+[Iteration](../engine/container_handler/builtin/iteration.py) · [Loop](../engine/container_handler/builtin/loop.py) · [Inherited node outputs](../../../tests/engine/test_iteration_variable_scopes.py) · [Nested writes](../../../tests/workflows/test_full_engine_events.py) · [Frame commits](../engine/frame.py) · [Shared-pool scenario](../../../tests/engine/test_frame_observations.py)

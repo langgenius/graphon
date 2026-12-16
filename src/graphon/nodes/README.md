@@ -27,7 +27,7 @@ classDiagram
         <<Domain Service>>
     }
     NodeImplementation ..> Node : reads
-    note for Node "Node IDs must be unique in this graph and cannot contain “/”.<br/>Other graphs may reuse them. Points and selectors stay local.<br/>A change to the configuration changes the Node and Graph values."
+    note for Node "Node IDs must be unique in this graph and cannot contain “/”.<br/>Other graphs may reuse them. Points and selectors use local IDs.<br/>A change to the configuration changes the Node and Graph values."
     note for NodeImplementation "The Engine resolves the node type and its implementation version.<br/>An empty version requests no specific version.<br/>An empty target_graph_id means the node calls no graph."
 ```
 
@@ -174,7 +174,7 @@ classDiagram
         replyTemplate [0..1]
     }
     Node <|-- Output
-    note for Output "Output maps local values to result names using selectors<br/>and optional value paths. A reply binds rendered text and<br/>optional attachments. Any Output can have successors."
+    note for Output "Output maps visible values to result names using selectors<br/>and optional value paths. A reply binds rendered text and<br/>optional attachments. Any Output can have successors."
     note for Node "The execution follows the declared edges after each step.<br/>At completion the caller receives only the results published<br/>on the executed paths."
 ```
 
@@ -225,16 +225,16 @@ sequenceDiagram
     N->>N: Map caller values to input names<br/>using selectors and optional paths
     N->>C: start(graph, bound inputs)
     C->>R: Open one child frame for this invocation
-    R->>F: Use a private Variable Pool to declare inputs<br/>and assign only supplied values
+    R->>F: Declare inputs in the child scope<br/>and assign only supplied values
     C-->>N: Container Call
     N->>Call: awaitResult()
-    Note over N,F: Nested calls follow the same contract. A wait preserves<br/>the child frame and its caller's outstanding call.
+    Note over N,F: Node outputs bind locally, even if a parent uses the same selector.<br/>Explicit assignments update the nearest declaration.<br/>A wait preserves the child frame and its caller’s outstanding call.
     F-->>R: Return published results or an unhandled failure
     R->>R: Record the result and the caller's pending work together
     Call-->>N: Return the recorded result
 ```
 
-[Graph targets](../protocols/README.md#graph-targets) · [Container Runner](../engine/README.md#container-runner) · [Nested call example](../../../examples/graphs/README.md#graph-call)
+[Graph targets](../protocols/README.md#graph-targets) · [Container Runner](../engine/README.md#container-runner) · [Assignment across scopes](../variables/README.md#assignment-across-scopes) · [Nested call example](../../../examples/graphs/README.md#graph-call)
 
 ### Branch
 
@@ -265,7 +265,7 @@ sequenceDiagram
             I->>C: start(graph, item bindings)
             C-->>I: Distinct call for this input position
         end
-        Note over I,Call: Calls may overlap and finish in any order.
+        Note over I,Call: Result order does not order writes to shared variables.<br/>Use local results or order dependent writes in the graph.
         I->>Call: Collect the result of each call by input position
     end
     Note over I,Call: An empty collection starts zero calls and returns an empty list.<br/>Successful items keep their input order. The caller applies its<br/>declared failure policy to a failed item.
@@ -281,18 +281,18 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: One fresh Container call per passing guard
-    accDescr: The Loop initializes its state, checks the guard and waits for the current call before advancing to another pass.
+    accDescr: Each pass sees the Loop node’s variables unless it declares the same selector locally. The Loop checks the guard between calls.
     participant L as Loop invocation
     participant C as Container<br/>«Port»
     participant Call as Container Call
-    L->>L: Initialize this invocation’s loop variables
+    L->>L: Declare and initialize the loop variables in this node’s frame
     loop While the guard holds
-        L->>C: start(graph, bindings from current state)
+        L->>C: start(graph, call inputs)
         C-->>L: Fresh call for this pass
         L->>Call: awaitResult()
         Call-->>L: Container Result
         alt Success
-            L->>L: Apply declared state updates and test the guard again
+            L->>L: Read the current loop variables and test the guard again
         else Unhandled failure
             break Fail this Loop invocation
                 L->>L: Record the cause

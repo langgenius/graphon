@@ -161,7 +161,7 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Graph Execution
-    accDescr: One entity represents the entire run across Engine instances. As aggregate root it owns the ordered Node Executions, input requests, frames and each frame’s current Variable Pool.
+    accDescr: One entity represents the entire run across Engine instances. As aggregate root it owns the ordered Node Executions, input requests, frames and one Variable Pool for the run.
     class GraphExecution["Graph Execution"] {
         <<Entity, Aggregate Root>>
         executionId
@@ -186,10 +186,11 @@ classDiagram
         <<Value Object>>
     }
     GraphExecution "1" *-- "0..*" NodeExecution : appends in order
-    GraphExecution "1" *-- "1..*" VariablePool : one per frame
+    GraphExecution "1" *-- "1" VariablePool : owns
     GraphExecution "1" *-- "0..*" InputRequest : tracks
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for GraphExecution "One execution spans the root graph and all child calls.<br/>Its ID survives waits and restarts. The root commits each outcome,<br/>the current pool and next work together. A terminal outcome seals the run."
+    note for GraphExecution "One execution spans all calls, waits and restarts.<br/>Commit each outcome, the current pool and next work together.<br/>A terminal outcome seals the run."
+    note for VariablePool "Each frame supplies a scope. Reads and assignments use<br/>the nearest declaration, regardless of node type."
 ```
 
 [Node Execution](#node-execution) · [Execution Frame](../runtime/README.md#execution-frame) · [Variable Pool](../variables/README.md#variable-pool) · [Frame variable updates](../engine_events/README.md#frame-variable-updates) · [Input Request](#input-request) · [Graph Execution lifecycle](#graph-execution-lifecycle)
@@ -266,7 +267,7 @@ classDiagram
 classDiagram
     direction TB
     accTitle: Each input request binds new variables to one resume point
-    accDescr: Graph Execution records the node's declarations and the exact work to resume. Values live in the Variable Pool of that work's frame. The request status determines whether the interruption has been resolved.
+    accDescr: Graph Execution records the node's declarations and the exact work to resume. The pool holds values in the requesting frame’s scope. The request status determines whether the interruption has been resolved.
     class GraphExecution["Graph Execution"] {
         <<Entity, Aggregate Root>>
         submitInput(inputRequestId, values)
@@ -299,7 +300,7 @@ classDiagram
     InputRequest "1" *-- "1..*" InputDeclaration : captures
     InputDeclaration --> "1" Variable : declares
     note for InputRequest "Each interruption gets a fresh ID that survives restart and redelivery.<br/>Keep the accepted response with the request. Compare retries with<br/>that response, not the current value at a possibly reused selector."
-    note for InputDeclaration "The request keeps the original Variable declaration at None<br/>alongside its field rules. A submission replaces only the supplied<br/>variables in the frame’s pool."
+    note for InputDeclaration "The request keeps the original Variable declaration at None<br/>alongside its field rules. A submission replaces only the supplied<br/>variables in the requesting scope."
     note for ResumePoint "The frame and work ID locate unfinished work.<br/>Save local state inside a node or the next step at a transition.<br/>The frame resolves each input by node ID and variable name."
 ```
 
@@ -395,7 +396,7 @@ classDiagram
     ContainerRunner ..|> Container
     ContainerRunner ..> GraphExecution : opens calls through
     GraphExecution "1" *-- "1..*" ExecutionFrame : owns
-    note for ContainerRunner "Graph Call, Iteration, Loop and custom nodes share this port.<br/>Each start uses the caller’s bound Graph and opens a private<br/>frame in the same Graph Execution. A binding error or unhandled<br/>failure settles the call with its cause. Success returns published results."
+    note for ContainerRunner "Each start opens a child frame for the caller’s bound Graph.<br/>Success returns published results. Failure returns its cause.<br/>The Engine neither selects a write policy by node type<br/>nor copies changes back when a call returns."
 ```
 
 ### Branch Decision
