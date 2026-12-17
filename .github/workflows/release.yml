@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+      # Maintenance tags mark source pins for downstream builds.
+      - "!v*-fix.*"
 
 permissions: {}
 

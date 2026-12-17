@@ -26,6 +26,7 @@ from graphon.runtime.container_state import (
 )
 from graphon.runtime.graph_runtime_state import GraphRuntimeState
 from graphon.variables.segments import NoneSegment, SerializableSegment
+from graphon.variables.variables import Variable
 
 from .frames import ExecutionFrame, FrameRegistry
 from .ready_queue import ROOT_FRAME_ID, ResumeTask
@@ -119,6 +120,31 @@ class IterationContainerHandler:
                 **current_metadata,
                 **iteration_metadata,
             }
+
+    def write_back_conversation_variable(
+        self, *, frame: ExecutionFrame, variable: Variable
+    ) -> None:
+        """Forward one conversation write without replacing unrelated parent values.
+
+        Each round builds the full workflow graph, so its nodes identify all
+        node-owned selectors. Loops share their parent's pool. Each Iteration
+        pool must have received this exact variable directly from the event
+        or from a nested Iteration before forwarding it to its parent.
+        """
+        selector = variable.selector
+        if (
+            selector[0] != "conversation"
+            or selector[0] in frame.graph.nodes
+            or frame.graph_runtime_state.variable_pool.get_variable(selector)
+            is not variable
+        ):
+            return
+        frame_state = self._iteration_frame(frame.frame_id)
+        run_state = self._iteration_run(frame_state.parent_invocation_id)
+        parent_frame = self._frame_registry.get(run_state.frame_id)
+        parent_pool = parent_frame.graph_runtime_state.variable_pool
+        if parent_pool.get_variable(selector) is not None:
+            parent_pool.add(selector, variable)
 
     def should_collect(
         self,

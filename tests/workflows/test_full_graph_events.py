@@ -11,6 +11,7 @@ from graphon.dsl import loads
 from graphon.graph_engine.config import GraphEngineConfig
 from graphon.graph_engine.frames import FrameRegistry
 from graphon.graph_engine.graph_engine import GraphEngine
+from graphon.graph_engine.layers import GraphEngineLayer
 from graphon.graph_engine.loop_container_handler import LoopContainerHandler
 from graphon.graph_engine.ready_queue.in_memory import InMemoryReadyQueue
 from graphon.graph_engine.ready_queue.protocol import StartTask
@@ -28,8 +29,9 @@ from graphon.graph_events.loop import (
     NodeRunLoopFailedEvent,
     NodeRunLoopSucceededEvent,
 )
-from graphon.graph_events.node import NodeRunSucceededEvent
+from graphon.graph_events.node import NodeRunSucceededEvent, NodeRunVariableUpdatedEvent
 from graphon.variables.segments import Segment
+from graphon.variables.variables import ArrayStringVariable
 from tests.helpers.workflow_events import (
     event_path,
     fake_slim_llm,
@@ -156,7 +158,7 @@ def _run_with_timeout(engine: GraphEngine) -> list[GraphEngineEvent]:
     def run() -> None:
         try:
             events.extend(engine.run())
-        except Exception as error:  # noqa: BLE001 - re-raised in the test thread.
+        except Exception as error:  # ruff:ignore[blind-except] - re-raised in the test thread.
             errors.append(error)
         finally:
             finished.set()
@@ -266,7 +268,7 @@ def test_resume_replays_tasks_through_a_bounded_ready_queue() -> None:
     def start_execution() -> None:
         try:
             engine._start_execution(resume=True)
-        except Exception as error:  # noqa: BLE001 - re-raised in the test thread.
+        except Exception as error:  # ruff:ignore[blind-except] - re-raised in the test thread.
             errors.append(error)
         finally:
             finished.set()
@@ -323,6 +325,177 @@ def test_full_iteration_graph_records_process_and_final_outputs() -> None:
     assert succeeded.steps == 2
     assert succeeded.outputs == {"output": ["alpha!", "beta!"]}
     assert final_outputs(events) == {"items": ["alpha!", "beta!"]}
+
+
+def _iteration_nodes(
+    name: str, *, parent: str = "", parallel: bool = False
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": name,
+            "data": {
+                "type": "iteration",
+                "iteration_id": parent,
+                "iterator_selector": ["start", "items"],
+                "output_selector": [name, "item"],
+                "start_node_id": f"{name}-start",
+                "is_parallel": parallel,
+                "parallel_nums": 2,
+                "flatten_output": False,
+            },
+        },
+        {
+            "id": f"{name}-start",
+            "data": {"type": "iteration-start", "iteration_id": name},
+        },
+    ]
+
+
+def _assign_item(
+    name: str, selector: list[str], operation: str = "over-write"
+) -> dict[str, Any]:
+    return {
+        "id": name,
+        "data": {
+            "type": "assigner",
+            "version": "2",
+            "iteration_id": "iteration",
+            "items": [
+                {
+                    "variable_selector": selector,
+                    "operation": operation,
+                    "input_type": "variable",
+                    "value": ["iteration", "item"],
+                }
+            ],
+        },
+    }
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_iteration_appends_reach_the_next_round_and_parent(*, nested: bool) -> None:
+    selector = ["conversation", "history"]
+    outer = "outer" if nested else "iteration"
+    dsl = _graph_dsl(
+        nodes=[
+            _start_node(),
+            *(_iteration_nodes("outer") if nested else []),
+            *_iteration_nodes("iteration", parent="outer" if nested else ""),
+            _assign_item("append", selector, "append"),
+            _end_node([{"variable": "result", "value_selector": selector}]),
+        ],
+        edges=[
+            _edge("start", outer),
+            *([_edge("outer-start", "iteration")] if nested else []),
+            _edge("iteration-start", "append"),
+            _edge(outer, "end"),
+        ],
+    )
+    engine = loads(dsl, start_inputs={"items": ["a", "b"]})
+    history = ArrayStringVariable(name="history", selector=selector, value=["x"])
+    engine.graph_runtime_state.variable_pool.add(selector, history)
+    observed: list[tuple[object, object]] = []
+
+    class RecordUpdates(GraphEngineLayer):
+        def on_graph_start(self) -> None:
+            pass
+
+        def on_event(self, event: GraphEngineEvent) -> None:
+            if isinstance(event, NodeRunVariableUpdatedEvent):
+                current = self.graph_runtime_state.variable_pool.get(selector)
+                observed.append((
+                    event.variable.value,
+                    current.value if current else None,
+                ))
+
+        def on_graph_end(self, error: Exception | None) -> None:
+            pass
+
+    engine.layer(RecordUpdates())
+    events = list(engine.run())
+
+    expected = ["x", "a", "b", "a", "b"] if nested else ["x", "a", "b"]
+    assert observed == [
+        (expected[:i], expected[:i]) for i in range(2, len(expected) + 1)
+    ]
+    assert final_outputs(events) == {"result": expected}
+
+
+def test_parallel_iteration_preserves_independent_conversation_writes() -> None:
+    # Each round starts with both original values. Copying a whole round
+    # back would erase the other round's update.
+    dsl = _graph_dsl(
+        nodes=[
+            _start_node(),
+            *_iteration_nodes("iteration", parallel=True),
+            {
+                "id": "route",
+                "data": {
+                    "type": "if-else",
+                    "iteration_id": "iteration",
+                    "cases": [
+                        {
+                            "case_id": "true",
+                            "logical_operator": "and",
+                            "conditions": [
+                                {
+                                    "variable_selector": ["iteration", "item"],
+                                    "comparison_operator": "is",
+                                    "value": "a",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            },
+            _assign_item("write-first", ["conversation", "first"]),
+            _assign_item("write-second", ["conversation", "second"]),
+            _end_node([
+                {"variable": name, "value_selector": ["conversation", name]}
+                for name in ("first", "second")
+            ]),
+        ],
+        edges=[
+            _edge("start", "iteration"),
+            _edge("iteration-start", "route"),
+            {**_edge("route", "write-first"), "sourceHandle": "true"},
+            {**_edge("route", "write-second"), "sourceHandle": "false"},
+            _edge("iteration", "end"),
+        ],
+    )
+    engine = loads(dsl, start_inputs={"items": ["a", "b"]})
+    for name in ("first", "second"):
+        engine.graph_runtime_state.variable_pool.add(("conversation", name), "old")
+
+    assert final_outputs(list(engine.run())) == {"first": "a", "second": "b"}
+
+
+@pytest.mark.parametrize("owner", ["start", "session", "env", "sys"])
+def test_iteration_keeps_other_variable_writes_local(owner: str) -> None:
+    selector = [owner, "status"]
+    dsl = _graph_dsl(
+        nodes=[
+            _start_node(),
+            *_iteration_nodes("iteration"),
+            _assign_item("write", selector),
+            _end_node([{"variable": "result", "value_selector": selector}]),
+        ],
+        edges=[
+            _edge("start", "iteration"),
+            _edge("iteration-start", "write"),
+            _edge("iteration", "end"),
+        ],
+    )
+    engine = loads(dsl, start_inputs={"items": ["private"]})
+    engine.graph_runtime_state.variable_pool.add(selector, "old")
+    events = list(engine.run())
+
+    assert [
+        event.variable.value
+        for event in events
+        if isinstance(event, NodeRunVariableUpdatedEvent)
+    ] == ["private"]
+    assert final_outputs(events) == {"result": "old"}
 
 
 def test_parallel_iteration_with_one_worker_and_a_bounded_ready_queue() -> None:

@@ -48,6 +48,7 @@ from graphon.runtime.graph_runtime_state import GraphExecutionProtocol
 from ..container_handlers import ContainerHandler
 from ..entities.tasks import ContainerAwaitTask, TaskEvent
 from ..frames import ExecutionFrame, FrameRegistry
+from ..iteration_container_handler import IterationContainerHandler
 from ..ready_queue import ROOT_FRAME_ID, ResumeTask, StartTask
 from .event_manager import EventManager
 
@@ -222,6 +223,13 @@ class EventHandler:
             event.variable.selector,
             event.variable,
         )
+        # Keep the existing pre-dispatch hooks intact. Forward only committed
+        # updates, from the innermost round outwards, before notifying layers.
+        for container_frame, handler in self._container_ancestors(frame.frame_id):
+            if isinstance(handler, IterationContainerHandler):
+                handler.write_back_conversation_variable(
+                    frame=container_frame, variable=event.variable
+                )
         self._collect(frame=frame, event=event)
 
     @_dispatch.register
