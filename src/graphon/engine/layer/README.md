@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T01:14:51Z"
+last_checked: "2026-12-17T01:17:18Z"
 -->
 # Layers
 
@@ -21,8 +21,9 @@ See [raw frame observations](../../../../ARCHITECTURE.md#raw-frame-observations)
 Register a layer with [Engine.add_layer](../engine.py) before consuming
 `engine.run()`. Registration binds read-only runtime access and a command channel
 for execution controls. The engine calls [`Layer.on_graph_start`](base.py) on
-initial execution and on resumption. Key metrics by `NodeEvent.id` because a
-node can execute in multiple container frames with the same `node_id`.
+initial execution and on resumption. Key node metrics by `NodeEvent.id` to
+distinguish executions of the same `node_id`. Add `NodeEvent.retry_index` to
+the key for per-attempt metrics.
 
 ```python
 from graphon.engine.layer import Layer

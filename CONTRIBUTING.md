@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-12T23:05:33Z"
+last_checked: "2026-12-17T01:17:18Z"
 -->
 # Contributing to Graphon
 

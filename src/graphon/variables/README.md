@@ -1,17 +1,17 @@
 <!-- knowledge
-last_checked: "2026-12-16T20:48:19Z"
+last_checked: "2026-12-17T01:17:18Z"
 -->
 # Variables
 
 ## Value types
 
-[ValueType](value_type.py) is immutable. Use `declared.accepts_type(actual)`
-to check compatibility without changing either type. This lets callers
-distinguish integers from floats even when a declaration accepts both.
+[ValueType](value_type.py) describes a type independently of a value. Use
+`declared.accepts_type(actual)` to compare two immutable type descriptions. A
+`number` declaration accepts `number`, `integer`, and `float`. Other resolved
+scalar declarations require an exact match.
 
-A `number` declaration accepts only `number`, `integer`, and `float`.
-Declarations of `integer`, `float`, `boolean`, `string`, `object`, and `file`
-each require an exact match.
+For runtime segments, use [`build_segment`](factory.py) to infer the type or
+[`build_segment_with_type`](factory.py) to supply a [`SegmentType`](types.py) tag.
 
 `ValueType("unresolved")` records missing type information independently of
 whether a value is present. If either type is unresolved, `accepts_type`
@@ -35,4 +35,4 @@ assert actual.element_type == ValueType("integer")
 ```
 
 See the [compatibility tests](../../../tests/variables/test_value_type.py)
-for nested arrays and [SegmentType](types.py) for existing segment tags.
+for nested arrays and supported declarations.
