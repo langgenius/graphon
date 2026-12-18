@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, NamedTuple
 
 from typing_extensions import TypeIs
@@ -225,6 +226,20 @@ def _evaluate_all_of_condition(*, value: Any, expected: Any) -> bool:
     return result
 
 
+def _contains_number(value: list[int | float], expected: str) -> bool:
+    try:
+        expected_float = _parse_float(expected)
+        # Compare integers without rounding the text to a binary float first.
+        expected_decimal = Decimal(expected)
+    except (ValueError, InvalidOperation):
+        return False
+
+    return any(
+        item == (expected_decimal if isinstance(item, int) else expected_float)
+        for item in value
+    )
+
+
 def _assert_contains(*, value: Any, expected: Any) -> bool:
     if not value:
         return False
@@ -237,6 +252,11 @@ def _assert_contains(*, value: Any, expected: Any) -> bool:
                 case _:
                     normalized_expected = str(expected)
             result = normalized_expected in value
+        case list() if isinstance(expected, str) and all(
+            isinstance(item, int | float) and not isinstance(item, bool)
+            for item in value
+        ):
+            result = _contains_number(value, expected)
         case list():
             result = expected in value
         case _:
@@ -246,23 +266,7 @@ def _assert_contains(*, value: Any, expected: Any) -> bool:
 
 
 def _assert_not_contains(*, value: Any, expected: Any) -> bool:
-    if not value:
-        return True
-
-    match value:
-        case str():
-            match expected:
-                case str():
-                    normalized_expected = expected
-                case _:
-                    normalized_expected = str(expected)
-            result = normalized_expected not in value
-        case list():
-            result = expected not in value
-        case _:
-            msg = "Invalid actual value type: string or array"
-            raise ValueError(msg)
-    return result
+    return not _assert_contains(value=value, expected=expected)
 
 
 def _assert_start_with(*, value: Any, expected: Any) -> bool:
@@ -325,6 +329,14 @@ def _assert_not_empty(*, value: Any) -> bool:
     return bool(value)
 
 
+def _parse_float(value: str) -> float:
+    try:
+        return float(value)
+    except ValueError as e:
+        msg = f"Cannot convert '{value}' to number"
+        raise ValueError(msg) from e
+
+
 def _normalize_numeric_values(
     value: float,
     expected: Any,
@@ -344,12 +356,7 @@ def _normalize_numeric_values(
     """
     match expected:
         case str():
-            try:
-                expected_float = float(expected)
-            except ValueError as e:
-                msg = f"Cannot convert '{expected}' to number"
-                raise ValueError(msg) from e
-
+            expected_float = _parse_float(expected)
             match value:
                 case int() if expected_float.is_integer():
                     normalized_values = (value, int(expected_float))
