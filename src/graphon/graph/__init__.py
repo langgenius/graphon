@@ -1,3 +1,4 @@
+from . import structure
 from .edge import Edge
 from .graph import Graph, GraphBuilder, NodeFactory
 from .graph_template import GraphTemplate
@@ -10,4 +11,5 @@ __all__ = [
     "GraphTemplate",
     "NodeFactory",
     "Point",
+    "structure",
 ]
