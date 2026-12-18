@@ -1,7 +1,6 @@
 """Node failure strategy selection."""
 
 import logging
-import time
 from typing import assert_never, final
 
 from graphon.engine_events.base import NodeEvent
@@ -104,7 +103,7 @@ class NodeFailureHandler:
         """Handle error by retrying the node.
 
         Eligibility has already been established by :meth:`handle`; this helper
-        waits for the configured interval and builds the retry event.
+        builds the retry event. The event processor waits out the interval.
 
         Args:
             event: The failure event
@@ -115,8 +114,6 @@ class NodeFailureHandler:
 
         """
         node = self._graph.nodes[event.node_id]
-
-        time.sleep(node.retry_config.retry_interval_seconds)
         return NodeRunRetryEvent(
             id=event.id,
             node_title=node.title,

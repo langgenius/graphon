@@ -136,8 +136,10 @@ class Dispatcher:
         return False
 
     def _dispatch_next_event(self) -> None:
+        next_retry_in = self._event_processor.enqueue_due_retries()
+        timeout = 0.1 if next_retry_in is None else min(0.1, next_retry_in)
         try:
-            task = self._dispatch_queue.get(timeout=0.1)
+            task = self._dispatch_queue.get(timeout=timeout)
         except queue.Empty:
             self._process_commands()
             return
@@ -149,9 +151,9 @@ class Dispatcher:
         """Process remaining dispatch work after the main loop exits.
 
         A cooperative pause waits for active workers while continuing to process
-        their dispatch tasks, then snapshots frames if no abort or failure
-        superseded the pause. Other terminal states process only tasks already in
-        the queue.
+        their dispatch tasks, then queues waiting retries and snapshots frames if
+        no abort or failure superseded the pause. Other terminal states process only
+        tasks already in the queue.
 
         Args:
             paused: Whether the main loop exited because execution was paused.
@@ -164,6 +166,7 @@ class Dispatcher:
                 not self._graph_execution.aborted
                 and self._graph_execution.error is None
             ):
+                self._event_processor.enqueue_waiting_retries()
                 self._event_processor.snapshot_frames()
         else:
             self._process_pending_tasks()
