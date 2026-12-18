@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
+     role="group" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Branch contract and decision functions</title>
+  <desc id="description">IF-ELSE defines each branch once, including the false fallback. Every branch has at least one outgoing edge. Every outgoing edge names a declared branch. IF-ELSE and custom decision functions return one exit ID. Graph Execution commits that source point and pending work for every matching edge together. Resume uses the committed decision.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+    <marker id="diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="#425c6c"/>
+    </marker>
+    <marker id="triangle" viewBox="0 0 17 18" markerWidth="17" markerHeight="18" refX="15.5" refY="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1.5 1.5 L15.5 9 L1.5 16.5 Z" fill="white" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
+    .package-body { fill: #f7fafb; stroke: #acbdc6; }
+    .package-tab { fill: #eaf1f4; stroke: #acbdc6; }
+    .package-name { font-size: 19px; font-weight: bold; }
+    .package-role { font-size: 13px; fill: #506877; }
+    .classifier rect { fill: white; stroke: #708896; stroke-width: 1.5; }
+    .classifier.aggregate rect { fill: #e4f3f0; stroke: #286e70; stroke-width: 2; }
+    .classifier.port rect { fill: #edf2fb; stroke: #647a9c; }
+    .classifier.host rect { fill: #fff3e7; stroke: #9f7149; }
+    .classifier a:hover rect, .classifier a:focus-visible rect { stroke: #12566a; stroke-width: 3; }
+    .divider { stroke: #adbec7; }
+    .name, .role, .verb, .count { text-anchor: middle; }
+    .name { font-size: 18px; font-weight: bold; }
+    .role { font-size: 13px; fill: #456171; }
+    .member, .verb, .note-text { font-size: 14px; }
+    .count { font-size: 12px; fill: #455d6e; }
+    .relation > path { fill: none; stroke: #425c6c; stroke-width: 1.6; stroke-linejoin: round; }
+    .association > path, .dependency > path { marker-end: url(#arrow); }
+    .dependency > path, .realization > path { stroke-dasharray: 6 4; }
+    .composition > path { marker-start: url(#diamond); }
+    .generalization > path, .realization > path { marker-end: url(#triangle); }
+    .note-paper { fill: #fffdf5; stroke: #bcae86; }
+    .fold { stroke: #bcae86; fill: none; }
+  </style>
+  <rect width="1180" height="625" fill="white"/>
+  <g class="relation realization" data-source="if-else" data-target="decision-function">
+    <title>The IF-ELSE closure implements the decision function.</title>
+    <path d="M302 89 H435"/>
+    <text class="verb" x="367" y="77">implements</text>
+  </g>
+  <g class="relation realization" data-source="custom-function" data-target="decision-function">
+    <title>A downstream policy implements the same decision function.</title>
+    <path d="M874 89 H745"/>
+    <text class="verb" x="809" y="77">implements</text>
+  </g>
+  <g class="relation dependency" data-source="branch" data-target="decision-function">
+    <title>Branch calls the function bound to this attempt.</title>
+    <path d="M590 243 V139"/>
+    <text class="verb" x="661" y="197">invokes decide()</text>
+  </g>
+  <g class="relation dependency" data-source="graph-execution" data-target="branch">
+    <title>Graph Execution requests a validated exit for a pending branch attempt.</title>
+    <path d="M169 429 V295 H397"/>
+    <text class="verb" x="282" y="282">calls selectExit</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="node-execution">
+    <title>Graph Execution appends one Node Execution per committed attempt.</title>
+    <path d="M308 479 H439"/>
+    <text class="verb" x="373" y="467">appends</text>
+    <text class="count" x="323" y="497">1</text>
+    <text class="count" x="422" y="497">0..*</text>
+  </g>
+  <g class="relation composition" data-source="node-execution" data-target="branch-decision">
+    <title>A successful Branch records its decision in the Node Execution.</title>
+    <path d="M710 479 H874"/>
+    <text class="verb" x="793" y="467">records</text>
+    <text class="count" x="725" y="497">1</text>
+    <text class="count" x="850" y="497">0..1</text>
+  </g>
+  <g id="if-else" class="classifier" transform="translate(28 31)">
+    <title>IF-ELSE function — «Domain Policy»  Graphon</title>
+    <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="IF-ELSE function design">
+      <rect width="274" height="119"/>
+      <text class="role" x="137" y="20">«Domain Policy»  Graphon</text>
+      <text class="name" x="137" y="43">IF-ELSE function</text>
+      <path class="divider" d="M0 55 H274"/>
+      <text class="member" x="12" y="77">binds conditions and predecessor values</text>
+      <text class="member" x="12" y="96">first matching case ID or “false”</text>
+    </a>
+  </g>
+  <g id="decision-function" class="classifier port" transform="translate(435 31)">
+    <title>Decision Function — «interface»  «Port»</title>
+    <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="Decision Function design">
+      <rect width="310" height="108"/>
+      <text class="role" x="155" y="20">«interface»  «Port»</text>
+      <text class="name" x="155" y="43">Decision Function</text>
+      <path class="divider" d="M0 55 H310"/>
+      <text class="member" x="12" y="77">decide() : ExitId</text>
+      <text class="member" x="12" y="96">may await a service or report failure</text>
+    </a>
+  </g>
+  <g id="custom-function" class="classifier host" transform="translate(874 31)">
+    <title>Custom decision function — «Host Adapter»</title>
+    <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="Custom decision function design">
+      <rect width="280" height="119"/>
+      <text class="role" x="140" y="20">«Host Adapter»</text>
+      <text class="name" x="140" y="43">Custom decision function</text>
+      <path class="divider" d="M0 55 H280"/>
+      <text class="member" x="12" y="77">binds inputs and allowed exits</text>
+      <text class="member" x="12" y="96">returns the chosen exit ID</text>
+    </a>
+  </g>
+  <g id="branch" class="classifier" transform="translate(397 243)">
+    <title>Branch — «Value Object»</title>
+    <a href="../../src/graphon/nodes/README.md#branch" aria-label="Branch design">
+      <rect width="386" height="106"/>
+      <text class="role" x="193" y="20">«Value Object»</text>
+      <text class="name" x="193" y="43">Branch</text>
+      <path class="divider" d="M0 55 H386"/>
+      <text class="member" x="12" y="77">decision binding, allowed exit IDs [2..*]</text>
+      <text class="member" x="12" y="96">selectExit(decide : Decision Function) : ExitId</text>
+    </a>
+  </g>
+  <g class="uml-note">
+    <path class="note-paper" d="M834 234 h308 l12 12 v90 h-320 Z"/>
+    <path class="fold" d="M1142 234 v12 h12"/>
+    <text class="note-text" x="846" y="257">IF-ELSE defines each branch once,</text>
+    <text class="note-text" x="846" y="277">including “false”. Each needs at least</text>
+    <text class="note-text" x="846" y="297">one outgoing edge. Every outgoing edge</text>
+    <text class="note-text" x="846" y="317">must use a declared branch.</text>
+  </g>
+  <g id="graph-execution" class="classifier aggregate" transform="translate(29 429)">
+    <title>Graph Execution — «Entity, Aggregate Root»</title>
+    <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
+      <rect width="279" height="101"/>
+      <text class="role" x="139.5" y="20">«Entity, Aggregate Root»</text>
+      <text class="name" x="139.5" y="43">Graph Execution</text>
+      <path class="divider" d="M0 55 H279"/>
+      <text class="member" x="12" y="77">commitOutcome(work, outcome)</text>
+    </a>
+  </g>
+  <g id="node-execution" class="classifier" transform="translate(439 429)">
+    <title>Node Execution — «Value Object»</title>
+    <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
+      <rect width="271" height="101"/>
+      <text class="role" x="135.5" y="20">«Value Object»</text>
+      <text class="name" x="135.5" y="43">Node Execution</text>
+      <path class="divider" d="M0 55 H271"/>
+      <text class="member" x="12" y="77">frame ID, node ID, outcome</text>
+    </a>
+  </g>
+  <g id="branch-decision" class="classifier" transform="translate(874 429)">
+    <title>Branch Decision — «Value Object»</title>
+    <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Branch Decision design">
+      <rect width="280" height="101"/>
+      <text class="role" x="140" y="20">«Value Object»</text>
+      <text class="name" x="140" y="43">Branch Decision</text>
+      <path class="divider" d="M0 55 H280"/>
+      <text class="member" x="12" y="77">selected source : Point</text>
+    </a>
+  </g>
+  <g class="uml-note">
+    <path class="note-paper" d="M29 546 h1113 l12 12 v50 h-1125 Z"/>
+    <path class="fold" d="M1142 546 v12 h12"/>
+    <text class="note-text" x="41" y="569">Graph Execution commits one source point and pending work for every edge leaving it. Resume uses the recorded choice.</text>
+    <text class="note-text" x="41" y="589">An invalid exit or function error enables no successor. A retry adds its own outcome and leaves the failure intact.</text>
+  </g>
+</svg>

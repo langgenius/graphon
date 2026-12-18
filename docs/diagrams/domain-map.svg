@@ -1,0 +1,528 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
+     role="group" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Graphon target domain map</title>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names its target directly by ID. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+    <marker id="diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="#425c6c"/>
+    </marker>
+    <marker id="triangle" viewBox="0 0 17 18" markerWidth="17" markerHeight="18" refX="15.5" refY="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1.5 1.5 L15.5 9 L1.5 16.5 Z" fill="white" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
+    .package-body { fill: #f7fafb; stroke: #acbdc6; }
+    .package-tab { fill: #eaf1f4; stroke: #acbdc6; }
+    .supporting .package-body { fill: #f5f9f8; stroke: #9dbbb5; }
+    .supporting .package-tab { fill: #e4f1ee; stroke: #9dbbb5; }
+    .supporting .package-name { fill: #215e5b; }
+    .package-name { font-size: 19px; font-weight: bold; }
+    .package-role { font-size: 13px; fill: #506877; }
+    .classifier rect { fill: white; stroke: #708896; stroke-width: 1.5; }
+    .classifier.aggregate rect { fill: #e4f3f0; stroke: #286e70; stroke-width: 2; }
+    .classifier.port rect { fill: #edf2fb; stroke: #647a9c; }
+    .classifier.host rect { fill: #fff3e7; stroke: #9f7149; }
+    .classifier a:hover rect, .classifier a:focus-visible rect { stroke: #12566a; stroke-width: 3; }
+    .divider { stroke: #adbec7; }
+    .name, .role, .verb, .count { text-anchor: middle; }
+    .name { font-size: 18px; font-weight: bold; }
+    .role { font-size: 13px; fill: #456171; }
+    .member, .verb, .note-text { font-size: 14px; }
+    .verb, .count { paint-order: stroke; stroke: white; stroke-width: 3px; stroke-linejoin: round; }
+    .count { font-size: 12px; fill: #455d6e; }
+    .relation > path { fill: none; stroke: #425c6c; stroke-width: 1.6; stroke-linejoin: round; }
+    .association > path, .dependency > path { marker-end: url(#arrow); }
+    .dependency > path, .realization > path { stroke-dasharray: 6 4; }
+    .composition > path { marker-start: url(#diamond); }
+    .generalization > path, .realization > path { marker-end: url(#triangle); }
+    .note-paper { fill: #fffdf5; stroke: #bcae86; }
+    .fold { stroke: #bcae86; fill: none; }
+  </style>
+  <rect width="1360" height="1234" fill="white"/>
+  <g id="dsl" class="package supporting">
+    <title>DSL — supporting bounded context</title>
+    <path class="package-body" d="M16 50 h648 v141 H16 Z"/>
+    <path class="package-tab" d="M16 50 V14 h76 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="39">DSL</text>
+    <text class="package-role" x="654" y="40" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="dsl-document" class="classifier" transform="translate(42 71)">
+      <title>DSL Document — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL Document design">
+        <rect width="225" height="86"/>
+        <text class="role" x="112.5" y="20">«Value Object»</text>
+        <text class="name" x="112.5" y="43">DSL Document</text>
+        <path class="divider" d="M0 55 H225"/>
+        <text class="member" x="12" y="77">graph, optional default start</text>
+      </a>
+    </g>
+    <g id="dsl-importer" class="classifier" transform="translate(410 71)">
+      <title>DSL Importer — «Application Service»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL import and entry selection">
+        <rect width="224" height="88"/>
+        <text class="role" x="112" y="20">«Application Service»</text>
+        <text class="name" x="112" y="43">DSL Importer</text>
+        <path class="divider" d="M0 55 H224"/>
+        <text class="member" x="12" y="69">child ID: parentGraph.id</text>
+        <text class="member" x="24" y="84">+ "/" + containerNode.node_id</text>
+      </a>
+    </g>
+  </g>
+  <g id="graph-language" class="package core">
+    <title>Graph Language — core bounded context</title>
+    <path class="package-body" d="M16 243 h648 v660 H16 Z"/>
+    <path class="package-tab" d="M16 243 V207 h180 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="232">Graph Language</text>
+    <text class="package-role" x="401" y="233" text-anchor="end">«Bounded Context» · Core</text>
+    <g class="uml-note">
+      <path class="note-paper" d="M42 282 h294 l12 12 v89 h-306 Z"/>
+      <path class="fold" d="M336 282 v12 h12"/>
+      <text class="note-text" x="54" y="301">Exactly one node has no incoming edge.</text>
+      <text class="note-text" x="54" y="319">Every other node is reachable from it.</text>
+      <text class="note-text" x="54" y="337">Node IDs are unique per graph. No “/”.</text>
+      <text class="note-text" x="54" y="355">One input point per node.</text>
+      <text class="note-text" x="54" y="373">One output point per outgoing route.</text>
+    </g>
+    <g id="graph" class="classifier" transform="translate(396 280)">
+      <title>Graph — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="Graph structure and entry selection">
+        <rect width="238" height="125"/>
+        <text class="role" x="119" y="20">«Value Object»</text>
+        <text class="name" x="119" y="43">Graph</text>
+        <path class="divider" d="M0 55 H238"/>
+        <text class="member" x="12" y="76">id</text>
+        <text class="member" x="12" y="95">inputs : Variable [0..*]</text>
+        <text class="member" x="12" y="114">outputs : Variable [0..*]</text>
+      </a>
+    </g>
+    <g id="edge" class="classifier" transform="translate(42 411)">
+      <title>Edge — «Value Object»</title>
+      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Edges between local points">
+        <rect width="174" height="106"/>
+        <text class="role" x="87" y="20">«Value Object»</text>
+        <text class="name" x="87" y="43">Edge</text>
+        <path class="divider" d="M0 55 H174"/>
+        <text class="member" x="12" y="69">id</text>
+        <text class="member" x="12" y="84">source : Point [1]</text>
+        <text class="member" x="12" y="99">target : Point [1]</text>
+      </a>
+    </g>
+    <g id="point" class="classifier" transform="translate(42 545)">
+      <title>Point — «Value Object»</title>
+      <a href="../../src/graphon/graph/README.md#connection-points" aria-label="Point used for either end of an edge">
+        <rect width="174" height="82"/>
+        <text class="role" x="87" y="20">«Value Object»</text>
+        <text class="name" x="87" y="43">Point</text>
+        <path class="divider" d="M0 55 H174"/>
+        <text class="member" x="12" y="77">[node_id, exit_id]</text>
+      </a>
+    </g>
+    <g id="node" class="classifier" transform="translate(230 505)">
+      <title>Node — abstract «Value Object»</title>
+      <a href="../../src/graphon/nodes/README.md#node" aria-label="Node design">
+        <rect width="196" height="122"/>
+        <text class="role" x="98" y="20">«Value Object»</text>
+        <text class="name" x="98" y="43" font-style="italic">Node</text>
+        <path class="divider" d="M0 55 H196"/>
+        <text class="member" x="12" y="69">node_id, typeKey</text>
+        <text class="member" x="12" y="84">configuration, points</text>
+        <text class="member" x="12" y="99">version : str = ""</text>
+        <text class="member" x="12" y="114">target_graph_id : str = ""</text>
+      </a>
+    </g>
+    <g id="ordinary-node" class="classifier" transform="translate(42 665)">
+      <title>Ordinary Node — abstract «Value Object»</title>
+      <a href="../../src/graphon/nodes/README.md#node-roles" aria-label="Ordinary Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Value Object»</text>
+        <text class="name" x="90" y="43" font-style="italic">Ordinary Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">step or exit selection</text>
+      </a>
+    </g>
+    <g id="output-node" class="classifier" transform="translate(238 665)">
+      <title>Output Node — abstract «Value Object»</title>
+      <a href="../../src/graphon/nodes/README.md#output" aria-label="Output Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Value Object»</text>
+        <text class="name" x="90" y="43" font-style="italic">Output Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">result or reply bindings</text>
+      </a>
+    </g>
+    <g id="container-node" class="classifier" transform="translate(434 665)">
+      <title>Container Node — abstract «Value Object»</title>
+      <a href="../../src/graphon/nodes/README.md#container" aria-label="Container Node design">
+        <rect width="180" height="83"/>
+        <text class="role" x="90" y="20">«Value Object»</text>
+        <text class="name" x="90" y="43" font-style="italic">Container Node</text>
+        <path class="divider" d="M0 55 H180"/>
+        <text class="member" x="12" y="77">calls a bound graph</text>
+      </a>
+    </g>
+    <g id="decision-function" class="classifier port" transform="translate(42 798)">
+      <title>Decision Function — «interface»  «Port»</title>
+      <a href="../../src/graphon/protocols/README.md#decision-function" aria-label="Decision Function design">
+        <rect width="199" height="85"/>
+        <text class="role" x="99.5" y="20">«interface»  «Port»</text>
+        <text class="name" x="99.5" y="43">Decision Function</text>
+        <path class="divider" d="M0 55 H199"/>
+        <text class="member" x="12" y="77">decide() : ExitId</text>
+      </a>
+    </g>
+    <g id="container" class="classifier port" transform="translate(373 798)">
+      <title>Container — «interface»  «Port»</title>
+      <a href="../../src/graphon/nodes/README.md#container" aria-label="Container design">
+        <rect width="261" height="85"/>
+        <text class="role" x="130.5" y="20">«interface»  «Port»</text>
+        <text class="name" x="130.5" y="43">Container</text>
+        <path class="divider" d="M0 55 H261"/>
+        <text class="member" x="16" y="77">start(graph, inputs) : Container Call</text>
+      </a>
+    </g>
+  </g>
+  <g id="execution" class="package core">
+    <title>Execution — core bounded context</title>
+    <path class="package-body" d="M699 50 h645 v853 H699 Z"/>
+    <path class="package-tab" d="M699 50 V14 h123 l12 12 v24 Z"/>
+    <text class="package-name" x="713" y="39">Execution</text>
+    <text class="package-role" x="1334" y="40" text-anchor="end">«Bounded Context» · Core</text>
+    <g id="engine" class="classifier" transform="translate(751 71)">
+      <title>Engine — «Application Service»</title>
+      <a href="../../src/graphon/engine/README.md#engine" aria-label="Engine design">
+        <rect width="246" height="121"/>
+        <text class="role" x="123" y="20">«Application Service»</text>
+        <text class="name" x="123" y="43">Engine</text>
+        <path class="divider" d="M0 55 H246"/>
+        <text class="member" x="12" y="76">Engine(graphs, entry, execution?)</text>
+        <text class="member" x="12" y="95">registerNodeType(typeKey, factory)</text>
+        <text class="member" x="12" y="114">run(initialInputs?)</text>
+      </a>
+    </g>
+    <g id="node-type-registry" class="classifier" transform="translate(1089 81)">
+      <title>Node Type Registry — «Registry»</title>
+      <a href="../../src/graphon/engine/README.md#node-type-registry" aria-label="Node Type Registry design">
+        <rect width="227" height="102"/>
+        <text class="role" x="113.5" y="20">«Registry»</text>
+        <text class="name" x="113.5" y="43">Node Type Registry</text>
+        <path class="divider" d="M0 55 H227"/>
+        <text class="member" x="12" y="74">built-in and custom types</text>
+        <text class="member" x="12" y="93">resolve(typeKey) : NodeFactory</text>
+      </a>
+    </g>
+    <g id="graph-execution" class="classifier aggregate" transform="translate(751 280)">
+      <title>Graph Execution — «Entity, Aggregate Root»</title>
+      <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
+        <rect width="222" height="107"/>
+        <text class="role" x="111" y="20">«Entity, Aggregate Root»</text>
+        <text class="name" x="111" y="43">Graph Execution</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">execution ID, status, attempts</text>
+        <text class="member" x="12" y="96" style="font-size:12.5px">submitInput(inputRequestId, values)</text>
+      </a>
+    </g>
+    <g id="input-request" class="classifier" transform="translate(1093 280)">
+      <title>Input Request — «Entity»</title>
+      <a href="../../src/graphon/engine/README.md#input-request" aria-label="Input Request design">
+        <rect width="205" height="88"/>
+        <text class="role" x="102.5" y="20">«Entity»</text>
+        <text class="name" x="102.5" y="43">Input Request</text>
+        <path class="divider" d="M0 55 H205"/>
+        <text class="member" x="12" y="77">status, fields, resume point</text>
+      </a>
+    </g>
+    <path d="M1195 368 V375 M1195 386 V394" stroke="#82959e" stroke-dasharray="4 4"/>
+    <g class="uml-note">
+      <path class="note-paper" d="M1086 394 h218 l12 12 v49 h-230 Z"/>
+      <path class="fold" d="M1304 394 v12 h12"/>
+      <text class="note-text" x="1098" y="419">The request keeps field rules.</text>
+      <text class="note-text" x="1098" y="439">The pool holds input values.</text>
+    </g>
+    <g id="node-execution" class="classifier" transform="translate(751 493)">
+      <title>Node Execution — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
+        <rect width="222" height="91"/>
+        <text class="role" x="111" y="20">«Value Object»</text>
+        <text class="name" x="111" y="43">Node Execution</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">frame ID, node ID, outcome</text>
+      </a>
+    </g>
+    <g id="execution-frame" class="classifier" transform="translate(1093 493)">
+      <title>Execution Frame — «Entity»</title>
+      <a href="../../src/graphon/runtime/README.md#execution-frame" aria-label="Execution Frame design">
+        <rect width="205" height="91"/>
+        <text class="role" x="102.5" y="20">«Entity»</text>
+        <text class="name" x="102.5" y="43">Execution Frame</text>
+        <path class="divider" d="M0 55 H205"/>
+        <text class="member" x="12" y="77">graph ID, caller, pending work</text>
+      </a>
+    </g>
+    <g id="branch-decision" class="classifier" transform="translate(751 664)">
+      <title>Branch Decision — «Value Object»</title>
+      <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Branch Decision design">
+        <rect width="222" height="85"/>
+        <text class="role" x="111" y="20">«Value Object»</text>
+        <text class="name" x="111" y="43">Branch Decision</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">selected source : Point</text>
+      </a>
+    </g>
+    <g class="uml-note">
+      <path class="note-paper" d="M998 680 h206 l12 12 v69 h-218 Z"/>
+      <path class="fold" d="M1204 680 v12 h12"/>
+      <text class="note-text" x="1010" y="705">One pool per execution.</text>
+      <text class="note-text" x="1010" y="725">Each frame defines a scope.</text>
+      <text class="note-text" x="1010" y="745">Search it, then its parents.</text>
+    </g>
+    <g id="container-runner" class="classifier" transform="translate(751 798)">
+      <title>Container Runner — «Domain Service»</title>
+      <a href="../../src/graphon/engine/README.md#container-runner" aria-label="Container Runner design">
+        <rect width="222" height="85"/>
+        <text class="role" x="111" y="20">«Domain Service»</text>
+        <text class="name" x="111" y="43">Container Runner</text>
+        <path class="divider" d="M0 55 H222"/>
+        <text class="member" x="12" y="77">start(graph, inputs)</text>
+      </a>
+    </g>
+    <g class="uml-note">
+      <path class="note-paper" d="M998 801 h206 l12 12 v69 h-218 Z"/>
+      <path class="fold" d="M1204 801 v12 h12"/>
+      <text class="note-text" x="1010" y="826">Node paths follow callers</text>
+      <text class="note-text" x="1010" y="846">from the entry graph. Frames</text>
+      <text class="note-text" x="1010" y="866">distinguish repeated calls.</text>
+    </g>
+  </g>
+  <g id="model-runtime" class="package supporting">
+    <title>Model Runtime — supporting bounded context</title>
+    <path class="package-body" d="M16 975 h431 v241 H16 Z"/>
+    <path class="package-tab" d="M16 975 V939 h176 l12 12 v24 Z"/>
+    <text class="package-name" x="30" y="964">Model Runtime</text>
+    <text class="package-role" x="437" y="965" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="model-capability" class="classifier port" transform="translate(57 996)">
+      <title>Model Capability — «interface»  «Port»</title>
+      <a href="../../src/graphon/model_runtime/README.md#model-capabilities" aria-label="Model Capability design">
+        <rect width="348" height="86"/>
+        <text class="role" x="174" y="20">«interface»  «Port»</text>
+        <text class="name" x="174" y="43">Model Capability</text>
+        <path class="divider" d="M0 55 H348"/>
+        <text class="member" x="12" y="77">invoke a model with a supported request</text>
+      </a>
+    </g>
+    <g id="model-result" class="classifier" transform="translate(57 1111)">
+      <title>Model Result — «Value Object»</title>
+      <a href="../../src/graphon/model_runtime/README.md#model-capabilities" aria-label="Model Result design">
+        <rect width="348" height="86"/>
+        <text class="role" x="174" y="20">«Value Object»</text>
+        <text class="name" x="174" y="43">Model Result</text>
+        <path class="divider" d="M0 55 H348"/>
+        <text class="member" x="12" y="77">response content and reported usage</text>
+      </a>
+    </g>
+  </g>
+  <g id="variables" class="package supporting">
+    <title>Variables — supporting bounded context</title>
+    <path class="package-body" d="M470 975 h874 v241 H470 Z"/>
+    <path class="package-tab" d="M470 975 V939 h117 l12 12 v24 Z"/>
+    <text class="package-name" x="484" y="964">Variables</text>
+    <text class="package-role" x="1334" y="965" text-anchor="end">«Bounded Context» · Supporting</text>
+    <g id="variable-selector" class="classifier" transform="translate(496 996)">
+      <title>Variable Selector — «Value Object»</title>
+      <a href="../../src/graphon/runtime/README.md#variable-selector" aria-label="Variable Selector design">
+        <rect width="217" height="86"/>
+        <text class="role" x="108.5" y="20">«Value Object»</text>
+        <text class="name" x="108.5" y="43">Variable Selector</text>
+        <path class="divider" d="M0 55 H217"/>
+        <text class="member" x="12" y="77">[namespace, name]</text>
+      </a>
+    </g>
+    <g id="typed-value" class="classifier" transform="translate(496 1111)">
+      <title>Typed Value — «Value Object»</title>
+      <a href="../README.md#variable-types-and-selectors" aria-label="Typed Value design">
+        <rect width="217" height="86"/>
+        <text class="role" x="108.5" y="20">«Value Object»</text>
+        <text class="name" x="108.5" y="43">Typed Value</text>
+        <path class="divider" d="M0 55 H217"/>
+        <text class="member" x="12" y="77">concrete type and contents</text>
+      </a>
+    </g>
+    <g id="variable-pool" class="classifier" transform="translate(1084 996)">
+      <title>Variable Pool — «Value Object»</title>
+      <a href="../../src/graphon/runtime/README.md#variable-pool" aria-label="Variable Pool design">
+        <rect width="233" height="86"/>
+        <text class="role" x="116.5" y="20">«Value Object»</text>
+        <text class="name" x="116.5" y="43">Variable Pool</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="77">read or assign nearest binding</text>
+      </a>
+    </g>
+    <g id="variable" class="classifier" transform="translate(1084 1111)">
+      <title>Variable — «Value Object»</title>
+      <a href="../README.md#variable-types-and-selectors" aria-label="Variable design">
+        <rect width="233" height="86"/>
+        <text class="role" x="116.5" y="20">«Value Object»</text>
+        <text class="name" x="116.5" y="43">Variable</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="77">name, type T, value : Option&lt;T&gt;</text>
+      </a>
+    </g>
+  </g>
+  <g class="relation dependency" data-source="dsl-importer" data-target="dsl-document">
+    <title>The DSL Importer reads the source document.</title>
+    <path d="M410 115 H267"/>
+    <text class="verb" x="338" y="102">reads</text>
+  </g>
+  <g class="relation dependency" data-source="dsl-importer" data-target="graph">
+    <title>The importer selects a local start per scope. It appends "/" and the container’s local ID to the full parent graph ID for each nested graph. Explicit calls use data.target_graph_id unchanged.</title>
+    <path d="M488 159 V280"/>
+    <text class="verb" x="447" y="265">produces</text>
+  </g>
+  <g class="relation association" data-source="engine" data-target="graph">
+    <title>The Engine binds the complete set at construction and selects the entry graph by ID.</title>
+    <path d="M751 132 H681 V258 H580 V280"/>
+    <text class="verb" x="624" y="250">binds all up front</text>
+    <text class="count" x="559" y="276">1..*</text>
+  </g>
+  <g class="relation composition" data-source="engine" data-target="node-type-registry">
+    <title>Each Engine owns its registered built-in and custom types.</title>
+    <path d="M997 132 H1089"/>
+    <text class="verb" x="1042" y="120">owns</text>
+    <text class="count" x="1010" y="150">1</text>
+    <text class="count" x="1076" y="150">1</text>
+  </g>
+  <g class="relation association" data-source="engine" data-target="graph-execution">
+    <title>Start or continue the supplied Graph Execution after preflight.</title>
+    <path d="M861 192 V280"/>
+    <text class="verb" x="990" y="244">starts or continues after type checks</text>
+  </g>
+  <g class="relation composition" data-source="graph" data-target="edge">
+    <title>Edge IDs are unique within the graph and distinct from every exit_id in it.</title>
+    <path d="M438 405 V461 H216"/>
+    <text class="verb" x="327" y="449">local edges</text>
+    <text class="count" x="234" y="479">0..*</text>
+  </g>
+  <g class="relation dependency" data-source="edge" data-target="point">
+    <title>All incoming edges share the node’s target point. All edges on the same outgoing route share a source point. Both ends require explicit node and point IDs.</title>
+    <path d="M129 517 V545"/>
+  </g>
+  <g class="relation composition" data-source="graph" data-target="node">
+    <title>Different graphs may reuse node IDs. The starting node follows from the local edges.</title>
+    <path d="M514 405 V487 H328 V505"/>
+    <text class="verb" x="421" y="480">local nodes</text>
+    <text class="count" x="307" y="501">1..*</text>
+  </g>
+  <g class="relation association" data-source="container-node" data-target="graph">
+    <title>Each Container Node names one supplied Graph directly in target_graph_id.</title>
+    <path d="M578 665 V405"/>
+    <text class="verb" x="542" y="558">by ID</text>
+    <text class="count" x="593" y="425">1</text>
+  </g>
+  <g class="relation generalization" data-source="ordinary-node" data-target="node">
+    <title>An Ordinary Node performs a step or selects an exit.</title>
+    <path d="M132 665 V646 H270 V627"/>
+  </g>
+  <g class="relation generalization" data-source="output-node" data-target="node">
+    <title>An Output Node publishes values or replies and can have successors.</title>
+    <path d="M328 665 V627"/>
+  </g>
+  <g class="relation generalization" data-source="container-node" data-target="node">
+    <title>A Container Node calls its bound target.</title>
+    <path d="M524 665 V646 H386 V627"/>
+  </g>
+  <g class="relation dependency" data-source="ordinary-node" data-target="decision-function">
+    <title>A decision selects one source point and enables every outgoing edge from it.</title>
+    <path d="M132 748 V798"/>
+    <text class="verb" x="91" y="778">may use</text>
+  </g>
+  <g class="relation dependency" data-source="container-node" data-target="container">
+    <title>The node implementation starts each declared call through the Container port.</title>
+    <path d="M524 748 V798"/>
+    <text class="verb" x="575" y="780">declares calls</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="node-execution">
+    <title>Each completed attempt adds one Node Execution to this run’s history.</title>
+    <path d="M861 387 V493"/>
+    <text class="verb" x="820" y="442">appends</text>
+    <text class="count" x="873" y="409">1</text>
+    <text class="count" x="882" y="484">0..*</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="variable-pool">
+    <title>Graph Execution owns one current Variable Pool across all frame scopes.</title>
+    <path d="M973 380 H1329 V918 H1115 V996"/>
+    <text class="verb" x="1032" y="370">owns pool</text>
+    <text class="count" x="986" y="398">1</text>
+    <text class="count" x="1094" y="989">1</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="execution-frame">
+    <title>A Graph Execution owns all its root and child frames.</title>
+    <path d="M930 387 V471 H1195 V493"/>
+    <text class="verb" x="990" y="461">owns frames</text>
+    <text class="count" x="944" y="410">1</text>
+    <text class="count" x="1217" y="489">1..*</text>
+  </g>
+  <g class="relation association" data-source="node-execution" data-target="execution-frame">
+    <title>Each record refers to the frame where the node ran.</title>
+    <path d="M973 540 H1093"/>
+    <text class="verb" x="1032" y="529">refers to</text>
+    <text class="count" x="990" y="558">0..*</text>
+    <text class="count" x="1080" y="558">1</text>
+  </g>
+  <g class="relation composition" data-source="node-execution" data-target="branch-decision">
+    <title>A Node Execution records at most one accepted branch decision.</title>
+    <path d="M861 584 V664"/>
+    <text class="verb" x="826" y="629">records</text>
+    <text class="count" x="874" y="604">1</text>
+    <text class="count" x="881" y="657">0..1</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="input-request">
+    <title>Requests belong to their Graph Execution and identify a resume point.</title>
+    <path d="M973 323 H1093"/>
+    <text class="verb" x="1032" y="312">tracks</text>
+    <text class="count" x="986" y="340">1</text>
+    <text class="count" x="1073" y="340">0..*</text>
+  </g>
+  <g class="relation realization" data-source="container-runner" data-target="container">
+    <title>The runner implements the Container port.</title>
+    <path d="M751 841 H634"/>
+    <text class="verb" x="693" y="829">implements</text>
+  </g>
+  <g class="relation dependency" data-source="container-runner" data-target="graph-execution">
+    <title>The runner opens frames through Graph Execution.</title>
+    <path d="M808 798 V772 H724 V361 H751"/>
+    <text class="verb" x="768" y="766">opens calls</text>
+  </g>
+  <g class="relation dependency" data-source="ordinary-node" data-target="model-capability">
+    <title>An ordinary node can require a model capability. Its implementation invokes the port.</title>
+    <path d="M199 748 V770 H264 V920 H225 V996"/>
+    <text class="verb" x="304" y="853">may need</text>
+  </g>
+  <g class="relation dependency" data-source="model-capability" data-target="model-result">
+    <title>A model capability returns a result or reports failure.</title>
+    <path d="M231 1082 V1111"/>
+    <text class="verb" x="265" y="1100">returns</text>
+  </g>
+  <g class="relation dependency" data-source="node" data-target="variable-selector">
+    <title>Node variables use the local node ID as their namespace, not the runtime path. The graph holds no live bindings.</title>
+    <path d="M355 627 V655 H426 V774 H344 V921 H646 V996"/>
+    <text class="verb" x="497" y="916">uses selectors</text>
+  </g>
+  <g class="relation dependency" data-source="variable-pool" data-target="variable-selector">
+    <title>Reads and assignments search the current scope, then its parents. The first declaration of the exact selector wins, even when cleared.</title>
+    <path d="M1084 1039 H713"/>
+    <text class="verb" x="898" y="1027">looks up variables by</text>
+  </g>
+  <g class="relation association" data-source="variable-pool" data-target="variable">
+    <title>Each scope holds at most one variable per selector.</title>
+    <path d="M1200 1082 V1111"/>
+    <text class="count" x="1221" y="1104">0..*</text>
+  </g>
+  <g class="relation association" data-source="variable" data-target="typed-value">
+    <title>Some carries a value accepted by the declared type. None leaves the variable declared without a value.</title>
+    <path d="M1084 1154 H713"/>
+    <text class="verb" x="898" y="1142">Some(value) or None</text>
+    <text class="count" x="734" y="1172">0..1</text>
+  </g>
+</svg>

@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-18T13:01:12Z"
 -->
 # Maintaining repository knowledge
 
@@ -71,7 +71,7 @@ normal change's [knowledge review](#review-for-drift):
 | Information | Home |
 | --- | --- |
 | Setup, commands, CI, contribution policy | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| Package boundaries and execution flow | [ARCHITECTURE.md](../ARCHITECTURE.md) |
+| Domain boundaries and execution flow | [Domain map](architecture.md) and [module guides](README.md#domain-modules) |
 | How to locate code, extend it, and exercise it | [Development guide](development.md) |
 | Component-specific details | The component's existing README, linked from the index |
 | Unresolved technical debt | [Technical debt](technical-debt.md) |

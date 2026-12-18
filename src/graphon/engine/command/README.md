@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-18T13:01:12Z"
 -->
 # Commands
 
@@ -10,9 +10,9 @@ literals, [CommandProcessor](processor.py) for dispatch, and the channel
 implementations for [in-memory](builtin/in_memory.py) or
 [Redis](builtin/redis.py) delivery. The
 [dispatch tests](../../../../tests/engine/test_dispatch_patterns.py) cover
-workflow control behavior. With frame observations enabled, successful variable
+workflow control behavior. With frame events enabled, successful variable
 writes produce
-[frame commit observations](../../../../ARCHITECTURE.md#raw-frame-observations),
+[frame variable updates](../../engine_events/README.md#frame-variable-updates),
 including writes completed before a later command update fails.
 
 ## Usage

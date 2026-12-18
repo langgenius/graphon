@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-18T13:01:12Z"
 -->
 # Graphon
 
@@ -23,7 +23,7 @@ direct Python graph construction.
 
 ## Find the implementation
 
-- [Architecture](ARCHITECTURE.md): public entry points, execution flow, and state ownership.
+- [Architecture](docs/architecture.md) maps the domains. The [module guides](docs/README.md#domain-modules) describe execution and state ownership.
 - [Development guide](docs/development.md): change surfaces and host integrations.
 - [Repository knowledge](docs/README.md): component guides and maintenance.
 - [Contributing](CONTRIBUTING.md): setup, validation, and contribution workflow.
