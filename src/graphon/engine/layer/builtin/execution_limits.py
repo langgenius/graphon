@@ -57,7 +57,9 @@ class ExecutionLimitsLayer(Layer):
     @override
     def on_graph_start(self) -> None:
         """Called when graph execution starts."""
-        self.start_time = time.time()
+        # A duration, so it has to come from a clock the host cannot step: an NTP
+        # correction used to abort a healthy run, or lift the limit entirely.
+        self.start_time = time.monotonic()
         self.step_count = 0
         self._execution_started = True
         self._execution_ended = False
@@ -87,7 +89,7 @@ class ExecutionLimitsLayer(Layer):
                 elif (
                     start_time := self.start_time
                 ) is not None and self._time_limit_exceeded():
-                    elapsed_time = time.time() - start_time
+                    elapsed_time = time.monotonic() - start_time
                     reason = (
                         "Maximum execution time exceeded: "
                         f"{elapsed_time:.2f}s > {self.max_time}s"
@@ -105,7 +107,7 @@ class ExecutionLimitsLayer(Layer):
             self._execution_ended = True
 
             if self.start_time:
-                total_time = time.time() - self.start_time
+                total_time = time.monotonic() - self.start_time
                 self.logger.debug(
                     "Execution completed: %d steps in %.2f seconds",
                     self.step_count,
@@ -120,7 +122,7 @@ class ExecutionLimitsLayer(Layer):
         """Check if time limit has been exceeded."""
         return (
             self.start_time is not None
-            and (time.time() - self.start_time) > self.max_time
+            and (time.monotonic() - self.start_time) > self.max_time
         )
 
     def _send_abort_command(self, reason: str) -> None:
