@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-15T14:15:50Z"
+last_checked: "2026-12-17T01:17:18Z"
 -->
 # Architecture
 
@@ -134,9 +134,10 @@ Keep frame events enabled so the filter receives its initial root baseline. The
 filter consumes baselines and committed replacements without forwarding them.
 Its detached view stays usable after the engine removes the frame.
 
-Child response sessions require retained graph definitions. The engine can be
-ahead of the consumer, so the filter updates reply reachability as it consumes
-each frame's traversal events. See the
+Child response sessions require the graph configuration retained by
+`Graph.init()`, which `graphon.dsl.loads()` also calls. The engine can be ahead
+of the consumer, so the filter updates reply reachability as it consumes each
+frame's traversal events. See the
 [child graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
 and [response gating regressions](docs/development.md#response-gating-regressions).
 
@@ -149,14 +150,10 @@ references and template completion.
 Answer renders missing references as empty text and preserves surrounding text.
 See the [skipped branch workflow test](tests/workflows/test_full_engine_events.py).
 
-When a child frame starts, its
-[response session](src/graphon/engine/filter/builtin/response_stream/frame_session.py)
-records which outer sources the filter already knows were skipped. The filter
-saves this set with the frame's reply progress. A
-[child Answer template](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
-uses an available value first. If a skipped source has no value, the next
-segment can stream immediately. If another path can still reach the source,
-the template waits for the value or the completed Answer.
+A child Answer uses an available value first. It can stream past a missing
+outer reference when the filter already knew at frame start that its source was
+skipped. Other missing outer references can defer streaming until the value
+arrives or the Answer completes.
 
 The filter emits child Answer chunks under the node's reserved execution ID
 and the `[answer_node_id, "answer"]` selector, with one final marker even for an
@@ -194,17 +191,16 @@ snapshots from the drained pause boundary let the filter resume pending replies
 without replaying emitted text. The host owns network acknowledgements and
 crash recovery.
 
-For a legacy runtime snapshot without a filter snapshot, use
-`ResponseStreamFilter.for_legacy_resume()`. The filter uses the root frame's
-saved edge decisions to identify reachable replies without rerunning branches.
-Earlier root text may replay because the runtime has no record of what was
-displayed. Save both snapshots at the next drained pause to preserve progress.
+If you saved only the runtime snapshot, use
+`ResponseStreamFilter.for_legacy_resume()`.
+The filter uses restored root edge decisions to find reachable replies.
+Earlier root text may replay. Save both snapshots at the next drained pause.
 
-With v1–v3 filter snapshots or no saved reply progress, the filter streams
-child replies only for containers it sees start after resume. A container
-already in progress lacks display history, so the filter omits its child
-replies even in later rounds. A subsequent v4 snapshot preserves this behavior.
-Hosts can still use Answer outputs and lifecycle events. See the
+With a runtime snapshot alone or an older filter snapshot format that records
+only root reply progress, child streaming is limited to containers the filter
+sees start after resume. Containers already in progress keep that restriction
+across later rounds and snapshots. Hosts can read Answer outputs and lifecycle
+events. See the
 [filter snapshot loader](src/graphon/engine/filter/builtin/response_stream/snapshot.py),
 [response resume tests](tests/engine/test_response_stream_resume.py), and
 [pause snapshot tests](tests/engine/test_response_stream_pause.py).
@@ -251,9 +247,12 @@ parent pool. Binding an existing variable to a different selector gives the
 copy a new identity.
 See the [container value handling](src/graphon/nodes/container_effects.py) and [variable pool tests](tests/runtime/test_variable_pool.py).
 
-When Iteration flattens arrays, it ignores empty `array[any]` outputs and keeps the type shared by the remaining arrays.
-If their types differ or no arrays remain, the result is `array[any]`.
-See the [workflow tests](tests/workflows/test_full_engine_events.py) for serial and parallel Iteration and for inputs to a downstream List Operator.
+When Iteration flattens array outputs, it skips missing outputs and empty
+`array[any]` segments. It preserves the segment type if the remaining arrays
+share it. See the
+[Iteration handler](src/graphon/engine/container_handler/builtin/iteration.py)
+and [workflow tests](tests/workflows/test_full_engine_events.py) for mixed array
+types and downstream List Operator behavior.
 
 Node outputs stored in the variable pool retain their segment types.
 Container node-result inputs and Loop/Iteration presentation events expose

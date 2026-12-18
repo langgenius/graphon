@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-10T05:44:32Z"
+last_checked: "2026-12-17T01:17:18Z"
 -->
 # Model Runtime
 
@@ -39,8 +39,8 @@ and [SlimLLM tests](../../../tests/dsl/test_slim_llm.py).
 In [`LLMResultChunkDelta`](entities/llm_entities.py), `message.tool_calls` carries
 argument snapshots and fragments. A nonempty function name marks a snapshot
 that replaces that call's arguments. An empty function name marks a fragment to
-append. Use call IDs to associate fragments with their tool calls when
-streaming several calls. See the
+append. A fragment with an empty `id` goes to the most recently created call.
+Include the call ID on each fragment when calls are interleaved. See the
 [tool call merging tests](../../../tests/model_runtime/test_large_language_model_tool_calls.py)
 for normalization and ordering.
 
