@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-16T20:39:24Z"
+last_checked: "2026-12-18T13:01:12Z"
 -->
 # Incremental rollout of Variables, Variable Pool, Graph and DSL
 
