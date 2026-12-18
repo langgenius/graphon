@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-18T13:04:12Z"
 -->
 # Variables
 
@@ -36,3 +36,33 @@ assert actual.element_type == ValueType("integer")
 
 See the [compatibility tests](../../../tests/variables/test_value_type.py)
 for nested arrays and supported declarations.
+
+## Typed values
+
+[TypedValue](typed_value.py) pairs a present value with a resolved `ValueType`.
+`False`, zero and `""` are valid contents under their matching types.
+Equality compares type and contents, so empty arrays with different element
+types compare unequal.
+
+```python
+from graphon.variables import TypedValue, ValueType
+
+count = TypedValue(ValueType("integer"), 0)
+assert ValueType("number").accepts_type(count.type)
+assert count != TypedValue(ValueType("float"), 0.0)
+
+labels = []
+saved_labels = TypedValue(ValueType("array", ValueType("string")), labels)
+labels.append("paid")
+assert saved_labels.contents == ()
+```
+
+The constructor checks every array item at every depth without converting
+numbers. A type mismatch or `None` raises `ValueError`. Arrays become tuples
+and objects become read-only mappings with string keys, so later edits to
+the original collections cannot change the value.
+
+An empty `file` array is valid. Support for individual files is deferred
+until a file reference type is available.
+
+See the [typed value tests](../../../tests/variables/test_typed_value.py).
