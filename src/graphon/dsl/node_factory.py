@@ -427,6 +427,7 @@ class SlimDslNodeFactory:
 
     def __post_init__(self) -> None:
         slim = self.credentials.slim
+        run_context = self.init_params.run_context
         self.slim_client_config = SlimClientConfig(
             folder=_resolve_plugin_folder(self.credentials),
             mode=slim.mode,
@@ -440,6 +441,8 @@ class SlimDslNodeFactory:
             pip_extra_args=slim.pip_extra_args,
             marketplace_url=slim.marketplace_url,
             ignore_uv_lock=slim.ignore_uv_lock,
+            tenant_id=str(run_context.get("tenant_id") or ""),
+            user_id=str(run_context.get("user_id") or ""),
         )
 
     def with_runtime_state(
