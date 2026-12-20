@@ -156,13 +156,26 @@ class NodeEventProcessor:
     def _dispatch_event(self, *, frame_id: str, event: NodeEvent) -> None:
         frame = self._frame_registry[frame_id]
         self._frame_registry.start_frame(frame_id)
-        event.frame_id = frame_id
-        event.container_id = frame.container_id
+        retry_index = event.retry_index
         if not isinstance(event, NodeRunRetryEvent):
-            event.retry_index = self._graph_execution.get_or_create_node_execution(
+            retry_index = self._graph_execution.get_or_create_node_execution(
                 frame_id=frame_id,
                 node_id=event.node_id,
             ).retry_count
+        if isinstance(event, NodeRunStreamChunkEvent):
+            # Include default context values in exclude_unset exports, too.
+            event = event.model_copy(
+                update={
+                    "frame_id": frame_id,
+                    "container_id": frame.container_id,
+                    "retry_index": retry_index,
+                },
+            )
+        else:
+            event.frame_id = frame_id
+            event.container_id = frame.container_id
+            if not isinstance(event, NodeRunRetryEvent):
+                event.retry_index = retry_index
         if isinstance(event, NodeRunVariableUpdatedEvent):
             self._frame_registry.update_variables(
                 frame_id,
