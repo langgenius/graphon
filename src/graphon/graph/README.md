@@ -4,31 +4,43 @@ last_checked: "2026-12-21T05:26:17Z"
 # Graph
 
 In the [target design](https://github.com/langgenius/graphon/blob/22e83f20c56c869ccbe469e0f73f69ab88205b85/docs/README.md#separate-graph-structure-from-execution),
-the immutable Graph describes the structure shared across runs.
-Each Graph Execution owns the progress of one run.
+Graph Execution owns each run's progress so multiple runs can share one
+immutable Graph.
 
 ## Connection points
 
-Scoping node IDs to a graph and [point IDs](point.py) to a node lets
-authors [reuse names](../../../tests/graph/test_point.py) without coordinating
-IDs across independent graphs.
+```mermaid
+classDiagram
+    direction LR
+    accTitle: Nodes declare points and edges assign their roles
+    accDescr: A node can declare any number of points. Each edge has one source point and one target point. Several edges can share either point.
+    Node "1" *-- "0..*" Point : declares
+    Point "1" <-- "0..*" Edge : source
+    Point "1" <-- "0..*" Edge : target
+```
+
+Authors can reuse node IDs across graphs and point IDs across nodes
+without coordinating names globally.
 
 ## Local nodes
 
-[`structure.Node`](structure.py) treats type keys as opaque so editors can
-preserve custom nodes without loading their implementations. Calls use
-`ref_graph_id` so several nodes can share one graph definition.
+Opaque type keys let editors preserve custom nodes without loading their
+implementations. With `ref_graph_id`, several nodes can call the same graph
+without embedding its definition in each caller.
 
-Configuration is part of the [immutable Node](../../../tests/graph/test_structure.py).
-Editing the source leaves earlier declarations intact. In the
-[target design](https://github.com/langgenius/graphon/blob/22e83f20c56c869ccbe469e0f73f69ab88205b85/docs/acceptance.md#downstream-node-registration),
-reimporting a changed configuration yields different Node and Graph values
-even if the node ID stays the same.
+Configuration can change what a node does even when its ID stays the same.
+The [target design](https://github.com/langgenius/graphon/blob/22e83f20c56c869ccbe469e0f73f69ab88205b85/docs/acceptance.md#downstream-node-registration)
+therefore includes configuration in both Node and Graph equality. Editing
+the source leaves earlier declarations intact.
 
 ## Edges between points
 
-Direction belongs to [`structure.Edge`](structure.py), so a point can serve
-at either end. Because [several connections can share a source point](../../../tests/graph/test_structure.py),
-each edge needs its own ID, distinct from any point ID in the graph.
-Incoming edges share one input so adding a predecessor leaves the receiving
-node's points unchanged.
+Direction belongs to the edge so a point keeps its identity in either role.
+
+- At a join, incoming edges share one input point. Adding a predecessor
+  leaves the receiving node unchanged.
+- For fan-out, edges on the same route share a source point. One output
+  can reach several nodes without a separate point for each.
+
+Each edge has its own ID, distinct from any point ID in the graph, so an
+editor can remove one connection without disturbing others that share a point.
