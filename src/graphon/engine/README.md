@@ -61,8 +61,8 @@ sequenceDiagram
         Note over I,G: Node type plays no part. At the root, prefer the caller’s choice.<br/>Otherwise use the local DSL default or the sole candidate.<br/>Reject an invalid choice, no candidate or unresolved ambiguity.
         I->>I: Follow all local edges from the chosen node
         Note over I,G: Keep shared successors and all reachable branches without<br/>evaluating their conditions. Drop unreachable nodes, their<br/>incident edges and any nested scopes they own.<br/>Reject retained bindings that still depend on a removed node.
-        I->>I: For each retained node, copy data.version (default "")<br/>and set target_graph_id
-        Note over I,G: Nested scope: use parentGraph.id + "/" + containerNode.node_id<br/>for both the child Graph ID and the caller’s target_graph_id.<br/>Explicit target: copy the string data.target_graph_id unchanged.<br/>No call: use "".
+        I->>I: For each retained node, copy data.version (default "")<br/>and set ref_graph_id
+        Note over I,G: Nested scope: use parentGraph.id + "/" + containerNode.node_id<br/>for both the child Graph ID and the caller’s ref_graph_id.<br/>Explicit target: copy the string data.ref_graph_id unchanged.<br/>No call: use "".
         I->>G: Supply id, local nodes and edges, with inputs and outputs<br/>as lists of Variable(name, type, None)
         G-->>I: One Graph
     end
@@ -94,7 +94,7 @@ sequenceDiagram
     else Resume
         Host->>E: Engine(graphs=graphs, entry=root.id, execution=execution)
     end
-    E->>E: Index graphs by ID and select the entry graph<br/>Bind every nonempty target_graph_id in the set
+    E->>E: Index graphs by ID and select the entry graph<br/>Bind every nonempty ref_graph_id in the set
     break No graphs, invalid or duplicate ID, unknown entry or missing target
         E-->>Host: Reject construction and identify the invalid graph set or target
     end

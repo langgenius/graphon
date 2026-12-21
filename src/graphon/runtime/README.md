@@ -211,7 +211,7 @@ sequenceDiagram
     R->>F: Follow parent frames back to the root
     F-->>R: Entry graph ID and calling node IDs in root-to-child order
     R->>R: Join the entry ID, callers and local node ID with /
-    Note over R,F: The target ID selects a Graph. The path follows the calling<br/>nodes, even when several nodes call that same Graph.
+    Note over R,F: A caller’s ref_graph_id selects a Graph. The node path<br/>follows callers, even when they share that Graph.
     alt Nested calls in orders
         R-->>E: orders/iteration/loop/check
         Note over E,F: Every pass has this path and a distinct frame ID.

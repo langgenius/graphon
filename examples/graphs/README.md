@@ -95,8 +95,8 @@ sequenceDiagram
     participant E as Engine
     Host->>I: Import containers.yml with root ID "batch"
     I-->>Host: batchGraph.id = "batch"<br/>iterationGraph.id = "batch/iteration"<br/>loopGraph.id = "batch/iteration/loop"
-    Note over Host,I: iteration.target_graph_id = iterationGraph.id<br/>loop.target_graph_id = loopGraph.id
-    Note over Host,I: increment calls no graph: increment.target_graph_id = "".<br/>Its implementation version is "2". The loop node’s version is "".
+    Note over Host,I: iteration.ref_graph_id = iterationGraph.id<br/>loop.ref_graph_id = loopGraph.id
+    Note over Host,I: increment calls no graph: increment.ref_graph_id = "".<br/>Its implementation version is "2". The loop node’s version is "".
     Note over I,E: In each graph, only the node on the left has no incoming edge.<br/>[start, next] → [iteration, in]<br/>[iteration-start, next] → [loop, in]<br/>[loop-start, next] → [increment, in]
     Host->>E: Engine(graphs=[batchGraph, iterationGraph, loopGraph], entry=batchGraph.id)<br/>Run with batch.items = ["A", "B"]
     par Item A
@@ -125,14 +125,14 @@ sequenceDiagram
     participant E as Engine
     participant N as Graph Call nodes
     participant C as Container
-    Host->>I: Import the migrated sequence.yml
+    Host->>I: Import the migrated sequence.yml with root ID "sequence"
     I-->>Host: sequence.id = "sequence"
-    Host->>Host: Replace the greet node’s file field in graph_call.yml<br/>with data.target_graph_id = "sequence"
+    Host->>Host: In graph_call.yml, replace greet’s reference to sequence.yml<br/>with data.ref_graph_id = "sequence"
     Host->>I: Import the migrated graph_call.yml with root ID "root"
     I-->>Host: root.id = "root" and composeGraph.id = "root/compose"
-    Note over Host,I: In root, compose targets "root/compose".<br/>In root/compose, greet targets "sequence".<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
+    Note over Host,I: compose.ref_graph_id = composeGraph.id<br/>greet.ref_graph_id = sequence.id<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
     Host->>E: Engine(graphs=[root, composeGraph, sequence], entry=root.id)
-    E->>E: Bind both calls by target_graph_id
+    E->>E: Bind both calls by ref_graph_id
     Host->>E: Run with recipient = Ada
     E->>N: Invoke compose in root
     N->>C: start(composeGraph, name from [start, recipient])

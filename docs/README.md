@@ -43,10 +43,12 @@ pairs a graph-local node ID with a point ID local to that node. A
 [call path](../src/graphon/runtime/README.md#node-paths) identifies the call
 site, and a frame distinguishes repeated calls at that site.
 
-The [Engine](../src/graphon/engine/README.md#engine) checks registered node
-types and binds all [graph targets](../src/graphon/protocols/README.md#graph-targets)
-before any work runs. This lets an editor load a graph without installing its
-nodes, while a host can catch a missing implementation before any side effects.
+`Node.ref_graph_id` holds the `Graph.id` of the graph to call, or `""` for no
+call. The [Engine](../src/graphon/engine/README.md#engine) binds each nonempty
+ID to a [supplied graph](../src/graphon/protocols/README.md#graph-targets) at
+construction and checks registered node types before execution. An editor can
+load a graph without installing its nodes, while a host can catch a missing
+implementation before any side effects.
 
 ### Keep control flow independent of node types
 

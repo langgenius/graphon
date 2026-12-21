@@ -77,7 +77,8 @@ branch or duplicate its types.
   and checks for graph-local edge IDs and shared points.
 - [ ] **G3 — Describe a local node.** Capture the [node's](../../src/graphon/nodes/README.md#node)
   local ID, type key and configuration without consulting a registry.
-  Use empty strings for an unspecified version and an absent target graph ID.
+  Use `""` for an unspecified `version` and for `ref_graph_id` when the node
+  calls no graph.
   Changing the caller's configuration must not change an existing node.
 - [ ] **G4 — Validate topology.** Build a graph from local nodes and edges.
   Reject unknown endpoints, cycles and ambiguous starts. Derive the start
@@ -102,7 +103,8 @@ branch or duplicate its types.
 - [ ] **D4 — Import one flat graph.** After D3 and G5, connect the structural
   import steps. Import without a node registry or a running Engine.
 - [ ] **D5 — Extract nested graphs.** Partition by direct owner before local
-  entry selection. Preserve reusable local IDs and explicit target IDs.
+  entry selection. Allow local ID reuse and preserve explicit `data.ref_graph_id`
+  values.
   Reject cross-level edges.
 - [ ] **D6 — Normalize legacy outputs.** Map End and Answer to Output.
   Preserve reply templates, attachments and successors so a reply does not

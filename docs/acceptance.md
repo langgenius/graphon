@@ -20,7 +20,7 @@ sequenceDiagram
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
     Note over CI,Check: Allow DSL to build graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
-    Note over CI,Check: Reject DSL forwarding to Engine loaders and separate executable<br/>Graph or Edge types. Node.target_graph_id is a string.<br/>Reject embedded Graph values and target wrappers on Node.
+    Note over CI,Check: Reject DSL forwarding to Engine loaders and separate executable<br/>Graph or Edge types. Node.ref_graph_id is a string.<br/>Reject embedded Graph values and target wrappers on Node.
     Note over CI,Check: Graph inputs, outputs and pool entries use the same Variable value object.<br/>Reject a second Graph variable type or a variable ID.<br/>Keep application rules for required fields outside Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
@@ -105,9 +105,9 @@ sequenceDiagram
     Test->>I: Duplicate a node ID in one graph or put / in a node ID at any depth
     I-->>Test: Reject each invalid ID before execution
     Test->>I: Omit the target and implementation version on an ordinary node
-    I-->>Test: Both target_graph_id and version are empty strings
-    Test->>I: Supply data.target_graph_id and data.version on a call
-    I-->>Test: Preserve both strings as target_graph_id and version
+    I-->>Test: Both ref_graph_id and version are empty strings
+    Test->>I: Supply data.ref_graph_id and data.version on a call
+    I-->>Test: Preserve both strings as ref_graph_id and version
     Test->>I: Supply an object in place of the target ID
     I-->>Test: Reject the malformed target without looking up a graph
 ```
@@ -464,7 +464,7 @@ sequenceDiagram
     participant R as Graph Execution
     Test->>H: Import a caller, its nested composition and a separate greeting graph
     H->>E: Engine(graphs=[root, composeGraph, sequence], entry=root.id)
-    E->>E: Bind every nonempty target_graph_id during construction
+    E->>E: Bind every nonempty ref_graph_id during construction
     Test->>H: Make the source documents unavailable
     H->>E: Run with recipient Ada
     E->>R: Open a new frame and scope for each call
@@ -475,7 +475,7 @@ sequenceDiagram
     Test->>E: Try an empty set, duplicate IDs, an unknown entry or a missing child
     E-->>Test: Reject construction before any node runs
     Note over Test,E: Check missing targets on a bypassed branch, in a custom call<br/>and in a supplied graph unreachable from the entry graph.
-    Test->>E: Try a Container Node with an empty target_graph_id,<br/>incompatible input bindings or an unregistered child type
+    Test->>E: Try a Container Node with an empty ref_graph_id,<br/>incompatible input bindings or an unregistered child type
     E-->>Test: Reject before root entry
     Test->>H: Save another run when a child requests input
     Test->>H: Change the host’s graphs for future executions

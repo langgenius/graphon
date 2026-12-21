@@ -54,11 +54,11 @@ classDiagram
     }
     class Node {
         <<Value Object>>
-        target_graph_id: str = ""
+        ref_graph_id: str = ""
     }
     Engine --> "1..*" Graph : binds by unique ID
     Graph "1" *-- "1..*" Node : declares
-    Node "0..*" --> "0..1" Graph : calls by target_graph_id
+    Node "0..*" --> "0..1" Graph : calls by ref_graph_id
     note for Node "Nodes store only the target ID, never a Graph.<br/>Each Container Node needs one target. Callers can share it."
     note for Engine "The host supplies the complete set and entry ID up front.<br/>Only the host tracks graph versions and restores the original<br/>set on resume. No call loads a graph during execution."
 ```
@@ -79,7 +79,7 @@ sequenceDiagram
     participant C as Container
     participant Call as Container Call
     H->>E: Engine(graphs=[root, toolGraph], entry=root.id)
-    E->>E: Bind the tool node’s target_graph_id to toolGraph
+    E->>E: Bind the tool node’s ref_graph_id to toolGraph
     H->>E: Run the entry graph
     E->>T: Invoke with the bound graph and arguments
     T->>T: Authorize access and map arguments to named inputs

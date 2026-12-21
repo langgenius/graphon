@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names its target directly by ID. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names the graph it calls in ref_graph_id. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -130,7 +130,7 @@
         <text class="member" x="12" y="69">node_id, typeKey</text>
         <text class="member" x="12" y="84">configuration, points</text>
         <text class="member" x="12" y="99">version : str = ""</text>
-        <text class="member" x="12" y="114">target_graph_id : str = ""</text>
+        <text class="member" x="12" y="114">ref_graph_id : str = ""</text>
       </a>
     </g>
     <g id="ordinary-node" class="classifier" transform="translate(42 665)">
@@ -376,7 +376,7 @@
     <text class="verb" x="338" y="102">reads</text>
   </g>
   <g class="relation dependency" data-source="dsl-importer" data-target="graph">
-    <title>The importer selects a local start per scope. It appends "/" and the container’s local ID to the full parent graph ID for each nested graph. Explicit calls use data.target_graph_id unchanged.</title>
+    <title>The importer selects a local start per scope. It appends "/" and the container’s local ID to the full parent graph ID for each nested graph. Explicit calls use data.ref_graph_id unchanged.</title>
     <path d="M488 159 V280"/>
     <text class="verb" x="447" y="265">produces</text>
   </g>
@@ -415,7 +415,7 @@
     <text class="count" x="307" y="501">1..*</text>
   </g>
   <g class="relation association" data-source="container-node" data-target="graph">
-    <title>Each Container Node names one supplied Graph directly in target_graph_id.</title>
+    <title>Each Container Node names one supplied Graph directly in ref_graph_id.</title>
     <path d="M578 665 V405"/>
     <text class="verb" x="542" y="558">by ID</text>
     <text class="count" x="593" y="425">1</text>
