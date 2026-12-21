@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="714" viewBox="0 0 1180 714"
      role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">Routing a batch of requests</title>
-  <desc id="description">Intake invokes the Route Batch Loop. Each pass calls the Route Request graph. Graph Execution commits one IF-ELSE exit and all work enabled by it. The review branch flags the request and alerts the team. The two paths join before returning a disposition. The false branch marks the request routine. An invalid selection fails the call. An empty batch returns an empty list.</desc>
+  <desc id="description">Intake invokes the Route Batch Loop. Each pass calls the Route Request graph. A node returns BranchSelected. Graph Execution commits the chosen exit and all work enabled by it. The review branch flags the request and alerts the team. The two paths join before returning a disposition. The other exit marks the request routine. An invalid selection fails the call. An empty batch returns an empty list.</desc>
   <defs>
     <marker id="open-arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#446073" stroke-width="1.7" stroke-linejoin="round"/>
@@ -114,10 +114,10 @@
     <text class="guard" x="991" y="233">[else]</text>
     <path class="flow" data-from="request-reject" data-to="request-failed" d="M1080 264 V294"/>
     <path class="flow" data-from="request-record" data-to="request-exit" d="M932 326 V350"/>
-    <path class="flow" data-from="request-exit" data-to="request-routine" data-guard="exit = 'false'" d="M906 365 H780 V421"/>
-    <text class="guard" x="843" y="351">[exit = 'false']</text>
-    <path class="flow" data-from="request-exit" data-to="review-fork" data-guard="exit = 'review'" d="M958 365 H1003 V392"/>
-    <text class="guard" x="1008" y="351">[exit = 'review']</text>
+    <path class="flow" data-from="request-exit" data-to="request-routine" data-guard="exit = 'q2'" d="M906 365 H780 V421"/>
+    <text class="guard" x="843" y="351">[exit = 'q2']</text>
+    <path class="flow" data-from="request-exit" data-to="review-fork" data-guard="exit = 'p7'" d="M958 365 H1003 V392"/>
+    <text class="guard" x="1008" y="351">[exit = 'p7']</text>
     <path class="flow" data-from="review-fork" data-to="request-review" d="M928 398 V421"/>
     <path class="flow" data-from="review-fork" data-to="alert-team" d="M1078 398 V421"/>
     <path class="flow" data-from="request-review" data-to="review-join" d="M928 469 V490"/>
@@ -131,8 +131,8 @@
     </g>
     <g id="request-propose" class="action">
       <rect x="801" y="151" width="262" height="48" rx="12"/>
-      <text class="action-name" x="932.0" y="172">Branch calls decide()</text>
-      <text class="argument" x="932.0" y="190">IF-ELSE evaluates the conditions</text>
+      <text class="action-name" x="932.0" y="172">Node returns BranchSelected</text>
+      <text class="argument" x="932.0" y="190">The exit ID is local to this node</text>
     </g>
     <path id="request-valid" class="control decision" d="M932 229 L958 243 L932 257 L906 243 Z"/>
     <g id="request-reject" class="action">

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="762" viewBox="0 0 1460 762" role="img" aria-labelledby="title description">
-  <title id="title">Review and merge order for four Graphon modules</title>
-  <desc id="description">G1, G2, D1, V1 and V2 have merged. G3 local nodes, D2 IF-ELSE route validation and V3 typed variable declarations can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="922" viewBox="0 0 1460 922" role="img" aria-labelledby="title description">
+  <title id="title">Review and merge order for graph structure, variables and DSL</title>
+  <desc id="description">G1, G2, D1, V1 and V2 have merged. G3 local nodes, D2 current edges and V3 typed variable declarations can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. P1 needs V3. G5 needs V3 and G4. D4 needs D2, D3 and G5. Optional conversion starts after D2 and never blocks loading. C3 also needs downstream route bindings.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#27475e"/></marker>
     <marker id="order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#806329"/></marker>
@@ -23,13 +23,13 @@
       .sequence { fill: none; stroke: #806329; stroke-width: 2.6; stroke-dasharray: 6 4; marker-end: url(#order); }
     </style>
   </defs>
-  <rect width="1460" height="762" fill="#fff"/>
+  <rect width="1460" height="922" fill="#fff"/>
   <text x="28" y="40" class="heading">Review and merge order</text>
   <text x="28" y="75" class="guide">One box per PR. Open it when all its predecessors have merged into main.</text>
   <rect x="694" y="26" width="23" height="18" rx="4" class="merged"/>
   <text x="728" y="41" class="caption merged-text">Merged</text>
   <rect x="826" y="26" width="23" height="18" rx="4" class="next"/>
-  <text x="860" y="41" class="caption next-text">Next</text>
+  <text x="860" y="41" class="caption next-text">Next up</text>
   <path class="needs" d="M954 35 H994"/>
   <text x="1004" y="41" class="caption">Required change</text>
   <path class="sequence" d="M1178 35 H1218"/>
@@ -53,7 +53,15 @@
   <g id="lane-D">
     <rect class="lane" x="14" y="597" width="1432" height="138" rx="14"/>
     <text class="module" x="34" y="664">DSL</text>
-    <text class="hint" x="34" y="688">Import</text>
+    <text class="hint" x="34" y="688">Current format</text>
+  </g>
+  <g id="lane-C">
+    <rect class="lane" x="14" y="757" width="1432" height="138" rx="14"/>
+    <text class="module" x="34" y="824">DSL Converter</text>
+    <text class="hint" x="34" y="848">Optional</text>
+    <text class="caption" x="1054" y="810">C3 also needs downstream bindings.</text>
+    <text class="guide" x="1054" y="837">Neither loading nor execution</text>
+    <text class="guide" x="1054" y="859">depends on conversion.</text>
   </g>
   <g>
     <text class="caption" x="216" y="169">The pool needs variable declarations.</text>
@@ -62,9 +70,9 @@
     <text class="caption" x="1062" y="330">Graph inputs use the same declaration.</text>
     <text class="guide" x="1062" y="357">G5 waits for both V3 and G4.</text>
     <text class="guide" x="1062" y="379">It does not need a running pool.</text>
-    <text class="caption" x="1267" y="488">Flat import</text>
-    <text class="guide" x="1267" y="515">D4 needs both</text>
-    <text class="guide" x="1267" y="537">D3 and G5.</text>
+    <text class="caption" x="1267" y="488">Flat load</text>
+    <text class="guide" x="1267" y="515">D4 needs</text>
+    <text class="guide" x="1267" y="537">D2, D3 and G5.</text>
   </g>
   <path class="needs" data-from="P1" data-to="P2" d="M797 186 H834"/>
   <path class="needs" data-from="P2" data-to="P3" d="M1009 186 H1046"/>
@@ -78,9 +86,13 @@
   <path class="needs" data-from="G4" data-to="G5" d="M1009 506 H1046"/>
   <path class="needs" data-from="D1" data-to="D2" d="M373 666 H410"/>
   <path class="sequence" data-from="D2" data-to="D3" d="M585 666 H622"/>
+  <path class="needs" data-from="D2" data-to="D4" d="M542 617 V594 H880 V614"/>
   <path class="needs" data-from="D3" data-to="D4" d="M797 666 H834"/>
   <path class="needs" data-from="D4" data-to="D5" d="M1009 666 H1046"/>
-  <path class="sequence" data-from="D5" data-to="D6" d="M1221 666 H1258"/>
+  <path class="needs" data-from="D5" data-to="D6" d="M1221 666 H1258"/>
+  <path class="needs" data-from="D2" data-to="C1" d="M499 715 V774"/>
+  <path class="needs" data-from="C1" data-to="C2" d="M585 826 H622"/>
+  <path class="sequence" data-from="C2" data-to="C3" d="M797 826 H834"/>
   <path class="needs" data-from="V3" data-to="P1" d="M711 297 V238"/>
   <path class="needs" data-from="V3" data-to="G5" d="M711 395 V426 H1135 V454"/>
   <path class="needs" data-from="G1" data-to="D1" d="M287 555 V614"/>
@@ -183,11 +195,11 @@
     <text class="label merged-text" x="85" y="76">points</text>
   </g>
   <g id="D2" transform="translate(414 618)">
-    <title>D2 — Validate IF-ELSE routes, next</title>
+    <title>D2 — Read current edges, replacing the IF-ELSE validator proposal</title>
     <rect class="next" width="170" height="96" rx="10"/>
     <text class="id next-text" x="85" y="24" text-anchor="middle">D2 · Next</text>
-    <text class="label" x="85" y="53">Validate</text>
-    <text class="label" x="85" y="76">IF-ELSE routes</text>
+    <text class="label" x="85" y="53">Read current</text>
+    <text class="label" x="85" y="76">edges</text>
   </g>
   <g id="D3" transform="translate(626 618)">
     <title>D3 — Select one entry</title>
@@ -197,24 +209,45 @@
     <text class="label" x="85" y="76">entry</text>
   </g>
   <g id="D4" transform="translate(838 618)">
-    <title>D4 — Import a flat graph</title>
+    <title>D4 — Load a flat graph</title>
     <rect class="step" width="170" height="96" rx="10"/>
     <text class="id" x="85" y="24" text-anchor="middle">D4</text>
-    <text class="label" x="85" y="53">Import a</text>
+    <text class="label" x="85" y="53">Load a</text>
     <text class="label" x="85" y="76">flat graph</text>
   </g>
   <g id="D5" transform="translate(1050 618)">
-    <title>D5 — Extract nested graphs</title>
+    <title>D5 — Partition nested scopes</title>
     <rect class="step" width="170" height="96" rx="10"/>
     <text class="id" x="85" y="24" text-anchor="middle">D5</text>
-    <text class="label" x="85" y="53">Extract nested</text>
-    <text class="label" x="85" y="76">graphs</text>
+    <text class="label" x="85" y="53">Partition</text>
+    <text class="label" x="85" y="76">nested scopes</text>
   </g>
   <g id="D6" transform="translate(1262 618)">
-    <title>D6 — Normalize legacy outputs</title>
+    <title>D6 — Load nested graphs</title>
     <rect class="step" width="170" height="96" rx="10"/>
     <text class="id" x="85" y="24" text-anchor="middle">D6</text>
-    <text class="label" x="85" y="53">Normalize</text>
-    <text class="label" x="85" y="76">legacy outputs</text>
+    <text class="label" x="85" y="53">Load nested</text>
+    <text class="label" x="85" y="76">graphs</text>
+  </g>
+  <g id="C1" transform="translate(414 778)">
+    <title>C1 — Convert explicit handles</title>
+    <rect class="step" width="170" height="96" rx="10"/>
+    <text class="id" x="85" y="24" text-anchor="middle">C1</text>
+    <text class="label" x="85" y="53">Convert explicit</text>
+    <text class="label" x="85" y="76">handles</text>
+  </g>
+  <g id="C2" transform="translate(626 778)">
+    <title>C2 — Convert output declarations</title>
+    <rect class="step" width="170" height="96" rx="10"/>
+    <text class="id" x="85" y="24" text-anchor="middle">C2</text>
+    <text class="label" x="85" y="53">Convert output</text>
+    <text class="label" x="85" y="76">declarations</text>
+  </g>
+  <g id="C3" transform="translate(838 778)">
+    <title>C3 — Convert legacy route bindings</title>
+    <rect class="step" width="170" height="96" rx="10"/>
+    <text class="id" x="85" y="24" text-anchor="middle">C3</text>
+    <text class="label" x="85" y="53">Convert route</text>
+    <text class="label" x="85" y="76">bindings</text>
   </g>
 </svg>

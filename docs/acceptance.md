@@ -29,7 +29,8 @@ sequenceDiagram
     Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
     Note over CI,Check: Reject Engine dependencies on concrete nodes for variable access.<br/>Frames supply scopes. Reject per-frame pools, copying changes back<br/>and special permissions for assigning to an ancestor.
     Note over CI,Check: Allow Engine to bind targets by ID within the supplied graphs.<br/>Reject graph loading during dispatch, including custom calls.<br/>Keep graph versions on the host, outside Graph and Graph Execution.<br/>Node.version selects an implementation, never a graph version.
-    Note over CI,Check: Allow the importer to translate legacy output names.<br/>Reject Engine or reply stream dependencies on legacy End and Answer<br/>implementations, configuration types or dispatch keys.
+    Note over CI,Check: Reject dependencies from load, Graph or Engine on conversion.<br/>Keep loading, storage and execution out of the converter.<br/>Neither Engine nor reply filters interpret End or Answer.
+    Note over CI,Check: Allow the Engine to consume BranchSelected.<br/>Reject dependencies on IF-ELSE, condition evaluators, catch policies<br/>and reserved handles in the loader, Graph, Engine and Scheduler.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Graph Execution owns all run state. Allow dispatch queues derived<br/>from its pending work. Reject independent progress in Engine, Scheduler,<br/>Graph or reply filters. Node and host contracts must not require<br/>a separate record of run state.
     Check->>Check: Import public contracts in a fresh process
@@ -46,6 +47,24 @@ sequenceDiagram
 
 [Domain map](architecture.md#domain-map) · [Graph Execution](../src/graphon/engine/README.md#graph-execution) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Independent loading](../src/graphon/runtime/README.md#loading-an-execution) · [Host services](../src/graphon/protocols/README.md#host-service)
 
+## DSL boundary
+
+Check [loading and conversion](README.md#load-only-the-current-dsl)
+independently, without a registry, Engine or storage:
+
+- With the converter absent, `load(dsl)` accepts a structurally valid
+  current document and rejects older formats. Reject legacy handles even
+  when they agree with explicit point pairs.
+- Without the loader, `convert(dsl)` returns the expected current document
+  and a boolean indicating whether it changed. A current document, including
+  one using `"false"` as an ordinary exit, returns unchanged with `false`.
+- For supported older documents, expect `true`. Check both endpoints,
+  shared IDs, explicit fallback and failure bindings, and the Output bindings,
+  templates, attachments and successors of former End and Answer nodes.
+  Fail on missing or conflicting points rather than returning a partial result.
+- Pass the result to `load` separately. Converting it again returns the
+  same document and `false`.
+
 ## Executor feature tests
 
 > **User story** · As a release maintainer, I want every supported feature exercised through the real Engine so that a passing suite reflects what hosts can use.
@@ -59,7 +78,7 @@ sequenceDiagram
     CI->>Suite: Match the versioned feature catalogue to executable scenarios
     Note over CI,Suite: Derive the catalogue from public contracts and registrations,<br/>independently of test discovery. Fail if a feature is missing<br/>or has no cases. Map each case, its inputs and its expected<br/>outcome to an executable test ID.
     CI->>Suite: Run the scenarios through production entry points
-    Note over CI,Suite: Cover graph construction, validation, sequence and IF-ELSE.<br/>Exercise built-in Graph Call and event-driven human input.<br/>Run downstream extensions separately against the same contracts.
+    Note over CI,Suite: Cover construction, validation, sequence, exit selection and injected catches.<br/>Exercise built-in Graph Call and event-driven human input.<br/>Run downstream extensions separately against the same contracts.
     Note over CI,Suite: Check serial and concurrent Iteration, including out-of-order completion.<br/>Assert distinct local bindings and results in input order. For Loops with zero,<br/>one and many passes, assert a fresh call per pass with no overlap.
     Note over CI,Suite: Include pause, restore, resume, retry, abort, events and outputs.<br/>Cover each supported node and integration.
     Suite->>Suite: Verify the implementations used by every executor test
@@ -87,14 +106,14 @@ sequenceDiagram
     Test->>I: Set a default, then override it on a second import
     I-->>Test: Two independent Graph values with the corresponding paths
     Note over Test,I: A sole node with no incoming edge qualifies even with a custom type.<br/>Reject zero candidates and any choice outside the local candidates.<br/>A start-like type with an incoming edge is ineligible.
-    Test->>I: Select a Trigger whose path joins the manual path before IF-ELSE
-    I-->>Test: Only the selected path enters the join.<br/>Both IF-ELSE branches remain.
+    Test->>I: Select a Trigger whose path joins the manual path before a multi-exit node
+    I-->>Test: Only the selected path enters the join.<br/>Both reachable alternatives remain.
     Note over Test,I: Remove the other starts, their exclusive paths and nested graphs.<br/>Reject a retained binding that requires a removed producer.
     loop Iteration inside Loop, then Loop inside Iteration
         Test->>I: Import flat DSL with local starting nodes
         I-->>Test: One Graph per retained scope
         Note over Test,I: Each Graph has one local node with no incoming edge and no stored start.<br/>With root ID orders, the two targets must be orders/loop and orders/loop/iteration<br/>or orders/iteration and orders/iteration/loop, respectively.<br/>Changes to the source leave the imported values intact.
-        Test->>E: Run both IF-ELSE outcomes on separate executions
+        Test->>E: Select each exit on separate executions
         E-->>Test: Run shared work once per launch and start each child at its own first node
         Note over Test,E: Removed paths need no registrations and emit no events or skips.
     end
@@ -123,94 +142,107 @@ sequenceDiagram
     accTitle: Incoming edges share one target point and outgoing edges share a source point per route
     accDescr: The graph accepts multiple edges at one input point and multiple successors on one output point. Distinct alternatives use distinct output points. Every point ID is explicit.
     actor Test as Feature test
-    participant H as Downstream application
     participant I as DSL Importer
-    Test->>H: Migrate an old graph using the editor’s connections
-    H->>H: Persist the points and reopen the graph
-    H->>I: Import the same stored edges
+    Test->>I: Load two explicit source points connected to one input
     I-->>Test: [route, fast] → [process, in]<br/>[route, slow] → [process, in]
-    Note over Test,I: Match both ends to the reopened editor connections.<br/>Only the edge assigns direction to each point.
+    Note over Test,I: Preserve both endpoints. Only the edge assigns direction.
     Test->>I: Add [process, next] → [notify, in]<br/>and [process, next] → [log, in]
     I-->>Test: Four edges. The process node has one input point and one output point.<br/>The route node has two output points, one per alternative.
-    Test->>I: Repeat using sourceHandle and targetHandle<br/>with both node IDs
-    I-->>Test: Each edge has the same two points as in the explicit form
     Test->>I: Omit only the edge ID
     I-->>Test: Assign an unused edge ID distinct from every exit_id<br/>in this graph. Leave both points unchanged.
     Test->>I: Change only the slow target to [process, other]
     I-->>Test: Reject two target point IDs on process in either edge order
-    Note over Test,I: Check direct Graph construction and nested graphs too.<br/>A node with no incoming edge needs no target point ID.<br/>A node with no outgoing edge needs no source point ID.
+    Note over Test,I: Check direct Graph construction and nested graphs too.<br/>A node with no incoming edge needs no target point ID.<br/>A node without selectable exits or successors needs no source ID.
     loop Each end of an edge, including nested and excluded paths
-        Test->>I: Omit a point, a node ID, an exit_id or a legacy handle
+        Test->>I: Omit a point, a node ID or an exit_id
         I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
-        Test->>I: Try empty IDs, invalid types, conflicting handles,<br/>malformed pairs, mixed endpoint forms and unknown nodes
+        Test->>I: Try empty IDs, invalid types, malformed pairs,<br/>mixed endpoint forms and unknown nodes
         I-->>Test: Reject without generating or renaming a point ID
     end
     Test->>I: Define the same exit_id twice on one node
     I-->>Test: Reject the duplicate definition
-    Note over Test,I: Different nodes may define the same exit_id.<br/>Reject duplicate edge IDs and collisions between an edge ID<br/>and any exit_id in the same graph.
+    Note over Test,I: Different nodes may define the same exit_id.<br/>Reject duplicate edge IDs and collisions with any exit_id<br/>in the same graph, including unconnected exits.
 ```
 
-[Edge migration](../examples/graphs/README.md#edge-migration) · [Reading points](../src/graphon/dsl/README.md#edge-points) · [Structural edges](../src/graphon/graph/README.md#edges-between-points) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points)
+[Current DSL](#dsl-boundary) · [Structural edges](../src/graphon/graph/README.md#edges-between-points) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points)
 
-### IF-ELSE routes
+### Branch selection
 
-> **User story** · As a graph author, I want to leave a route unconnected so that I can end just that path without adding a dummy node.
+> **User story** · As a graph author, I want one choice to start several tasks or none so that I can leave unused exits unconnected.
 
 ```mermaid
 sequenceDiagram
-    accTitle: A declared exit can have zero, one or several successors
-    accDescr: A decision enables all edges on the chosen exit. An unconnected exit ends that path successfully. Other paths continue. A malformed edge is still invalid.
+    accTitle: One opaque exit selects zero or more edges
+    accDescr: The Engine matches the current node and selected exit. The ID false is an ordinary case. No fallback is inferred.
     actor Test as Feature test
-    participant I as DSL Importer
     participant E as Engine
-    Test->>I: Import IF-ELSE with one case "true" and the implicit fallback "false"
-    Note over Test,I: [route, "true"] → [price, in]<br/>[route, "true"] → [tax, in]<br/>[route, "false"] → [skip, in]<br/>[price, out] → [total, in]<br/>[tax, out] → [total, in]
-    I-->>Test: Five distinct edges. The two edges to the Code nodes share<br/>one source point. The edges into total share one target point.
-    Test->>E: Run with the condition met
-    E-->>Test: One decision enables price and tax. The skip node stays inactive.
-    Note over Test,E: In either completion order, total waits for both Code nodes<br/>and runs once with both results.
-    Test->>E: Run with no matching case
-    E-->>Test: Only the false branch runs. No calculations start.
-    loop Connect only "true", only "false", then neither
-        Test->>I: Import with an independent parallel path
-        I-->>Test: Keep both choices without adding edges or nodes
+    participant N as Registered node
+    Note over Test,N: Repeat for ordinary, Container and Output nodes.<br/>Keep the node's normal result alongside the selection.
+    Test->>E: Run route with declared exits "false" and "q2"
+    Note over Test,N: Connect "false" to price and tax, both feeding total.<br/>Connect "q2" to skip. Keep an independent path running.
+    E->>N: Run the current attempt
+    N-->>E: BranchSelected("false")
+    E-->>Test: Price and tax run once. In either order, total waits for both<br/>and runs once. Skip stays inactive.
+    Test->>E: Run again with a result selecting "q2"
+    E-->>Test: Only skip runs on this path
+    Test->>E: Rename "q2" to "fail-branch" in the declaration, edges and result
+    E-->>Test: Same normal routing, no failure handling
+    loop Omit each successor path in turn, then both, keeping the exits
         Test->>E: Select an unconnected exit
-        E-->>Test: Record the choice as a success. Start no successor.<br/>Do not take a different exit. The parallel path continues.
+        E-->>Test: Commit the choice and start no successor.<br/>Independent work continues.
     end
     Test->>E: Select an unconnected exit as the last active path
-    E-->>Test: Complete the run when no work or waits remain
-    Test->>I: Connect an undeclared exit, repeat a case ID or name a case "false"
-    I-->>Test: Reject each invalid graph, even if a duplicate case has no edges
-    Test->>I: Supply an edge with a missing target or an unknown node
-    I-->>Test: Reject the edge. An unconnected exit has no edge.
+    E-->>Test: Complete successfully when no work or waits remain
+    Test->>E: Return no selection, two selections or an unknown ID<br/>for a node with two exits
+    E-->>Test: Fail the attempt without committing a choice or enabling work
 ```
 
-[Branch](../src/graphon/nodes/README.md#branch) · [Decision Function](../src/graphon/protocols/README.md#decision-function) · [Routing and recovery in a batch](#routing-and-recovery-in-a-batch)
+[Branch](../src/graphon/nodes/README.md#branch) · [Downstream example](../examples/graphs/README.md#branch-selection) · [Routing and recovery in a batch](#routing-and-recovery-in-a-batch)
+
+### Exception routing
+
+> **User story** · As an operator, I want a known lookup failure to take a recovery path exactly once, even if the run restarts.
+
+```mermaid
+sequenceDiagram
+    accTitle: A caught failure follows the ordinary exit contract
+    accDescr: Exercise a real injected handler, including normal completion, matching and unmatched exceptions, and resume after a committed choice.
+    actor Test as Feature test
+    participant E as Engine
+    participant R as Graph Execution
+    Test->>E: Wrap a real node with a handler for one exception type
+    Test->>E: Run the normal case
+    E-->>Test: Keep the node’s selection or use the explicitly bound success<br/>exit for a plain step. Never produce two selections.
+    Test->>E: Trigger the configured exception
+    E->>R: Commit the handler’s selection and matching work together
+    Note over Test,R: One successful selection, no failed attempt or retry.<br/>Repeat with no successor and with several successors.<br/>Publish the decision only after the commit.
+    Test->>E: Resume from the saved execution after that commit
+    E-->>Test: Finish pending work without rerunning the node or handler
+    Test->>E: Raise an unmatched exception, then the original one without a handler
+    E-->>Test: Record each failed attempt without selecting an exit.<br/>Ordinary retry rules still apply.
+    Test->>E: Return an undeclared ID from a handler
+    E-->>Test: Reject the selection just as for a normal result
+```
+
+[Injected handler](../src/graphon/protocols/README.md#exception-routing) · [Branch Decision](../src/graphon/engine/README.md#branch-decision)
 
 ### Output compatibility
 
-> **User story** · As a graph author, I want to import a graph that replies before it finishes so that readers still receive the reply and callers still receive the final values.
+> **User story** · As a graph author, I want to send a reply before a graph finishes so that readers get an early answer and callers still receive the final values.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Legacy and native outputs have the same observable behavior
-    accDescr: Run each version with its own entry graph. Compare the reply, file, named result and steps that follow both Output nodes.
+    accTitle: A reply does not end a graph
+    accDescr: The same Output contract publishes a reply and a named result. Both steps can have successors.
     actor Test as Feature test
-    participant I as DSL Importer
     participant E as Engine
-    Test->>I: Import legacy answer and end nodes, each with a successor
-    I-->>Test: Two Output nodes with original IDs, bindings and successors
-    Test->>I: Import the equivalent native graph
-    I-->>Test: Same output declarations and topology
-    loop Once per imported variant
-        Test->>E: Run with Output as the only registered output type
-        E-->>Test: One reply with the expected rendered text and file
-        E-->>Test: Both successors run once and the caller receives the named result
-        Note over Test,E: Observe one completion after the final step.<br/>On a path bypassing the reply, observe no reply or file.
-    end
+    Test->>E: Run two Output nodes with successors, one publishing a reply<br/>and one publishing a named result
+    E-->>Test: One reply with the expected rendered text and file
+    E-->>Test: Both successors run once and the caller receives the named result
+    Note over Test,E: Observe one completion after the final step.<br/>On a path bypassing the reply, observe no reply or file.
 ```
 
-[Legacy end and answer migration](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
+[Output](../src/graphon/nodes/README.md#output) · [Reply lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md#reply-lifecycle)
 
 ### Graph inputs and outputs
 
@@ -219,12 +251,12 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: A typed declaration is independent of application policy
-    accDescr: Verify the same declarations across legacy imports, root and nested calls. Compare omission and explicit clearing through live frame updates and published names.
+    accDescr: Verify the same declarations across root and nested calls. Compare omission and explicit clearing through live frame updates and published names.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
-    Test->>I: Import a legacy graph with an input’s required flag on, off and absent
-    I-->>Test: Each import yields the same lists of input and output<br/>declarations, each a Variable(name, type, None)
+    Test->>I: Load a graph with typed inputs and outputs
+    I-->>Test: Each declaration is a Variable(name, type, None)<br/>without application requirements
     Note over Test,I: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
     Test->>E: Subscribe to frame updates
     loop Root graph and nested calls
@@ -436,7 +468,7 @@ sequenceDiagram
     Note over Test,I: Reimporting the same document yields equal Graph and Node values.<br/>Changing the node configuration while keeping its local ID<br/>must change both values and leave the originals intact.
     Test->>I: Import a dangling edge
     I-->>Test: Structural error without factory lookup
-    Test->>A: Try inspect(), loads() and run()<br/>with the same registrations
+    Test->>A: Run the loaded graph before registering the custom type
     A-->>Test: Report missing type keys with graph IDs and local node IDs
     Note over Test,A: For an explicit node version, a registration for a different<br/>version of the same type does not satisfy the request.
     Note over Test,A: Include a retained branch the inputs would bypass, a graph extracted<br/>from nested DSL and a separately supplied graph. No factory may<br/>build a node implementation before these checks pass.
@@ -448,10 +480,12 @@ sequenceDiagram
     Test->>I: Import a custom node with two successors, first with<br/>one shared source point ID and then with two distinct IDs
     I-->>Test: Keep the supplied points in both graphs without type lookup
     Note over Test,A: Construct a fresh Engine A for each graph and registration.
-    Test->>A: Run each graph with a nonbranching node type registered
-    A-->>Test: One shared source point enables both successors.<br/>Reject distinct source point IDs before dispatch.
-    Test->>A: Run the graph with distinct source point IDs using a custom<br/>branch that declares both alternatives
+    Test->>A: Register the implementation with one declared exit
+    A-->>Test: A shared source point enables both successors.<br/>Reject an undeclared second point before dispatch.
+    Test->>A: Use the same node role with both exits declared<br/>and return BranchSelected for one of them
     A-->>Test: Follow only the chosen route
+    Test->>A: Declare an unconnected exit without a matching local point
+    A-->>Test: Reject before dispatch, even if the node would never select it
 ```
 
 [Engine preflight](../src/graphon/engine/README.md#engine) · [Structural import](../src/graphon/engine/README.md#entry-selection)
@@ -671,7 +705,7 @@ sequenceDiagram
     participant E as Engine
     participant Run as Graph Execution
     participant Next as New Graph Execution
-    Test->>E: Run a graph with an IF-ELSE decision, a human response and a failed task
+    Test->>E: Run a graph with a committed exit selection, a human response and a failed task
     E-->>Test: Terminal Graph Execution
     Note over Test,Next: Save the terminal Graph Execution and discard all in-memory run state.
     Test->>Run: Reload and replay the recorded steps twice
@@ -694,14 +728,14 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Each request follows its committed exit once
-    accDescr: The real IF-ELSE node selects one exit per item. A replacement Engine resumes only unfinished work from that exit without repeating the decision.
+    accDescr: A registered node returns one BranchSelected event per item. A replacement Engine resumes only unfinished work from that exit without repeating the decision.
     actor Test as Feature test
     participant E as First Engine
     participant R as Graph Execution
     participant Next as Replacement Engine
     Test->>E: Run the batch with an empty list, then with two different priorities
     E-->>Test: Empty output, then two dispositions in input order
-    Note over Test,R: Review flags the request and alerts the team before returning one<br/>disposition. The false exit only marks the request routine.<br/>Unselected paths contribute no Node Executions.
+    Note over Test,R: Review flags the request and alerts the team before returning one<br/>disposition. The other exit only marks the request routine.<br/>Unselected paths contribute no Node Executions.
     Test->>E: Run one review item and stop after its decision commits
     E->>R: Commit the selected point and work for both edges together
     Test->>Test: Save and reload the Graph Execution

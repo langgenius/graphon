@@ -5,11 +5,52 @@ last_checked: "2026-12-21T06:16:09Z"
 
 ## Target design
 
-### Decision Function
+### Exception routing
 
-Keep the policy that chooses an exit separate from the work it enables.
-Changing a rule or replacing it with a model decision should not change
-how the execution schedules or resumes a path.
+Exception policies can vary between hosts without changing the graph
+language or the scheduler. The host wraps one node invocation before generic failure handling can
+turn exceptions into failed results. The wrapper catches only the configured
+exception type, not failures in validation, scheduling or other nodes.
+The registration declares the recovery exit like any other exit. Only
+the wrapper knows which exception selects it.
+
+Preserve normal results, including any selection. If adding a recovery
+exit gives a plain step multiple exits, bind its success exit explicitly.
+Only then does the wrapper supply a selection on ordinary success.
+
+> **User story** · As a graph author, I want a lookup timeout to send a request to manual review while unexpected failures remain visible.
+
+```mermaid
+sequenceDiagram
+    accTitle: A handled exception selects an exit like any other node result
+    accDescr: The wrapper passes through normal results and converts only a configured exception into a single branch selection. The Engine sees no exception policy.
+    participant Engine
+    participant Handler as Injected handler
+    participant Implementation as Node implementation
+    participant Run as Graph Execution
+    Engine->>Handler: Invoke one attempt
+    Handler->>Implementation: Run the node
+    alt Node selects its own exit
+        Implementation-->>Handler: Result including BranchSelected("p7")
+        Handler-->>Engine: Forward the result unchanged
+    else Ordinary step with a bound success exit
+        Implementation-->>Handler: Normal result
+        Handler-->>Engine: Preserve the result and return BranchSelected("p7")
+    else Configured timeout
+        Implementation-->>Handler: Raise Timeout
+        Handler-->>Engine: Return BranchSelected("q2") instead of a failure
+    else Any other exception
+        Implementation-->>Handler: Raise an unmatched exception
+        Handler-->>Engine: Propagate the exception
+        break Unhandled failure
+            Engine->>Run: Record the failed attempt without selecting an exit
+        end
+    end
+    Engine->>Engine: Validate the selection on the invoking node
+    Engine->>Run: Commit one decision and the matching work together
+```
+
+[Node outcome](../nodes/README.md#branch) · [Branch Decision](../engine/README.md#branch-decision) · [Exception scenarios](../../../docs/acceptance.md#exception-routing)
 
 ### Graph targets
 

@@ -16,7 +16,7 @@ for the changes that can be reviewed in parallel.
 | --- | --- |
 | What is Graphon and how do I run it from DSL or Python? | [Project README](../README.md), [Slim example](../examples/slim_llm/README.md) |
 | Which domains make up Graphon, and how do they interact? | [Domain map](architecture.md#domain-map) |
-| What must pass before the target architecture is accepted? | [Domain and entity dependencies](acceptance.md#domain-and-entity-dependencies) · [Executor feature tests](acceptance.md#executor-feature-tests) |
+| What must pass before the target architecture is accepted? | [Domain and entity dependencies](acceptance.md#domain-and-entity-dependencies) · [DSL boundary](acceptance.md#dsl-boundary) · [Executor feature tests](acceptance.md#executor-feature-tests) |
 | Where does execution happen, and who owns state? | [Graph Execution](../src/graphon/engine/README.md#graph-execution) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) |
 | How should runtime dependencies and mutable state be owned? | [Explicit state ownership](../CONTRIBUTING.md#explicit-state-ownership) |
 | Which imports are allowed? | [Import boundaries](../ARCHITECTURE.md#import-boundaries) |
@@ -29,11 +29,34 @@ for the changes that can be reviewed in parallel.
 
 These decisions explain the target architecture shown in the domain map.
 
+### Load only the current DSL
+
+The DSL importer’s `load(dsl)` builds Graphs from the **latest format only**.
+It checks structure without a converter, node registry or Engine. Each edge
+supplies both endpoints as `[node_id, exit_id]`. Only the edge's own ID
+may default. Legacy handles are not part of this format.
+
+The optional converter exposes `convert(dsl) -> (current_dsl, changed)`.
+A current document passes through unchanged with `false`. A supported older
+document becomes a current one with `true`. Preserve point IDs exactly.
+Map known legacy roles to explicit downstream bindings, never infer a role
+from a current ID. Reject ambiguous or unsupported input rather than
+invent a point ID or return a partially converted document.
+
+The host owns migration, including repairing missing IDs from saved editor
+connections and persisting the result. It can move the converter downstream
+without changing loading or execution. See the [contract checks](acceptance.md#dsl-boundary).
+
 ### Separate graph structure from execution
 
 An immutable Graph describes the work, not how far a run has progressed.
 The host can reuse it across runs and restore the original set of graphs
 on resume without putting version tracking in Graph Execution.
+
+Graph Language owns only the structure shared by every run. A point
+can exist without ever being selected. A target graph ID can be present
+without a call being made. Execution owns the implementations that make
+those choices and the frames, events and results they produce.
 
 The [DSL importer](../src/graphon/engine/README.md#entry-selection) chooses
 one node with no incoming edges in each graph and keeps only reachable
@@ -53,10 +76,16 @@ implementation before any side effects.
 ### Keep control flow independent of node types
 
 [Edges](../src/graphon/graph/README.md#edges-between-points) express sequence.
-A [branch](../src/graphon/nodes/README.md#branch) selects a declared exit
-whether a condition or a model made the decision. The exit enables every
-edge connected to it. With no connections, the path ends successfully
-without a placeholder node. Other paths continue independently.
+Any node implementation can select a declared exit with
+[`BranchSelected(exit_id)`](../src/graphon/nodes/README.md#branch).
+The Engine follows **all** edges from that point. No edges means that path
+finishes successfully. Other paths continue. An ID has no special meaning,
+so adding a policy never requires a new Engine rule.
+
+Downstream nodes implement IF-ELSE, including any fallback condition.
+An [injected exception handler](../src/graphon/protocols/README.md#exception-routing)
+can turn a matching exception into the same event. Unmatched exceptions
+remain failures. Neither conditions nor exception types belong in routing.
 
 Each [Container](../src/graphon/nodes/README.md#container) call opens one child frame.
 The caller decides how often to call and whether calls may overlap. An
@@ -121,11 +150,11 @@ Select a class in the domain map for its design. See the
 [component references](#component-references) for related decisions.
 
 The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
-design after edge migration and extraction of nested graphs. See the
+design using the current format. See the
 [loader in this checkout](../src/graphon/dsl/importer.py).
 
-- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Breaking change in edge import](../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Graph targets](../src/graphon/protocols/README.md#graph-targets)
-- [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Legacy end and answer](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes)
+- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Loading and conversion](#load-only-the-current-dsl) · [Graph targets](../src/graphon/protocols/README.md#graph-targets)
+- [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Exception routing](../src/graphon/protocols/README.md#exception-routing)
 - [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Node paths](../src/graphon/runtime/README.md#node-paths) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
 - [Variable Pool](../src/graphon/runtime/README.md#variable-pool) · [Assignment across scopes](../src/graphon/runtime/README.md#assignment-across-scopes) · [Selectors and paths](../src/graphon/runtime/README.md#variable-selector) · [Host labels](../src/graphon/protocols/README.md#secret-handling-by-the-host)
@@ -140,7 +169,7 @@ design after edge migration and extraction of nested graphs. See the
 | Topic | Reference |
 | --- | --- |
 | Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
-| Reading edge points from DSL | [DSL](../src/graphon/dsl/README.md#edge-points) |
+| Reading edge points in this checkout | [Standalone DSL helper](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |

@@ -5,12 +5,7 @@ last_checked: "2026-12-21T06:16:09Z"
 
 ## Target design
 
-### Breaking change in edge import
-
-An edge's identity cannot tell us where its ends attach. Require explicit
-[connection points](../dsl/README.md#edge-points) even on paths that a
-launch excludes. Otherwise the editor and the executor could disagree
-about the graph before execution even starts.
+[Loading and conversion](../../../docs/README.md#load-only-the-current-dsl) · [Edges and points](../nodes/README.md#edges-and-points)
 
 ### Entry selection
 
@@ -53,6 +48,13 @@ paths that a particular run might bypass. A replacement Engine must use
 the same graph set and entry so saved progress cannot change meaning.
 
 ### Node Type Registry
+
+The registered implementation identifies which local points can be
+selected. An unconnected exit must remain selectable. Inferring alternatives
+from outgoing edges would make the decision depend on how the author
+wired this particular graph. Before dispatch, the Engine checks that
+every edge source is a declared exit and every declared exit names a
+point on that node.
 
 Registration belongs to the Engine. An editor can preserve a custom node
 without installing it, while each host controls which implementations may
@@ -197,6 +199,16 @@ to the parent. [Scope](../runtime/README.md#assignment-across-scopes)
 determines where an assignment belongs.
 
 ### Branch Decision
+
+The Engine resolves [`BranchSelected(exit_id)`](../nodes/README.md#branch)
+on the invoking node in its frame, whether the node or an
+[injected handler](../protocols/README.md#exception-routing) returned it.
+The event cannot name a different source or schedule a target.
+
+A successful step with at most one exit needs no selection. With several
+declared exits it must select exactly one, even if only one has edges.
+A missing required selection, duplicate selection or undeclared ID fails
+the attempt. A failed attempt commits no choice and enables no successor.
 
 Record the [selected exit](../nodes/README.md#branch) with all the work
 it enables. Recording a single edge would lose other destinations and

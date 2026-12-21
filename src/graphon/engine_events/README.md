@@ -7,9 +7,12 @@ last_checked: "2026-12-21T19:29:43Z"
 
 ### Execution event
 
-A request for a change and a report of its outcome serve different audiences.
-Only the execution can accept a change. Observers receive its decision after
-commit, so replaying an observation cannot run a step twice.
+A [`BranchSelected` node event](../nodes/README.md#branch) is an input to
+the Engine. Only an accepted decision can become an observation. This
+distinction prevents an invalid choice from looking like committed work.
+
+Publishing after commit lets the host replay an observation without
+running a step twice.
 
 ```mermaid
 classDiagram

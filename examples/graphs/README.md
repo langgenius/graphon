@@ -3,29 +3,12 @@ last_checked: "2026-12-21T06:16:09Z"
 -->
 # Graph Language scenarios
 
-[Source files before migration](https://github.com/langgenius/graphon/tree/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs) · [Inputs and expected results](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/cases.json) · [Target acceptance criteria](../../docs/acceptance.md#executor-feature-tests)
+[Historical fixtures](https://github.com/langgenius/graphon/tree/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs) · [Inputs and expected results](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/cases.json) · [Target acceptance criteria](../../docs/acceptance.md#executor-feature-tests)
 
-## Edge migration
-
-> **User story** · As a graph editor developer, I want to save both ends of each connection before import so that the server preserves the layout users see.
-
-```mermaid
-sequenceDiagram
-    accTitle: Breaking change for all five legacy DSL examples
-    accDescr: The source files lack some connection point IDs. Each scenario below uses the version saved by the downstream application after migration.
-    actor H as Downstream application
-    participant I as DSL Importer
-    H->>I: Import the original edge from start to greet
-    I-->>H: Reject missing point IDs
-    H->>H: Choose "next" and "in" as point IDs<br/>and persist them with the connection
-    H->>I: source = [start, next], target = [greet, in]
-    I-->>H: [start, next] → [greet, in]
-    H->>I: source = start, sourceHandle = next<br/>target = greet, targetHandle = in
-    I-->>H: Same two points
-    Note over H,I: Graphon never supplies a missing exit_id.<br/>Only the edge ID can default.
-```
-
-[Migration steps](../../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Edges and points](../../src/graphon/nodes/README.md#edges-and-points)
+The diagrams show the **target design**, not runnable copies of the linked
+fixtures. The proposed [`load(dsl)`](../../docs/README.md#load-only-the-current-dsl)
+expects explicit [points](../../src/graphon/nodes/README.md#edges-and-points)
+and does not translate legacy outputs. See the [loader in this checkout](../../src/graphon/dsl/importer.py).
 
 ## Sequence
 
@@ -40,7 +23,7 @@ sequenceDiagram
     actor Host
     participant I as DSL Importer
     participant E as Engine
-    Host->>I: Import sequence.yml
+    Host->>I: Load the greeting graph
     I-->>Host: [start, next] → [greet, in]<br/>[greet, next] → [end, in]
     Note over Host,E: Inputs contain Variable("name", String, None).<br/>Outputs contain Variable("greeting", String, None).<br/>Only start has no incoming edge. The node end is an Output.
     Host->>Host: Apply the form’s required rule for name
@@ -50,35 +33,34 @@ sequenceDiagram
     E-->>Host: greeting = "Hello, Ada!"
 ```
 
-## IF-ELSE
+## Branch selection
 
-[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints) · [Zero or more successors](../../docs/acceptance.md#if-else-routes)
+[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints) · [Zero or more successors](../../docs/acceptance.md#branch-selection)
 
 > **User story** · As a dispatcher, I want a high-priority request expedited so that routine work can stay in the standard queue.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Import both branches and decide at execution time
-    accDescr: The importer preserves both explicit points on each branch edge. The decision function chooses a source point by exit ID. All edges leaving that point are enabled.
+    accTitle: A downstream IF-ELSE node chooses a declared exit
+    accDescr: The downstream node binds the high-priority case to p7 and the fallback to q2. The Engine follows the selected exit without evaluating priority.
     actor Host
     participant I as DSL Importer
     participant E as Engine
-    participant B as Branch
-    Host->>Host: Keep both stored sourceHandle values and save<br/>all missing source and target points on the five edges
-    Host->>I: Import the migrated if_else.yml
-    I-->>Host: [priority, "true"] → [expedite, in]<br/>[priority, "false"] → [queue, in]
-    Host->>E: Engine(graphs=[routing], entry=routing.id)<br/>Run with a priority
-    E->>B: Evaluate [start, priority]
-    alt high
-        B-->>E: "true"
+    participant N as Downstream IF-ELSE
+    Host->>I: Load the routing graph
+    I-->>Host: [priority, p7] → [expedite, in]<br/>[priority, q2] → [queue, in]
+    Host->>E: Register the priority node and run the graph
+    E->>N: Run with [start, priority]
+    alt High priority
+        N-->>E: BranchSelected("p7")
         E->>E: Follow the edge to expedite
         E-->>Host: route = "expedited"
-    else low
-        B-->>E: "false"
+    else Downstream fallback
+        N-->>E: BranchSelected("q2")
         E->>E: Follow the edge to queue
         E-->>Host: route = "standard"
     end
-    Note over Host,E: If only high priorities need action, omit the queue path.<br/>Selecting "false" then ends this path without publishing a route.
+    Note over Host,E: If only high priorities need action, omit the queue path but keep q2.<br/>Selecting q2 then finishes this path without publishing a route.
 ```
 
 ## Containers
@@ -94,7 +76,7 @@ sequenceDiagram
     actor Host
     participant I as DSL Importer
     participant E as Engine
-    Host->>I: Import containers.yml with root ID "batch"
+    Host->>I: Load the nested graph with root ID "batch"
     I-->>Host: batchGraph.id = "batch"<br/>iterationGraph.id = "batch/iteration"<br/>loopGraph.id = "batch/iteration/loop"
     Note over Host,I: iteration.ref_graph_id = iterationGraph.id<br/>loop.ref_graph_id = loopGraph.id
     Note over Host,I: increment calls no graph: increment.ref_graph_id = "".<br/>Its implementation version is "2". The loop node’s version is "".
@@ -126,10 +108,10 @@ sequenceDiagram
     participant E as Engine
     participant N as Graph Call nodes
     participant C as Container
-    Host->>I: Import the migrated sequence.yml with root ID "sequence"
+    Host->>I: Load the greeting graph with root ID "sequence"
     I-->>Host: sequence.id = "sequence"
-    Host->>Host: In graph_call.yml, replace greet’s reference to sequence.yml<br/>with data.ref_graph_id = "sequence"
-    Host->>I: Import the migrated graph_call.yml with root ID "root"
+    Note over Host,I: The caller declares greet.data.ref_graph_id = "sequence".
+    Host->>I: Load the calling graph with root ID "root"
     I-->>Host: root.id = "root" and composeGraph.id = "root/compose"
     Note over Host,I: compose.ref_graph_id = composeGraph.id<br/>greet.ref_graph_id = sequence.id<br/>[compose-start, next] → [greet, in]<br/>[greet, next] → [compose-end, in]
     Host->>E: Engine(graphs=[root, composeGraph, sequence], entry=root.id)
@@ -181,7 +163,7 @@ sequenceDiagram
     E->>E: Location reads [location, place] and renders Where: Room 4
     Note over E,H: All three edges enter the end node’s single input point.<br/>[location, next] → [end, in]<br/>[schedule, next] → [end, in]<br/>[subject, next] → [end, in]
     E-->>H: Output publishes where, when and what
-    Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The target importer maps the legacy end node to Output.
+    Note over E,H: The original [start, place] and [start, time] stay unchanged.<br/>The node end is an Output.
 ```
 
 [Output](../../src/graphon/nodes/README.md#output) · [Input variables](../../src/graphon/engine/README.md#input-request) · [Human input events](../../src/graphon/engine_events/README.md#human-input-events) · [Parallel input requests](../../src/graphon/engine/README.md#parallel-input-requests) · [Resuming an execution](../../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)

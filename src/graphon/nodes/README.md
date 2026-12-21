@@ -42,20 +42,24 @@ classDiagram
 ```
 
 Define each [point](../graph/README.md#connection-points) once per node.
-Incoming edges share one target point. Edges on the same outgoing route
-share one source point, so adding a destination needs no new decision.
+Incoming edges share one target point. Several edges can leave the same
+source point. A point can also remain unconnected.
 
 ### Node roles
 
-Distinguish a step, a call and a publication by their effects. These roles
-let a host add implementations without adding new scheduling rules. A
-node's role does not determine whether it can start a graph.
+A graph declares a node. It does not execute one. At runtime the host
+can supply a step, a caller or a publisher. Treat these as implementation
+roles so the same graph can be edited without installing them. The node
+with no incoming edges runs first, regardless of role. Any role can
+select a declared exit.
 
 ```mermaid
 classDiagram
     direction TB
     accTitle: Three responsibilities, independent of the catalogue of node types
-    class Role["Node role"]
+    class Role["Node implementation"] {
+        <<Domain Service>>
+    }
     class Ordinary["Ordinary Node"]
     class Container["Container Node"]
     class Output["Output Node"]
@@ -92,14 +96,6 @@ published on executed paths. Attachments stay separate from rendered text
 so that [reply delivery](../protocols/README.md#reply-delivery) can preserve
 the original content.
 
-#### Migrating legacy end and answer nodes
-
-Keep historical names at the document boundary. A final result and an
-intermediate [reply](../engine/filter/builtin/response_stream/README.md#reply-stream)
-can share one Output contract because publishing does not terminate a path.
-Preserving bindings, attachments and successors keeps this distinction
-intact for existing callers.
-
 ### Container
 
 Keep each call's graph, inputs and published results independent of its
@@ -117,12 +113,18 @@ resumption cannot accidentally start a second invocation.
 
 ### Branch
 
-Select a declared exit, not a destination. Connections can then change
-without rewriting the decision. An exit with no successors ends that
-path successfully. Selecting an unknown exit cannot mean the same thing,
-because it would hide a broken decision.
+Branching is an outcome of a node invocation, not a fourth node role.
+Any implementation can return `BranchSelected(exit_id)`. It names one
+declared output point, never an edge or a successor. This lets graph
+authors connect, fan out or leave an exit open without changing the node.
 
-[![UML class diagram separating a choice from the committed decision and its work.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+Exit IDs are opaque. A downstream IF-ELSE node binds conditions and any
+fallback to IDs. Even `"false"` can identify an ordinary case. A fallback
+is a choice made by that node, never a response to an unconnected exit.
+
+[![UML class diagram. A downstream condition or an injected exception handler produces the same BranchSelected event. The Engine validates a local exit and commits a Branch Decision with its work.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+
+[Exception routing](../protocols/README.md#exception-routing) · [Branch Decision](../engine/README.md#branch-decision) · [Downstream example](../../../examples/graphs/README.md#branch-selection) · [Branch scenarios](../../../docs/acceptance.md#branch-selection)
 
 ### Iteration
 
@@ -142,4 +144,4 @@ cannot leak into the next.
 
 > **User story** · As a support lead, I want each request routed independently so that the batch returns one disposition per request in the original order.
 
-[![UML activity diagram. Each pass routes one request. A review starts two tasks that join before the result is returned.](../../../docs/diagrams/control-flow.svg)](../../../docs/diagrams/control-flow.svg)
+[![UML activities. Intake delegates to a Loop. Each pass starts Route Request through Container. Graph Execution records one exit and all matching work. The review branch flags the request and alerts the team before the two paths join. The other exit marks it routine. An empty batch returns an empty list.](../../../docs/diagrams/control-flow.svg)](../../../docs/diagrams/control-flow.svg)
