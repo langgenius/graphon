@@ -12,6 +12,7 @@ from .entities import (
     PluginDependencyType,
 )
 from .errors import DslError
+from .if_else_routes import validate_if_else_routes
 from .importer import inspect, loads
 from .node_factory import SlimDslNodeFactory
 from .slim import SlimClient, SlimClientError
@@ -35,4 +36,5 @@ __all__ = [
     "inspect",
     "loads",
     "read_edge_points",
+    "validate_if_else_routes",
 ]
