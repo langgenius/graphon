@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -74,6 +75,9 @@ def _freeze_configuration(value: object) -> object:
         })
     if isinstance(value, (list, tuple)):
         return tuple(_freeze_configuration(item) for item in value)
+    if isinstance(value, float) and math.isnan(value):
+        msg = "Node configuration cannot contain NaN"
+        raise ValueError(msg)
     if value is None or isinstance(value, (str, bool, int, float)):
         return value
     msg = f"Unsupported configuration value of type {type(value).__name__}"

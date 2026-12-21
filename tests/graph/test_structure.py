@@ -49,11 +49,26 @@ def test_node_equality_uses_a_snapshot_of_nested_configuration() -> None:
         saved_rules[0]["limit"] = 10
 
 
-def test_node_equality_distinguishes_false_from_zero_in_configuration() -> None:
+def test_node_equality_distinguishes_false_and_numeric_zeros() -> None:
     false_filter = graph.structure.Node("filter", "acme/filter", {"matches": [False]})
-    zero_filter = graph.structure.Node("filter", "acme/filter", {"matches": [0]})
+    integer_filter = graph.structure.Node("filter", "acme/filter", {"matches": [0]})
+    float_filter = graph.structure.Node("filter", "acme/filter", {"matches": [0.0]})
 
-    assert false_filter != zero_filter
+    assert false_filter != integer_filter
+    assert false_filter != float_filter
+    assert integer_filter != float_filter
+    assert float_filter == graph.structure.Node(
+        "filter", "acme/filter", {"matches": [0.0]}
+    )
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [{"threshold": float("nan")}, {"rules": [{"threshold": float("nan")}]}],
+)
+def test_node_rejects_nan_in_configuration(configuration: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="NaN"):
+        graph.structure.Node("check", "custom", configuration)
 
 
 @pytest.mark.parametrize(

@@ -56,7 +56,9 @@ mean no version preference and no graph call.
 Pass `configuration` as a mapping with string keys, separate from the
 structural fields. The node takes a read-only snapshot at every level,
 storing lists as tuples. [Node equality](../../../tests/graph/test_structure.py)
-compares configuration values and their scalar types, so `False` and `0` differ.
+compares configuration values and their scalar types, so `False`, `0` and `0.0`
+differ. Construction rejects `NaN` at any depth because it compares unequal
+to itself.
 
 ## Edges between points
 
