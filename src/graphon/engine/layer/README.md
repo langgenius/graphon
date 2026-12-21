@@ -3,49 +3,31 @@ last_checked: "2026-12-18T13:01:12Z"
 -->
 # Layers
 
-Pluggable middleware for engine extensions.
+Observing [execution events](../../engine_events/README.md#execution-event)
+must not give a layer permission to change the run. A tracing failure
+must not fail a node or silence other observers. Layers that need to
+intervene use the same [commands](../command/README.md) as other callers.
 
-## Lifecycle integration
-
-The [Layer API](base.py) defines hooks and runtime access. Use task context
-managers to activate tracing context; keep logical spans alive across container
-suspension without carrying context tokens between workers. The
-[worker](../worker/worker.py) owns task execution, and
-[context tests](../../../../tests/engine/test_layer_node_run_context.py) enforce
-nested context binding and failure isolation.
-
-See [execution events](../../engine_events/README.md#execution-event) for
-read-only observation and the ordering of committed changes.
-
-## Usage
-
-Register a layer with [Engine.add_layer](../engine.py) before consuming
-`engine.run()`. Registration binds read-only runtime access and a command channel
-for execution controls. The engine calls [`Layer.on_graph_start`](base.py) on
-initial execution and on resumption. Key node metrics by `NodeEvent.id` to
-distinguish executions of the same `node_id`. Add `NodeEvent.retry_index` to
-the key for per-attempt metrics.
-
-```python
-from graphon.engine.layer import Layer
-from graphon.engine_events import EngineEvent, NodeRunSucceededEvent
-
-
-class MetricsLayer(Layer):
-    def __init__(self):
-        """Create storage for elapsed time collected during one engine run."""
-        super().__init__()
-        self.metrics: dict[str, float] = {}
-
-    def on_graph_start(self) -> None:
-        """Reset collected metrics for this call to engine.run()."""
-        self.metrics.clear()
-
-    def on_event(self, event: EngineEvent) -> None:
-        """Record elapsed time when a node run succeeds."""
-        if isinstance(event, NodeRunSucceededEvent) and event.finished_at is not None:
-            duration = event.finished_at - event.start_at
-            self.metrics[event.id] = duration.total_seconds()
+```mermaid
+classDiagram
+    direction LR
+    accTitle: Layers observe outcomes and request changes through separate ports
+    class Layer {
+        <<Observer>>
+    }
+    class Event["Execution event"] {
+        <<Domain Event>>
+    }
+    class Control["Command channel"] {
+        <<Port>>
+    }
+    Engine ..> Event : publishes
+    Layer ..> Event : observes
+    Layer ..> Control : requests a change
+    Engine ..> Control : accepts commands
 ```
 
-For persistence from hooks, see the [runtime guide](../../../../docs/development.md#runtime-pitfalls).
+Trace the logical invocation rather than the worker running it. A suspended
+call can continue on another worker, and the same node can run concurrently
+in several frames. Separate attempts remain distinguishable without leaking
+one call's context into another.

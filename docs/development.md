@@ -30,7 +30,7 @@ The table below maps the implementation in this checkout.
 | Change response streaming | [reply ordering and lifecycle](../src/graphon/engine/filter/builtin/response_stream/README.md), [filters](../src/graphon/engine/filter/) | [response gating regressions](#response-gating-regressions), [response activation tests](../tests/engine/test_response_stream_filter_performance.py), [container response tests](../tests/engine/test_container_response_streaming.py) |
 | Change variables or secrets | [variable pool](../src/graphon/runtime/variable_pool.py), [segment models](../src/graphon/variables/segments.py), [variable models](../src/graphon/variables/variables.py), [conversion](../src/graphon/variables/factory.py), [variable assignment](../src/graphon/nodes/variable_assigner/) | [variable pool tests](../tests/runtime/test_variable_pool.py), [Iteration variable ownership](../tests/engine/test_iteration_variable_scopes.py), [variable tests](../tests/variables/), [assignment tests](../tests/nodes/variable_assigner/), [HTTP secret masking](../tests/http/test_executor_secret_masking.py) |
 | Compare variable type declarations | [Value types](../src/graphon/variables/README.md#value-types) | [type compatibility tests](../tests/variables/test_value_type.py) |
-| Change persistence or resume | [recovery model](../src/graphon/runtime/README.md#current-gap), [reply progress](../src/graphon/engine/filter/builtin/response_stream/filter.py), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
+| Change persistence or resume | [execution state](../src/graphon/runtime/execution.py), [reply progress](../src/graphon/engine/filter/builtin/response_stream/filter.py), [runtime state](../src/graphon/runtime/runtime_state/), [container state](../src/graphon/runtime/container_state.py), [nested file snapshots](../src/graphon/variables/file_snapshot.py) | [filter pause/resume](../tests/engine/test_response_stream_resume.py), [runtime tests](../tests/runtime/), [file snapshots](../tests/variables/test_file_snapshots.py), [engine serialization](../tests/engine/test_runtime_state_serialization.py), [frame failure restoration](../tests/engine/test_frame_failures.py), [version isolation](../tests/test_snapshot_version_isolation.py) |
 | Change model invocation | [graph-facing LLM protocol](../src/graphon/nodes/llm/runtime_protocols.py), [Slim adapter](../src/graphon/dsl/slim/llm.py), [model runtime](../src/graphon/model_runtime/) | [LLM node tests](../tests/nodes/llm/), [Slim tests](../tests/dsl/test_slim_llm.py), [model dispatch](../tests/model_runtime/test_model_dispatch.py) |
 | Change file or HTTP integration | [file](../src/graphon/file/), [engine adapter binding](../src/graphon/engine/engine.py), [HTTP](../src/graphon/http/), [node ports](../src/graphon/nodes/protocols.py) | [file tests](../tests/file/), [execution file isolation](../tests/engine/test_file_runtime.py), [HTTP tests](../tests/http/), [HTTP node tests](../tests/nodes/http_request/), [extractor tests](../tests/nodes/document_extractor/) |
 
@@ -38,14 +38,14 @@ The table below maps the implementation in this checkout.
 
 1. Follow [tests first](../CONTRIBUTING.md#tests-first), using the closest node's
    tests as a starting point. Exercise `inspect()` and `loads()` for DSL support
-   and Engine construction. See the [current loader](../src/graphon/engine/README.md#current-gap)
+   and Engine construction. See the [current loader](../src/graphon/dsl/importer.py)
    and [target Engine checks](../src/graphon/engine/README.md#engine). Use
    [workflow tests](../tests/workflows/test_full_engine_events.py) for branching,
    outputs, failure handling, or containers.
 2. Use [BaseNodeData](../src/graphon/entities/base_node_data.py) and the
    [Node contract](../src/graphon/nodes/base/node.py). [StartNode](../src/graphon/nodes/start/start_node.py)
    shows a small implementation; streaming nodes use node event payloads.
-3. Consult [node registration](../src/graphon/engine/README.md#current-gap) and [the DSL factory](../src/graphon/dsl/node_factory.py)
+3. Consult [node factory contract](../src/graphon/graph/graph.py) and [the DSL factory](../src/graphon/dsl/node_factory.py)
    when extending import support.
 4. For a custom host factory, use the
    [graph scoping and factory checks](../tests/graph/test_graph_scoping.py).

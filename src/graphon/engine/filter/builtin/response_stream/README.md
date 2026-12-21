@@ -3,82 +3,62 @@ last_checked: "2026-12-18T13:01:12Z"
 -->
 # Replies
 
-Supporting subdomain · [Domain map](../../../../../../docs/architecture.md#domain-map)
-
 ## Target design
 
 ### Reply stream
 
-```mermaid
-classDiagram
-    direction TB
-    accTitle: Reply stream
-    accDescr: Projects the reply bindings of Output nodes on selected paths into an ordered stream for a reader.
-    class ReplyStream["Reply stream"] {
-        <<Projection>>
-        observe(event)
-        releaseReadyReplies()
-    }
-    class ExecutionEvent["Execution event"] {
-        <<Domain Event>>
-    }
-    ReplyStream ..> ExecutionEvent : derives replies from
-    note for ReplyStream "Stream live chunks only for the value Output will read.<br/>Withhold an outer value while a local producer can supply the field.<br/>If it skips or omits the field, use ordinary lookup. Wait for any<br/>assignment ordered before Output that could replace the value."
-    note for ExecutionEvent "Keep each reply contiguous and close it once. Ordered Iteration<br/>releases replies in input order. Waiting for a reply never blocks<br/>execution or input requests."
-```
+Once displayed, a reply cannot be retracted. Stream only from a selected
+path and only when the content matches what [Output](../../../../nodes/README.md#output)
+will read. A pending local producer or an earlier
+[assignment](../../../../runtime/README.md#assignment-across-scopes) can
+still replace a value visible now.
 
-[Output](../../../../nodes/README.md#output) · [Assignment across scopes](../../../../runtime/README.md#assignment-across-scopes) · [Scoped replies](../../../../../../docs/acceptance.md#variable-scopes) · [Output scenarios](../../../../../../docs/acceptance.md#output-compatibility)
-
-### Reply lifecycle
-
-> **User story** · As a reader, I want a paused reply to continue where it stopped and a terminal outcome to tell me when the last reply has ended.
+> **User story** · As a reader, I want an early reply to agree with the final answer even when several items run in parallel.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Continuing and closing replies
-    accDescr: A pause preserves pending content and the release position in each frame. Success completes eligible replies. Failure or abort closes started replies and discards undisplayed content.
-    participant Run as Graph Execution<br/>«Aggregate Root»
-    participant Replies as Reply stream<br/>«Projection»
-    participant Host as Host application
-    Replies-->>Host: Release the start of a reply
-    opt Pause and resume
-        Run->>Run: Preserve pending content and release positions in every frame
-        Run-->>Replies: Continue from the saved positions
-        Replies-->>Host: Release only the remaining content in order
+    accTitle: Preserve the value and order of each reply
+    participant Work as Node invocation
+    participant Stream as Reply stream
+    actor Reader
+    Work-->>Stream: A reply may read an inherited value
+    Stream->>Stream: Hold that value while the local producer is pending
+    alt The producer supplies the field
+        Work-->>Stream: Supply live chunks or the completed value
+    else The producer is skipped or omits the field
+        Stream->>Stream: Resolve the nearest visible binding
     end
-    alt Success or partial success
-        Run-->>Replies: Execution completed
-        Replies-->>Host: Finish all eligible replies in order
-    else Failure or abort
-        Run-->>Replies: Execution stopped
-        Replies->>Replies: Discard unreleased content
-        Replies-->>Host: Close any reply already started
-    end
-    Replies-->>Host: Forward the terminal outcome
+    Stream-->>Reader: Release the chosen content in order
+    Stream-->>Reader: Close this reply once
 ```
 
-[Reply delivery](../../../../protocols/README.md#reply-delivery) · [Saving progress](../../../../runtime/README.md#saving-a-graph-execution) · [Ordering scenarios](../../../../../../tests/engine/test_response_reply_ordering.py) · [Nested reply recovery](../../../../../../tests/engine/test_response_stream_resume.py)
+Keep a reply contiguous. Ordered iterations publish in input order even
+when later items finish first. Holding back text must never hold back
+execution or a request for human input.
 
----
+### Reply lifecycle
 
-## Current gap
+Progress belongs to the execution, not the network connection. Retain
+unreleased content and the release position through suspension. The host
+tracks [delivery acknowledgements](../../../../protocols/README.md#reply-delivery)
+separately because releasing text cannot prove that a reader received it.
+
+> **User story** · As a reader, I want a paused reply to continue without repeating its opening words.
 
 ```mermaid
-classDiagram
-    direction LR
-    accTitle: The reply stream still interprets two legacy formats
-    accDescr: The current response filter reads distinct Answer and End configurations when preparing reply templates for child frames.
-    class FrameGraph["Child frame graph"] {
-        <<Projection>>
-    }
-    class AnswerNodeData {
-        <<Node Configuration>>
-    }
-    class EndNodeData {
-        <<Node Configuration>>
-    }
-    FrameGraph ..> AnswerNodeData : reads a reply template
-    FrameGraph ..> EndNodeData : reads named outputs
+stateDiagram-v2
+    accTitle: A pause preserves a reply while a terminal outcome closes it
+    [*] --> Pending
+    Pending --> Open : first eligible content
+    Open --> Suspended : pause
+    Suspended --> Open : resume at saved position
+    Open --> Closed : last content or stop
+    Pending --> Discarded : stop before release
+    Suspended --> Closed : stop while paused
+    Closed --> [*]
+    Discarded --> [*]
 ```
 
-[Current template selection](frame_graph.py) · [Legacy node construction](../../../../dsl/node_factory.py)
+On success or partial success, release all eligible content. On failure
+or abort, discard unreleased text and close any open reply. In either
+case, the terminal outcome is the last thing the reader sees.

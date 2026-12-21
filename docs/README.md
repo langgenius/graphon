@@ -118,11 +118,11 @@ Recovery needs the current bindings, not a history of every variable write.
 ## Domain modules
 
 Select a class in the domain map for its design. See the
-[component references](#component-references) for implementation guides.
+[component references](#component-references) for related decisions.
 
 The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
-design after edge migration and extraction of nested graphs. See [Current gap](../src/graphon/engine/README.md#current-gap)
-for the loader in this checkout.
+design after edge migration and extraction of nested graphs. See the
+[loader in this checkout](../src/graphon/dsl/importer.py).
 
 - [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Breaking change in edge import](../src/graphon/engine/README.md#breaking-change-in-edge-import) · [Graph targets](../src/graphon/protocols/README.md#graph-targets)
 - [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Legacy end and answer](../src/graphon/nodes/README.md#migrating-legacy-end-and-answer-nodes)
@@ -137,8 +137,6 @@ for the loader in this checkout.
 
 ## Component references
 
-Keep detailed component knowledge next to its implementation and link it here.
-
 | Topic | Reference |
 | --- | --- |
 | Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
@@ -147,7 +145,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
 | Observing execution and variable commits | [Execution events](../src/graphon/engine_events/README.md#execution-event) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) |
-| Pause and resume with streamed replies | [Saving progress](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Current recovery model](../src/graphon/runtime/README.md#current-gap) |
+| Pause and resume with streamed replies | [Saving progress](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) |
 | Pause, abort, variable updates | [Commands](../src/graphon/engine/command/README.md) |
 | Host services and file rendering | [Integration guide](development.md#integrate-host-services) |
 | Model adapter setup and message handling | [Model adapters](development.md#model-adapters) |
