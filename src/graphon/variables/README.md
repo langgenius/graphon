@@ -66,3 +66,34 @@ An empty `file` array is valid. Support for individual files is deferred
 until a file reference type is available.
 
 See the [typed value tests](../../../tests/variables/test_typed_value.py).
+
+## Variable declarations
+
+[`declaration.Variable(name, type, value=None)`](declaration.py) pairs a
+nonempty name and a declared `ValueType` with an optional `TypedValue`.
+Keeping the two types separate lets a `number` variable hold an integer
+now and a float later without converting either value.
+
+```python
+from graphon.variables import TypedValue, ValueType
+from graphon.variables.declaration import Variable
+
+total = Variable("total", ValueType("number"))
+assigned = total.with_value(TypedValue(ValueType("integer"), 0))
+cleared = assigned.with_value(None)
+
+assert assigned.type == ValueType("number")
+assert assigned.value == TypedValue(ValueType("integer"), 0)
+assert cleared == total
+assert total.value is None
+```
+
+Declarations are immutable. `with_value` returns a new variable with the
+same name and declared type. Only `None` clears the value. Construction
+and replacement both use [`ValueType.accepts_type`](#value-types) and raise
+`ValueError` for an incompatible typed value. A variable with an unresolved
+type must remain unassigned.
+
+The package-level [`graphon.variables.Variable`](variables.py) remains the
+Pydantic union for parsing and serializing named segments. See the
+[declaration tests](../../../tests/variables/test_declaration.py) for both APIs.

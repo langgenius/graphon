@@ -1,3 +1,4 @@
+from . import declaration
 from .factory import (
     TypeMismatchError,
     UnsupportedSegmentTypeError,
@@ -85,6 +86,7 @@ __all__ = [
     "VariableEntityType",
     "build_segment",
     "build_segment_with_type",
+    "declaration",
     "is_sensitive",
     "segment_to_variable",
 ]
