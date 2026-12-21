@@ -1,4 +1,5 @@
 from .code_runtime import SandboxCodeExecutionError, SandboxCodeExecutor
+from .current_edges import read_current_edges
 from .edge_points import read_edge_points
 from .entities import (
     DslCodeSettings,
@@ -12,7 +13,6 @@ from .entities import (
     PluginDependencyType,
 )
 from .errors import DslError
-from .if_else_routes import validate_if_else_routes
 from .importer import inspect, loads
 from .node_factory import SlimDslNodeFactory
 from .slim import SlimClient, SlimClientError
@@ -35,6 +35,6 @@ __all__ = [
     "SlimDslNodeFactory",
     "inspect",
     "loads",
+    "read_current_edges",
     "read_edge_points",
-    "validate_if_else_routes",
 ]
