@@ -13,7 +13,7 @@ class Node:
     type_key: str
     configuration: Mapping[str, object]
     version: str = ""
-    target_graph_id: str = ""
+    ref_graph_id: str = ""
     points: Sequence[Point] = ()
     __hash__ = None
 
@@ -25,8 +25,8 @@ class Node:
         if not isinstance(self.version, str):
             msg = "version must be a string"
             raise TypeError(msg)
-        if not isinstance(self.target_graph_id, str):
-            msg = "target_graph_id must be a string"
+        if not isinstance(self.ref_graph_id, str):
+            msg = "ref_graph_id must be a string"
             raise TypeError(msg)
         if not isinstance(self.configuration, Mapping):
             msg = "configuration must be a mapping"
@@ -57,7 +57,7 @@ class Node:
             self.node_id == other.node_id
             and self.type_key == other.type_key
             and self.version == other.version
-            and self.target_graph_id == other.target_graph_id
+            and self.ref_graph_id == other.ref_graph_id
             and self.points == other.points
             and _same_configuration(self.configuration, other.configuration)
         )

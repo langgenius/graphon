@@ -11,24 +11,24 @@ def test_node_keeps_custom_type_and_configuration_separate() -> None:
     node = graph.structure.Node(
         node_id="review",
         type_key="acme/review",
-        configuration={"version": "draft", "target_graph_id": "archive"},
+        configuration={"version": "draft", "ref_graph_id": "archive"},
     )
 
     assert node.node_id == "review"
     assert node.type_key == "acme/review"
-    assert node.configuration == {"version": "draft", "target_graph_id": "archive"}
+    assert node.configuration == {"version": "draft", "ref_graph_id": "archive"}
     assert node.version == ""
-    assert node.target_graph_id == ""
+    assert node.ref_graph_id == ""
     assert not node.points
 
 
-def test_node_preserves_explicit_version_and_target_graph_id() -> None:
+def test_node_preserves_explicit_version_and_ref_graph_id() -> None:
     node = graph.structure.Node(
-        "loop", "acme/call", {}, version="v2", target_graph_id="orders/each/loop"
+        "loop", "acme/call", {}, version="v2", ref_graph_id="orders/each/loop"
     )
 
     assert node.version == "v2"
-    assert node.target_graph_id == "orders/each/loop"
+    assert node.ref_graph_id == "orders/each/loop"
 
 
 def test_node_equality_uses_a_snapshot_of_nested_configuration() -> None:
@@ -58,7 +58,7 @@ def test_node_equality_distinguishes_false_from_zero_in_configuration() -> None:
 
 @pytest.mark.parametrize(
     "field",
-    ["node_id", "type_key", "configuration", "version", "target_graph_id", "points"],
+    ["node_id", "type_key", "configuration", "version", "ref_graph_id", "points"],
 )
 def test_node_is_immutable(field: str) -> None:
     node = graph.structure.Node("review", "acme/review", {})
@@ -80,11 +80,11 @@ def test_node_requires_a_non_empty_type_key(type_key: Any) -> None:
 
 
 @pytest.mark.parametrize("value", [None, 1, {"id": "orders"}])
-def test_node_requires_strings_for_version_and_target_graph_id(value: Any) -> None:
+def test_node_requires_strings_for_version_and_ref_graph_id(value: Any) -> None:
     with pytest.raises(TypeError, match="version"):
         graph.structure.Node("review", "call", {}, version=value)
-    with pytest.raises(TypeError, match="target_graph_id"):
-        graph.structure.Node("review", "call", {}, target_graph_id=value)
+    with pytest.raises(TypeError, match=r"ref_graph_id.*string"):
+        graph.structure.Node("review", "call", {}, ref_graph_id=value)
 
 
 def test_node_points_can_be_reused_across_declarations() -> None:

@@ -42,14 +42,14 @@ review = structure.Node(
 )
 tags.append("urgent")
 assert review.configuration["tags"] == ("paid",)
-assert review.version == review.target_graph_id == ""
+assert review.version == review.ref_graph_id == ""
 ```
 
 Use a non-empty local `node_id` without `/`. Other graphs can reuse it.
 Declare each [point](#connection-points) once on its own node. Unconnected
 sides need no points.
 
-Use `version` to request a specific implementation version and `target_graph_id`
+Use `version` to request a specific implementation version and `ref_graph_id`
 to name a graph to call, such as `"orders/each/loop"`. The empty defaults
 mean no version preference and no graph call.
 
