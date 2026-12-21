@@ -2,7 +2,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from .point import Point, _validate_node_id
+from .ids import validate_local_node_id
+from .point import Point
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -18,7 +19,7 @@ class Node:
     __hash__ = None
 
     def __post_init__(self) -> None:
-        _validate_node_id(self.node_id)
+        validate_local_node_id(self.node_id)
         if not isinstance(self.type_key, str) or not self.type_key:
             msg = "type_key must be a non-empty string"
             raise ValueError(msg)
