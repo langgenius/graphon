@@ -5,16 +5,16 @@ last_checked: "2026-12-21T05:27:27Z"
 
 ## Edge points
 
-Explicit, stable [point IDs](../graph/README.md#connection-points) at both
-ends of an edge keep the route shown in the editor consistent with the
-route the executor follows. A shared source point lets one choice start
-several steps. Paths that converge on a node share its target point.
-
 The [current edge format](current_edges.py) records each endpoint once as
-`[node_id, exit_id]`. Even a matching legacy handle can drift out of sync
-with that pair after an edit. Keeping conversion separate lets the reader
-[reject handles](../../../tests/dsl/test_current_edges.py) without guessing
-which value to trust.
+`[node_id, point_id]`. It [excludes legacy handles](../../../tests/dsl/test_current_edges.py)
+because even a matching handle can drift out of sync with the pair after an edit.
 
-Generating a point ID could change which paths share a connection, so
-only a missing edge ID may default.
+A node keeps its lowercase, hyphenated UUIDv4 across edits and loads.
+Translating a legacy ID requires a separate document conversion so every
+reference to the same node gets the same ID.
+
+[Point IDs](../graph/README.md#connection-points) are opaque and local to a
+node. One choice can start several steps, and several paths can share a
+node's single input. Generating a point ID could split those connections,
+so only an omitted edge ID may default. Supplied edge IDs and referenced
+point IDs take precedence even when they appear later in the collection.

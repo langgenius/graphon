@@ -1,11 +1,14 @@
 from collections.abc import Iterator, Mapping
 from itertools import count
+from uuid import UUID
 
 from graphon.graph import Point
 from graphon.graph.structure import Edge, validate_edges
 
 from .edge_points import read_edge_points
 from .errors import DslError
+
+_NODE_UUID_VERSION = 4
 
 
 def read_current_edges(edges: object, *, path: str = "") -> tuple[Edge, ...]:
@@ -35,7 +38,7 @@ def read_current_edges(edges: object, *, path: str = "") -> tuple[Edge, ...]:
     try:
         validate_edges(parsed_edges)
     except ValueError as error:
-        raise _locate_edge_error(str(error), parsed_edges, point_ids, path) from error
+        raise _locate_edge_error(str(error), parsed_edges, path) from error
     return tuple(parsed_edges)
 
 
@@ -52,9 +55,12 @@ def _read_edge_fields(edge: object, path: str) -> tuple[str, Point, Point]:
                 msg, code="graph.invalid_edge_endpoint", path=f"{path}/{handle_field}"
             )
         match edge.get(field):
-            case list([_, _]):
-                continue
-        msg = f"Edge {field} must be a [node_id, exit_id] pair."
+            case list([node_id, _]):
+                if _is_canonical_node_id(node_id):
+                    continue
+                msg = f"Edge {field} node_id must be a lowercase, hyphenated UUIDv4."
+            case _:
+                msg = f"Edge {field} must be a [node_id, point_id] pair."
         raise DslError(msg, code="graph.invalid_edge_endpoint", path=f"{path}/{field}")
 
     source, target = read_edge_points(edge, path=path)
@@ -67,6 +73,16 @@ def _read_edge_fields(edge: object, path: str) -> tuple[str, Point, Point]:
     return edge_id, source, target
 
 
+def _is_canonical_node_id(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        node_id = UUID(value)
+    except ValueError:
+        return False
+    return node_id.version == _NODE_UUID_VERSION and str(node_id) == value
+
+
 def _generate_edge_ids(reserved_ids: set[str]) -> Iterator[str]:
     for number in count(1):
         edge_id = f"edge-{number}"
@@ -74,29 +90,30 @@ def _generate_edge_ids(reserved_ids: set[str]) -> Iterator[str]:
             yield edge_id
 
 
-def _locate_edge_error(
-    message: str, edges: list[Edge], point_ids: set[str], path: str
-) -> DslError:
-    # Graph errors identify values, so locate the offending DSL field only on failure.
-    index_by_edge_id: dict[str, int] = {}
-    targets: dict[str, Point] = {}
+def _locate_edge_error(message: str, edges: list[Edge], path: str) -> DslError:
+    # Graph exposes only a ValueError. Locate the ID it reports, falling back
+    # to the collection if the error doesn't identify a known field.
+    reported_id_seen = False
+    first_target: Point | None = None
     for index, edge in enumerate(edges):
-        if edge.id in index_by_edge_id:
+        if message.startswith(f"Edge ID {edge.id!r} "):
             return DslError(
-                message, code="graph.duplicate_edge_id", path=f"{path}/{index}/id"
+                message, code="graph.invalid_edge_id", path=f"{path}/{index}/id"
             )
-        index_by_edge_id[edge.id] = index
+        if message == f"Duplicate edge ID {edge.id!r}":
+            if reported_id_seen:
+                return DslError(
+                    message, code="graph.duplicate_edge_id", path=f"{path}/{index}/id"
+                )
+            reported_id_seen = True
         target = edge.target
-        if targets.setdefault(target.node_id, target) != target:
-            return DslError(
-                message,
-                code="graph.invalid_edge_endpoint",
-                path=f"{path}/{index}/target",
-            )
-
-    if conflicts := index_by_edge_id.keys() & point_ids:
-        index = index_by_edge_id[min(conflicts)]
-        return DslError(
-            message, code="graph.invalid_edge_id", path=f"{path}/{index}/id"
-        )
+        if message.startswith(f"Node {target.node_id!r} "):
+            if first_target is None:
+                first_target = target
+            elif target != first_target:
+                return DslError(
+                    message,
+                    code="graph.invalid_edge_endpoint",
+                    path=f"{path}/{index}/target",
+                )
     return DslError(message, code="graph.invalid_edges", path=path)
