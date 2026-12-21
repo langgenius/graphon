@@ -20,53 +20,53 @@ in its own scope, regardless of node type.
 sequenceDiagram
     accTitle: Select one start and preserve every reachable alternative
     actor Host
-    participant Importer as DSL Importer
+    participant Loader as DSL Loader
     participant Graph
-    Host->>Importer: Supply DSL and an optional start for the root graph
-    loop Each retained scope, from parent to child
-        Importer->>Importer: Use the local default unless the host chose this graph's start
+    Host->>Loader: Supply DSL with the chosen starts, if any
+    loop Once per retained graph, not per caller
+        Loader->>Loader: Use the local default unless the host chose this graph's start
         opt No choice and exactly one candidate
-            Importer->>Importer: Use the sole candidate
+            Loader->>Loader: Use the sole candidate
         end
         break No start selected or selection is not a candidate
-            Importer-->>Host: Reject the document
+            Loader-->>Host: Reject the document
         end
-        Importer->>Graph: Keep reachable paths and shared successors
+        Loader->>Graph: Keep reachable paths and shared successors
     end
-    Importer-->>Host: One start per graph, derived from its edges
+    Loader-->>Host: One Graph Package, one start per graph
 ```
 
-Partition nested scopes by direct ownership first. Reject cross-scope
-edges and retained bindings that still require a discarded path. Pruning
-must not silently change the data a reachable node can read.
+Partition nested scopes by direct ownership and validate edge endpoints
+before pruning. Reject cross-scope edges and retained bindings that
+require a discarded producer. Dropping a caller must not drop a target
+still referenced by another retained Node.
 
 ### Engine
 
-The host supplies the complete graph set and names the entry graph up
-front. This makes missing targets observable before side effects, even on
-paths that a particular run might bypass. A replacement Engine must use
-the same graph set and entry so saved progress cannot change meaning.
+The host supplies one finalized [Graph Package](../../../docs/README.md#graph-package)
+and, on resume, the original [Graph Execution](#graph-execution).
+The package fixes the entry graph and all targets before dispatch. No
+call can substitute a newer graph for a running or suspended one.
 
 ### Node Type Registry
 
-The registered implementation identifies which local points can be
-selected. An unconnected exit must remain selectable. Inferring alternatives
-from outgoing edges would make the decision depend on how the author
-wired this particular graph. Before dispatch, the Engine checks that
-every edge source is a declared exit and every declared exit names a
-point on that node.
+The Graph declares `Node.input` and `Node.outputs`. The Engine checks
+that each registered implementation and its injected handlers bind only
+declared outputs. It cannot infer exits from edges: a selected output
+with no successors must still be available.
 
-Registration belongs to the Engine. An editor can preserve a custom node
-without installing it, while each host controls which implementations may
-run. Check types, requested versions and bindings across all supplied
-graphs before dispatch. Keep them fixed for the run.
+The Engine owns registration so editors can load packages without
+installing custom nodes. Check types, requested versions and bindings
+across the entire package before starting work. Keep those bindings
+fixed for the run.
 
 ```mermaid
 classDiagram
     direction LR
-    accTitle: Reusable graph values and host-specific implementations
-    class Graph {
+    accTitle: One Engine reads a package and starts or resumes a separate execution
+    class Package["Graph Package"] {
         <<Value Object>>
+        entry_graph_id
     }
     class Engine {
         <<Application Service>>
@@ -77,7 +77,7 @@ classDiagram
     class Run["Graph Execution"] {
         <<Entity, Aggregate Root>>
     }
-    Engine --> "1..*" Graph : binds up front
+    Engine --> "1" Package : reads
     Engine "1" *-- "1" Registry : owns
     Engine --> Run : starts or resumes
 ```
@@ -201,9 +201,10 @@ determines where an assignment belongs.
 ### Branch Decision
 
 The Engine resolves [`BranchSelected(exit_id)`](../nodes/README.md#branch)
-on the invoking node in its frame, whether the node or an
+against the invoking Node’s outputs in its frame, whether the node or an
 [injected handler](../protocols/README.md#exception-routing) returned it.
-The event cannot name a different source or schedule a target.
+The event supplies only the output's `Point.id`. It cannot name a
+different source or schedule a target.
 
 A successful step with at most one exit needs no selection. With several
 declared exits it must select exactly one, even if only one has edges.

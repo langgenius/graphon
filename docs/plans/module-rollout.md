@@ -1,7 +1,7 @@
 <!-- knowledge
 last_checked: "2026-12-21T05:17:19Z"
 -->
-# Incremental rollout of graph contracts and routing
+# Incremental rollout of Graph Package and execution contracts
 
 **Status:** Active · **Last update:** 2026-12-21 · [Issue #475](https://github.com/langgenius/graphon/issues/475)
 
@@ -9,32 +9,22 @@ last_checked: "2026-12-21T05:17:19Z"
 
 Keep [#477](https://github.com/langgenius/graphon/pull/477) documentation-only.
 Each implementation PR owns one change and its module's key decision.
-Target [current DSL only](../README.md#load-only-the-current-dsl) and
-[one exit-selection protocol](../README.md#keep-control-flow-independent-of-node-types)
-for normal results and handled exceptions. Data migration belongs downstream.
+Build one [Graph Package](../README.md#graph-package) for execution.
+Keep [current DSL loading](../README.md#load-only-the-current-dsl)
+independent of document conversion. Use [one selection event](../README.md#keep-control-flow-independent-of-node-types)
+for both normal choices and handled exceptions.
 
 ## Review and merge order
 
-> **User story** · As a reviewer, I want to see which change can land on its own so that I can merge it without waiting for unrelated work.
-
 [![Review and merge order. V3 Variables #496, D2 DSL #497, G3 Graph #495, B1 Node Events #498 and R1 Graph Execution #499 have no outstanding prerequisites.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-Green marks changes on `main`. The five open PRs in blue can be reviewed
-and merged independently. Blue does not mean approved. Solid arrows show
-prerequisites, including the downstream IF-ELSE binding in amber. Dashed
-arrows show review order within a module, not technical dependencies.
+Only green changes have merged. The five blue PRs are open for
+independent review, not necessarily approved. Solid arrows show
+prerequisites, including the downstream IF-ELSE binding in amber.
+Dashed arrows order reviews within a module, not technical dependencies.
 
-- [V3 · Variables](https://github.com/langgenius/graphon/pull/496) lets P1
-  bind local selectors without waiting for Graph or DSL. G5 needs V3 and
-  G4, not a running pool.
-- [D2 · DSL](https://github.com/langgenius/graphon/pull/497) reads current
-  edges without assigning meaning to exit IDs. Conversion can follow
-  separately and never blocks loading.
-- [G3 · Graph](https://github.com/langgenius/graphon/pull/495) and
-  [B1 · Node Events](https://github.com/langgenius/graphon/pull/498)
-  together unlock E1: validate one selection on the invoking node.
-- [R1 · Graph Execution](https://github.com/langgenius/graphon/pull/499)
-  needs only G1 to record an attempt's selected exit and pending work.
+Open PRs: [V3 · Variables](https://github.com/langgenius/graphon/pull/496) · [D2 · DSL](https://github.com/langgenius/graphon/pull/497) · [G3 · Graph](https://github.com/langgenius/graphon/pull/495) · [B1 · Node Events](https://github.com/langgenius/graphon/pull/498) · [R1 · Graph Execution](https://github.com/langgenius/graphon/pull/499).
+Unchecked items describe intended scope, not landed behavior.
 
 ## How to take the next change
 
@@ -85,41 +75,54 @@ its types.
 - [x] **G2 — Connect points with edges.** [#489](https://github.com/langgenius/graphon/pull/489)
   added [structural edges](../../src/graphon/graph/README.md#edges-between-points)
   and checks for graph-local edge IDs and shared points.
-- [ ] **G3 — Describe a local node.** Capture the [node's](../../src/graphon/nodes/README.md#node)
-  local ID, type key and configuration without consulting a registry.
-  Use `""` for an unspecified `version` and for `ref_graph_id` when the node
-  calls no graph.
-  Reject duplicate local point definitions. Changing the caller's configuration
-  must not change an existing node.
-- [ ] **G4 — Validate topology.** Build a graph from local nodes and edges.
-  Reject unknown endpoints, cycles and ambiguous starts. Check edge IDs
-  against all point IDs, including exits not referenced by G2 edges.
-  Derive the start from incoming edges without storing a second identifier.
-- [ ] **G5 — Declare graph inputs and outputs.** Once G4 and V3 merge, use
-  `Variable(name, type, None)` for each declaration. Enforce unique names
-  within each list. Leave required-field policy to the host.
+- [ ] **G3 — Give a Node an identity.** Use a stable UUIDv4 `Node.id`
+  and an open `Node.type`. Compare only IDs. Allow build-time edits to
+  configuration, type, `version` and `ref_graph_id`. The last two default
+  to `""`. Do not add a temporary undifferentiated collection of points.
+- [ ] **G3.1 — Declare point roles.** Use the same [Point](../../src/graphon/nodes/README.md#edges-and-points)
+  for `Node.input` (at most one) and `Node.outputs` (zero or more).
+  Rename the point's own identifier to `Point.id`. Keep `Point.node_id`
+  and the two-element wire format. Preserve existing readers during the
+  transition. Reject foreign and duplicate declarations across both roles.
+- [ ] **G4 — Build one Graph aggregate.** Compare by `Graph.id` alone.
+  Validate G2 edges against G3.1 declarations. Reject duplicate Node IDs,
+  unknown or reversed endpoints, cross-graph edges and cycles. Require
+  exactly one node with no incoming edge. Check edge IDs against all
+  Point IDs, including unconnected outputs.
+- [ ] **G4.1 — Assemble a Graph Package.** Collect definitions once by
+  Graph ID. Resolve `entry_graph_id` and all nonempty `ref_graph_id`
+  targets. Reject duplicate definitions and repeated Node UUIDs across
+  the package. Two references to one target are not two definitions.
+- [ ] **G4.2 — Finalize for execution.** Protect every packaged Graph,
+  Node, collection and nested configuration from edits. The source
+  can still be edited for a later package. Keep all run state separate.
+- [ ] **G5 — Declare graph inputs and outputs.** Extend G4.2 with V3
+  declarations. Use `Variable(name, type, None)`, preserve them through
+  finalization and enforce unique names within each list. Required
+  fields are host policy.
 
 ### DSL
 
 - [x] **D1 — Read explicit points.** [#490](https://github.com/langgenius/graphon/pull/490)
   added [`read_edge_points`](../../src/graphon/dsl/README.md#edge-points)
   for explicit pairs and legacy node IDs with handles.
-- [ ] **D2 — Read current edges.** Reuse D1's explicit point checks with
-  G2 edges. Require two point pairs and reject handles, even matching ones.
-  Preserve shared points and default only a missing edge ID. Document the
-  [format boundary](../acceptance.md#dsl-boundary), not case or catch rules.
-- [ ] **D3 — Select one entry.** Keep the reachable subgraph of one
+- [ ] **D2 — Read current edges.** Build on D1 and G2. Require two
+  `[node_id, point_id]` pairs with UUIDv4 Node IDs. Reject handles, even
+  matching ones. Preserve shared points and default only a missing edge
+  ID. Keep the existing dual-format reader separate. No dependency on G3.
+- [ ] **D3 — Select one start.** Keep the reachable subgraph of one
   [local start](../../src/graphon/engine/README.md#entry-selection).
   Retain shared successors and reject dangling bindings.
-- [ ] **D4 — Load a flat graph.** Combine D2, D3 and G5 in `load(dsl)`.
-  Return one Graph in the result without importing the converter, Engine
+- [ ] **D4 — Load a single-graph package.** Combine D2, D3 and G5 in
+  `load(dsl)`. Include unconnected outputs when reserving point IDs.
+  Return a finalized package without importing the converter, Engine
   or node factory, including through [package exports](../../src/graphon/dsl/__init__.py).
-- [ ] **D5 — Partition nested scopes.** Group by direct owner. Use D4's
-  flat reader to validate local edges before entry selection. Reject
-  ambiguous or cyclic ownership and cross-scope edges. Allow local ID reuse.
-- [ ] **D6 — Load nested graphs.** Select an entry in each retained D5
-  scope. Return the root and child Graphs with hierarchical IDs and
-  preserve explicit `data.ref_graph_id` targets.
+- [ ] **D5 — Partition nested scopes.** Group by direct owner and reuse
+  D4's local edge checks before start selection. Reject ambiguous or
+  cyclic ownership, duplicate Node UUIDs and cross-scope edges.
+- [ ] **D6 — Load a multi-graph package.** Select one start per retained
+  scope. Bind nested and explicit `ref_graph_id` targets in one flat
+  package. Include shared definitions once, not once per caller.
 
 ### DSL Converter
 
@@ -127,22 +130,26 @@ Work on documents only. Each increment must reject any older document it
 cannot convert completely. No conversion step gates `load`, registration
 or execution.
 
-- [ ] **C1 — Convert explicit handles.** After D2 fixes the target shape,
-  expose `convert(dsl) -> (current_dsl, changed)`. Translate complete
-  handle pairs, preserve IDs and reject ambiguity. Check the
-  [change flag and idempotence](../acceptance.md#dsl-boundary).
-- [ ] **C2 — Convert output declarations.** Map End and Answer to Output
+- [ ] **C1 — Translate legacy Node IDs.** Once D2 defines the current
+  edge format, expose `convert(dsl) -> (current_dsl, changed)` for
+  supported documents with explicit pairs. Resolve original scopes,
+  then rewrite each declaration and its references with one UUIDv4.
+  Check the [change flag and idempotence](../acceptance.md#dsl-boundary).
+- [ ] **C2 — Convert explicit handles.** Extend conversion to complete
+  legacy handle pairs. Retain shared Point IDs. Never invent missing IDs.
+- [ ] **C3 — Convert output declarations.** Map End and Answer to Output
   without losing bindings, templates, attachments or successors.
-- [ ] **C3 — Convert legacy route bindings.** Wait for the downstream
-  configuration contract. Map known legacy roles to explicit bindings
-  without interpreting current IDs. Do not add an IF-ELSE schema to core.
+- [ ] **C4 — Convert legacy route bindings.** Wait for the downstream
+  configuration contract, not the running replacement required by N3.
+  Map known legacy roles to explicit bindings without interpreting
+  current IDs or adding an IF-ELSE schema to core.
 
 ### Event routing
 
 Follow B1 and R1 in the [review and merge order](#review-and-merge-order).
 Routing needs neither the DSL converter nor the proposed Variable Pool
-APIs. Dispatch (E3) can land once E2 identifies matching work and R2
-can restore it without asking the node to choose again.
+APIs. A host can assemble a package directly. Dispatch (E3) waits for
+the package binding (E2.1) and recovery of committed work (R2).
 
 #### Node Events
 
@@ -153,22 +160,27 @@ can restore it without asking the node to choose again.
 
 - [ ] **R1 — Commit the choice.** Record a [Branch Decision](../../src/graphon/engine/README.md#branch-decision)
   on one attempt with its pending work, including an empty work set.
+  Store the resolved G1 Point, not a B1 event or a package.
 - [ ] **R2 — Restore pending work.** Save and reload that outcome. A
   committed choice cannot be evaluated again on resume.
 
 #### Engine
 
-- [ ] **E1 — Validate one selection.** After B1 and G3, resolve the event
+- [ ] **E1 — Validate one selection.** After B1 and G3.1, resolve the event
   against the invoking node's declared exits. Reject missing required,
   repeated or unknown choices before dispatch. Preserve plain steps.
 - [ ] **E2 — Resolve matching work.** Use the validated point and G2 edges
   to find [zero or more successors](../acceptance.md#branch-selection).
   Rule out unselected paths for joins. Do not start work yet.
-- [ ] **E3 — Dispatch after commit.** Wire E2 to R2 using a real node
-  supplied by a [host factory](../../src/graphon/graph/graph.py).
-  Dispatch only after commit, without requiring DSL or a new registry.
-  [Resume](../acceptance.md#routing-and-recovery-in-a-batch) must not
-  duplicate a completed successor.
+- [ ] **E2.1 — Bind a Graph Package.** After G4.2 and E2, bind routing
+  and all node implementations to a finalized package. Accept an optional
+  Graph Execution without fetching definitions or dispatching work.
+- [ ] **E3 — Dispatch after commit.** Wire E2.1 to R2 using a real node
+  supplied by the host. Dispatch pending work only after commit.
+  Resume without repeating a completed successor. This needs neither
+  DSL loading nor a new registry. The full
+  [batch scenario](../acceptance.md#routing-and-recovery-in-a-batch)
+  is a later integration check.
 - [ ] **E4 — Retire failure handles.** After N2, remove the special route
   from [failure handling](../../src/graphon/engine/event/node_failure.py).
   Check [graph construction](../../src/graphon/graph/graph.py) and
@@ -192,6 +204,11 @@ can restore it without asking the node to choose again.
 
 ## Decision log
 
+Graph and Node identity survive edits. A finalized package fixes their
+contents for execution without making editing impossible. A flat collection
+avoids making one caller own a shared definition. Neither equal IDs nor a
+matching call path is enough to substitute a new package on resume.
+
 Putting the policy in the node leaves exit identity stable when a case,
 fallback or exception mapping changes. A selected exit without edges is a
 successful end to that path. Inferring a fallback from `"false"` or from a
@@ -208,8 +225,11 @@ G1, G2, D1, V1 and V2 are on `main` as of
 [`8424080`](https://github.com/langgenius/graphon/commit/8424080f48cf05be75b7a5308c75242207e6abd5).
 The [point reader tests](../../tests/dsl/test_edge_points.py) cover both
 forms. Neither [`inspect()` nor `loads()`](../../src/graphon/dsl/importer.py)
-calls that reader. [`graphon.graph.Edge`](../../src/graphon/graph/edge.py)
-remains mutable, and [`graphon.variables.Variable`](../../src/graphon/variables/variables.py)
+calls that reader. Today's [frame creation](../../src/graphon/engine/frame.py)
+still builds children from the parent's scoped configuration. G2's
+[structural Edge](../../src/graphon/graph/structure.py) is separate from
+the [mutable runtime Edge](../../src/graphon/graph/edge.py), and
+[`graphon.variables.Variable`](../../src/graphon/variables/variables.py)
 is still a union of segment-based types.
 
 For each box, demonstrate its stated behavior with real objects, then follow

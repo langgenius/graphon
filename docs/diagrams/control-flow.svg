@@ -29,7 +29,7 @@
     <rect class="boundary" x="16" y="18" width="270" height="609"/>
     <path class="tab" d="M16 18 h129 v20 l-12 12 H16 Z"/>
     <text class="frame-name" x="28" y="40">act  Intake</text>
-    <text class="signature" x="28" y="75">Root Graph</text>
+    <text class="signature" x="28" y="75">Entry Graph</text>
     <path class="flow" data-from="intake-start" data-to="intake-receive" d="M151 132 V170"/>
     <path class="flow" data-from="intake-receive" data-to="intake-batch" d="M151 218 V276"/>
     <path class="flow" data-from="intake-batch" data-to="intake-deliver" d="M151 336 V402"/>

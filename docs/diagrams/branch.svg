@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Branch selection and committed decisions</title>
-  <desc id="description">A node or an injected exception handler returns BranchSelected. The Engine resolves its exit ID on the current node. Graph Execution records the decision with all matching work. An unconnected exit ends only that path. An unknown exit fails the attempt.</desc>
+  <desc id="description">A node or an injected exception handler returns BranchSelected. The Engine matches the exit ID to a declared output of the current Node. Graph Execution records the decision with all matching work. An unconnected exit ends only that path. An unknown exit fails the attempt.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -78,12 +78,12 @@
   </g>
   <g id="branch-selected" class="classifier port" transform="translate(435 31)">
     <title>BranchSelected — «Node Event»</title>
-    <a href="../../src/graphon/engine_events/README.md#execution-event" aria-label="Node events and published outcomes">
+    <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelected node event">
       <rect width="310" height="108"/>
       <text class="role" x="155" y="20">«Node Event»</text>
       <text class="name" x="155" y="43">BranchSelected</text>
       <path class="divider" d="M0 55 H310"/>
-      <text class="member" x="12" y="77">exit_id : opaque ID</text>
+      <text class="member" x="12" y="77">exit_id : opaque output ID</text>
       <text class="member" x="12" y="96">one choice for this attempt</text>
     </a>
   </g>
@@ -105,7 +105,7 @@
       <text class="role" x="193" y="20">«Application Service»</text>
       <text class="name" x="193" y="43">Engine</text>
       <path class="divider" d="M0 55 H386"/>
-      <text class="member" x="12" y="77">resolve Point(current node ID, exit_id)</text>
+      <text class="member" x="12" y="77">match exit_id to an output Point.id</text>
       <text class="member" x="12" y="96">check exit ID and number of selections</text>
     </a>
   </g>

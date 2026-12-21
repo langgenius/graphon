@@ -1,13 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1369" viewBox="0 0 1360 1369"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">The DSL Importer loads the current DSL. The converter is optional. Graph Language describes Graph, Node, Edge and Point values. Execution binds the graph set to implementations. Any node implementation or its injected handler can select an exit. Container calls run in child frames. Graph Execution owns one pool, frames, input requests and one Node Execution per completed attempt. Variables and Model Runtime supply independent value and capability contracts. Select any class to open its guide.</desc>
+  <desc id="description">The caller independently converts documents or loads a Graph Package. The package selects an entry graph and shares definitions by ID. Each Graph is an aggregate root owning Node entities and Edge values. Each Node defines at most one input and any number of outputs, all Points. Execution reads the finalized package and binds implementations. One Graph Execution owns frames, a scoped pool, input requests and completed attempts. Variables and Model Runtime are independent supporting contexts. Select any class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
     </marker>
     <marker id="diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="#425c6c"/>
+    </marker>
+    <marker id="hollow-diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="white" stroke="#425c6c" stroke-width="1.6"/>
     </marker>
     <marker id="triangle" viewBox="0 0 17 18" markerWidth="17" markerHeight="18" refX="15.5" refY="9" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1.5 1.5 L15.5 9 L1.5 16.5 Z" fill="white" stroke="#425c6c" stroke-width="1.6"/>
@@ -38,6 +41,7 @@
     .association > path, .dependency > path { marker-end: url(#arrow); }
     .dependency > path, .realization > path { stroke-dasharray: 6 4; }
     .composition > path { marker-start: url(#diamond); }
+    .aggregation > path { marker-start: url(#hollow-diamond); }
     .generalization > path, .realization > path { marker-end: url(#triangle); }
     .note-paper { fill: #fffdf5; stroke: #bcae86; }
     .fold { stroke: #bcae86; fill: none; }
@@ -59,14 +63,14 @@
         <text class="member" x="12" y="76">convert(dsl) : (DSL, bool)</text>
       </a>
     </g>
-    <g id="dsl-importer" class="classifier" transform="translate(231 76)">
-      <title>DSL Importer — «Application Service»</title>
-      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL Importer design">
-        <rect width="179" height="88"/>
-        <text class="role" x="89.5" y="20">«Application Service»</text>
-        <text class="name" x="89.5" y="43">DSL Importer</text>
-        <path class="divider" d="M0 55 H179"/>
-        <text class="member" x="12" y="76">load(dsl) : Graph [1..*]</text>
+    <g id="dsl-loader" class="classifier" transform="translate(225 76)">
+      <title>DSL Loader — «Application Service»</title>
+      <a href="../../src/graphon/engine/README.md#entry-selection" aria-label="DSL Loader design">
+        <rect width="185" height="88"/>
+        <text class="role" x="92.5" y="20">«Application Service»</text>
+        <text class="name" x="92.5" y="43">DSL Loader</text>
+        <path class="divider" d="M0 55 H185"/>
+        <text class="member" x="10" y="76">load(dsl) : Graph Package</text>
       </a>
     </g>
     <g id="dsl-document" class="classifier" transform="translate(121 217)">
@@ -86,60 +90,66 @@
     <path class="package-tab" d="M452 50 V14 h179 l12 12 v24 Z"/>
     <text class="package-name" x="466" y="39">Graph Language</text>
     <text class="package-role" x="1334" y="39" text-anchor="end">«Bounded Context» · Core</text>
-    <g id="graph" class="classifier" transform="translate(509 71)">
-      <title>Graph — «Value Object»</title>
-      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Graph design">
-        <rect width="217" height="103"/>
-        <text class="role" x="108.5" y="20">«Value Object»</text>
-        <text class="name" x="108.5" y="43">Graph</text>
-        <path class="divider" d="M0 55 H217"/>
+    <g id="graph-package" class="classifier" transform="translate(483 71)">
+      <title>Graph Package — «Value Object»</title>
+      <a href="../README.md#graph-package" aria-label="Graph Package design">
+        <rect width="199" height="103"/>
+        <text class="role" x="99.5" y="20">«Value Object»</text>
+        <text class="name" x="99.5" y="43">Graph Package</text>
+        <path class="divider" d="M0 55 H199"/>
+        <text class="member" x="12" y="74">entry_graph_id</text>
+        <text class="member" x="12" y="92">one definition per graph ID</text>
+      </a>
+    </g>
+    <g id="graph" class="classifier aggregate" transform="translate(769 71)">
+      <title>Graph — «Entity, Aggregate Root»</title>
+      <a href="../README.md#separate-graph-structure-from-execution" aria-label="Graph design">
+        <rect width="223" height="103"/>
+        <text class="role" x="111.5" y="20">«Entity, Aggregate Root»</text>
+        <text class="name" x="111.5" y="43">Graph</text>
+        <path class="divider" d="M0 55 H223"/>
         <text class="member" x="12" y="74">id</text>
         <text class="member" x="12" y="92">inputs, outputs : Variable [*]</text>
       </a>
     </g>
-    <g id="node" class="classifier" transform="translate(839 71)">
-      <title>Node — «Value Object»</title>
+    <g id="node" class="classifier" transform="translate(1090 71)">
+      <title>Node — «Entity»</title>
       <a href="../../src/graphon/nodes/README.md#node" aria-label="Node design">
-        <rect width="216" height="103"/>
-        <text class="role" x="108" y="20">«Value Object»</text>
-        <text class="name" x="108" y="43">Node</text>
-        <path class="divider" d="M0 55 H216"/>
-        <text class="member" x="12" y="74">node_id, type key, version</text>
+        <rect width="233" height="103"/>
+        <text class="role" x="116.5" y="20">«Entity»</text>
+        <text class="name" x="116.5" y="43">Node</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="74">id : UUIDv4, type, version</text>
         <text class="member" x="12" y="92">configuration, ref_graph_id</text>
       </a>
     </g>
-    <g id="edge" class="classifier" transform="translate(509 218)">
+    <g id="edge" class="classifier" transform="translate(769 218)">
       <title>Edge — «Value Object»</title>
-      <a href="../../src/graphon/graph/README.md#edges-between-points" aria-label="Edge design">
-        <rect width="217" height="87"/>
-        <text class="role" x="108.5" y="20">«Value Object»</text>
-        <text class="name" x="108.5" y="43">Edge</text>
-        <path class="divider" d="M0 55 H217"/>
+      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Edge design">
+        <rect width="223" height="87"/>
+        <text class="role" x="111.5" y="20">«Value Object»</text>
+        <text class="name" x="111.5" y="43">Edge</text>
+        <path class="divider" d="M0 55 H223"/>
         <text class="member" x="12" y="76">id, source, target</text>
       </a>
     </g>
-    <g id="point" class="classifier" transform="translate(839 218)">
+    <g id="point" class="classifier" transform="translate(1090 218)">
       <title>Point — «Value Object»</title>
-      <a href="../../src/graphon/graph/README.md#connection-points" aria-label="Point design">
-        <rect width="216" height="87"/>
-        <text class="role" x="108" y="20">«Value Object»</text>
-        <text class="name" x="108" y="43">Point</text>
-        <path class="divider" d="M0 55 H216"/>
-        <text class="member" x="12" y="76">[node_id, exit_id]</text>
+      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Point design">
+        <rect width="233" height="87"/>
+        <text class="role" x="116.5" y="20">«Value Object»</text>
+        <text class="name" x="116.5" y="43">Point</text>
+        <path class="divider" d="M0 55 H233"/>
+        <text class="member" x="12" y="76">node_id, id</text>
       </a>
     </g>
     <g class="uml-note">
-      <path class="note-paper" d="M1083 91 h227 l12 12 v182 h-239 Z"/>
-      <path class="fold" d="M1310 91 v12 h12"/>
-      <text class="note-text" x="1096" y="113">One node has no incoming edge.</text>
-      <text class="note-text" x="1096" y="133">Every node is reachable.</text>
-      <text class="note-text" x="1096" y="153"></text>
-      <text class="note-text" x="1096" y="173">Node IDs are local to a graph.</text>
-      <text class="note-text" x="1096" y="193">Point IDs are local to a node.</text>
-      <text class="note-text" x="1096" y="213"></text>
-      <text class="note-text" x="1096" y="233">Incoming edges share one target.</text>
-      <text class="note-text" x="1096" y="253">Edges may share a source.</text>
-      <text class="note-text" x="1096" y="273">Points may be unconnected.</text>
+      <path class="note-paper" d="M483 204 h229 l12 12 v89 H483 Z"/>
+      <path class="fold" d="M712 204 v12 h12"/>
+      <text class="note-text" x="495" y="228">Node IDs are unique per package.</text>
+      <text class="note-text" x="495" y="249">Point IDs are local to one node.</text>
+      <text class="note-text" x="495" y="270">Each graph has one start.</text>
+      <text class="note-text" x="495" y="291">Bind ref_graph_id in the package.</text>
     </g>
   </g>
   <g id="execution" class="package core">
@@ -166,7 +176,7 @@
         <text class="role" x="124" y="20">«Application Service»</text>
         <text class="name" x="124" y="43">Engine</text>
         <path class="divider" d="M0 55 H248"/>
-        <text class="member" x="12" y="74">graph set, entry graph ID</text>
+        <text class="member" x="12" y="74">package : Graph Package</text>
         <text class="member" x="12" y="92">optional execution to resume</text>
       </a>
     </g>
@@ -178,7 +188,7 @@
         <text class="name" x="122.5" y="43">Graph Execution</text>
         <path class="divider" d="M0 55 H245"/>
         <text class="member" x="12" y="74">execution ID, status, progress</text>
-        <text class="member" x="12" y="92">accepted input and history</text>
+        <text class="member" x="12" y="92">accepted inputs and attempts</text>
       </a>
     </g>
     <g id="node-implementation" class="classifier" transform="translate(173 598)">
@@ -268,7 +278,7 @@
         <text class="role" x="82.5" y="20">«Node Event»</text>
         <text class="name" x="82.5" y="43">BranchSelected</text>
         <path class="divider" d="M0 55 H165"/>
-        <text class="member" x="12" y="76">exit_id : opaque ID</text>
+        <text class="member" x="12" y="76">exit_id : output ID</text>
       </a>
     </g>
     <g id="container" class="classifier port" transform="translate(397 923)">
@@ -379,54 +389,66 @@
     <path d="M163 164 V217"/>
     <text class="verb" x="130" y="195">yields</text>
   </g>
-  <g class="relation dependency" data-source="dsl-importer" data-target="dsl-document">
-    <title>The importer reads current documents without depending on conversion.</title>
+  <g class="relation dependency" data-source="dsl-loader" data-target="dsl-document">
+    <title>The loader reads the current format without invoking the converter.</title>
     <path d="M278 164 V217"/>
     <text class="verb" x="310" y="195">reads</text>
   </g>
-  <g class="relation dependency" data-source="dsl-importer" data-target="graph">
-    <title>The importer selects the local start and produces a Graph per retained scope.</title>
-    <path d="M410 109 H509"/>
-    <text class="verb" x="459" y="98">produces</text>
+  <g class="relation dependency" data-source="dsl-loader" data-target="graph-package">
+    <title>The loader builds a complete package independently of conversion.</title>
+    <path d="M410 109 H483"/>
+    <text class="verb" x="446" y="98">builds</text>
+  </g>
+  <g class="relation aggregation" data-source="graph-package" data-target="graph">
+    <title>The package includes one definition of each Graph, even for a shared target.</title>
+    <path d="M682 110 H769"/>
+    <text class="verb" x="725" y="98">includes</text>
+    <text class="count" x="749" y="129">1..*</text>
   </g>
   <g class="relation composition" data-source="graph" data-target="node">
-    <title>Nodes are local declarations, independent of implementations or execution state.</title>
-    <path d="M726 110 H839"/>
-    <text class="verb" x="782" y="98">declares</text>
-    <text class="count" x="732" y="130">1</text>
-    <text class="count" x="821" y="130">1..*</text>
+    <title>Each Node belongs to a single Graph.</title>
+    <path d="M992 110 H1090"/>
+    <text class="verb" x="1041" y="98">owns</text>
+    <text class="count" x="1000" y="129">1</text>
+    <text class="count" x="1072" y="129">1..*</text>
   </g>
   <g class="relation composition" data-source="graph" data-target="edge">
-    <title>Edges connect points in one graph.</title>
-    <path d="M611 174 V218"/>
-    <text class="count" x="598" y="188">1</text>
-    <text class="count" x="591" y="212">0..*</text>
+    <title>Edges connect points within one graph.</title>
+    <path d="M880 174 V218"/>
+    <text class="count" x="867" y="188">1</text>
+    <text class="count" x="860" y="212">0..*</text>
   </g>
   <g class="relation composition" data-source="node" data-target="point">
-    <title>A node declares a point once. Edges can reuse that point.</title>
-    <path d="M947 174 V218"/>
-    <text class="count" x="961" y="188">1</text>
-    <text class="count" x="968" y="212">0..*</text>
+    <title>All incoming edges use the same input.</title>
+    <path d="M1143 174 V218"/>
+    <text class="verb" x="1113" y="201">input</text>
+    <text class="count" x="1166" y="211">0..1</text>
+  </g>
+  <g class="relation composition" data-source="node" data-target="point">
+    <title>One declared output can have zero, one or many outgoing edges.</title>
+    <path d="M1275 174 V218"/>
+    <text class="verb" x="1235" y="201">outputs</text>
+    <text class="count" x="1297" y="211">0..*</text>
   </g>
   <g class="relation association" data-source="edge" data-target="point">
-    <title>An edge gives the source point its direction.</title>
-    <path d="M726 246 H839"/>
-    <text class="verb" x="780" y="237">source</text>
-    <text class="count" x="734" y="240">*</text>
-    <text class="count" x="829" y="237">1</text>
+    <title>An edge starts at a declared output.</title>
+    <path d="M992 246 H1090"/>
+    <text class="verb" x="1041" y="236">source</text>
+    <text class="count" x="1001" y="239">*</text>
+    <text class="count" x="1080" y="236">1</text>
   </g>
   <g class="relation association" data-source="edge" data-target="point">
-    <title>The same point type is used for the target.</title>
-    <path d="M726 284 H839"/>
-    <text class="verb" x="780" y="276">target</text>
-    <text class="count" x="734" y="278">*</text>
-    <text class="count" x="829" y="276">1</text>
+    <title>An edge ends at the target node's input.</title>
+    <path d="M992 284 H1090"/>
+    <text class="verb" x="1041" y="276">target</text>
+    <text class="count" x="1001" y="278">*</text>
+    <text class="count" x="1080" y="276">1</text>
   </g>
-  <g class="relation association" data-source="engine" data-target="graph">
-    <title>The Engine binds the complete supplied graph set before dispatch.</title>
-    <path d="M562 411 V377 H479 V152 H509"/>
-    <text class="verb" x="533" y="367">binds up front</text>
-    <text class="count" x="493" y="143">1..*</text>
+  <g class="relation association" data-source="engine" data-target="graph-package">
+    <title>The Engine reads a finalized package. A resumed run needs its original package.</title>
+    <path d="M562 411 V365 H467 V152 H483"/>
+    <text class="verb" x="522" y="355">reads</text>
+    <text class="count" x="474" y="143">1</text>
   </g>
   <g class="relation composition" data-source="engine" data-target="node-type-registry">
     <title>Engine registrations are scoped to a host.</title>
@@ -446,7 +468,7 @@
     <text class="verb" x="205" y="562">resolves</text>
   </g>
   <g class="relation dependency" data-source="engine" data-target="node-implementation">
-    <title>The Engine invokes a registered implementation, not the graph's structural value.</title>
+    <title>The Engine invokes a registered implementation without modifying the Node.</title>
     <path d="M495 513 V550 H398 V598"/>
     <text class="verb" x="447" y="541">invokes</text>
   </g>

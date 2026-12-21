@@ -7,43 +7,56 @@ last_checked: "2026-12-21T06:16:09Z"
 
 ### Node
 
-A declaration describes work that can be reused across executions.
-Configuration contributes to its meaning. Changing a threshold changes
-the graph even when the node keeps its local ID. Editing the source must
-not retroactively change a running graph.
+A Node keeps its UUIDv4 `id` when an author edits its `type`,
+configuration, implementation version or graph target. The ID names the
+work across edits. A [Node Execution](../engine/README.md#node-execution)
+records one attempt, so retries never change the Node. The
+[Graph Package](../../../docs/README.md#graph-package) fixes the
+configuration used by a run.
 
 ### Edges and points
 
-Local IDs let independent graphs reuse names. Reserve `/` for
-[call paths](../runtime/README.md#node-paths) so a local name can never
-be mistaken for a nested call.
+Both roles use the same value type, `Point(node_id, id)`. The first ID
+identifies the Node. The second is unique across its input and outputs.
+Declare the roles on the Node so an output with no successors remains a
+valid choice.
 
 ```mermaid
 classDiagram
-    direction TB
-    accTitle: An edge gives two local points their direction
+    direction LR
+    accTitle: A Graph owns Nodes and Edges. Every edge connects an output to an input.
     class Graph {
-        <<Value Object>>
+        <<Entity, Aggregate Root>>
+        id : string
     }
     class Node {
-        <<Value Object>>
+        <<Entity>>
+        id : UUIDv4
+        type : string
+        version : string
+        ref_graph_id : string
     }
     class Edge {
         <<Value Object>>
+        id : string
     }
     class Point {
         <<Value Object>>
+        node_id : UUIDv4
+        id : string
     }
-    Graph "1" *-- "1..*" Node
-    Graph "1" *-- "0..*" Edge
-    Node "1" *-- "0..*" Point : defines
-    Edge "*" --> "1" Point : source
-    Edge "*" --> "1" Point : target
+    Graph *-- "1..*" Node
+    Graph *-- "0..*" Edge
+    Node *-- "0..1" Point : input
+    Node *-- "0..*" Point : outputs
+    Edge "*" --> "1" Point : source (output)
+    Edge "*" --> "1" Point : target (input)
 ```
 
-Define each [point](../graph/README.md#connection-points) once per node.
-Incoming edges share one target point. Several edges can leave the same
-source point. A point can also remain unconnected.
+Incoming edges share a single input. Edges on one route share an output.
+Neither fan-in nor fan-out requires extra Point declarations. The
+[Point in this checkout](../graph/README.md#connection-points) still
+calls the second field `exit_id`.
 
 ### Node roles
 
@@ -115,7 +128,7 @@ resumption cannot accidentally start a second invocation.
 
 Branching is an outcome of a node invocation, not a fourth node role.
 Any implementation can return `BranchSelected(exit_id)`. It names one
-declared output point, never an edge or a successor. This lets graph
+declared output by its `Point.id`, never an edge or a successor. This lets graph
 authors connect, fan out or leave an exit open without changing the node.
 
 Exit IDs are opaque. A downstream IF-ELSE node binds conditions and any

@@ -11,8 +11,8 @@ Exception policies can vary between hosts without changing the graph
 language or the scheduler. The host wraps one node invocation before generic failure handling can
 turn exceptions into failed results. The wrapper catches only the configured
 exception type, not failures in validation, scheduling or other nodes.
-The registration declares the recovery exit like any other exit. Only
-the wrapper knows which exception selects it.
+Bind the recovery path to a declared output. Only the wrapper knows
+which exception selects it.
 
 Preserve normal results, including any selection. If adding a recovery
 exit gives a plain step multiple exits, bind its success exit explicitly.
@@ -54,29 +54,37 @@ sequenceDiagram
 
 ### Graph targets
 
-A caller names a graph rather than owning a copy. Different callers can
-share a target, and the host can reproduce the exact graph set for a run
-without putting version selection into the graph language. Resolve every
-target before the first step to avoid discovering a missing graph halfway
-through a run.
+The [Graph Package](../../../docs/README.md#graph-package) holds a
+single definition for each Graph. Each dashed arrow below represents a
+caller's `Node.ref_graph_id`, not an embedded Graph. A Graph can be
+the entry in one package and a shared dependency in another.
 
 ```mermaid
 classDiagram
     direction LR
-    accTitle: One supplied graph can be called from several sites
-    class Graph {
+    accTitle: A calls B and C, both of which use the same definition of D
+    class Package["Graph Package"] {
         <<Value Object>>
+        entry_graph_id = A
     }
-    class Node {
-        <<Value Object>>
-    }
-    class Engine {
-        <<Application Service>>
-    }
-    Engine --> "1..*" Graph : binds
-    Graph "1" *-- "1..*" Node : declares
-    Node "*" ..> "0..1" Graph : names by ID
+    class A["A : Graph"]
+    class B["B : Graph"]
+    class C["C : Graph"]
+    class D["D : Graph"]
+    Package o-- A : entry
+    Package o-- B
+    Package o-- C
+    Package o-- D
+    A ..> B : references
+    A ..> C : references
+    B ..> D : references
+    C ..> D : references
 ```
+
+Resolve both references to the same D before dispatch. Each invocation
+gets a [separate frame](../runtime/README.md#execution-frame). A call
+can neither fetch a definition nor substitute a different Graph with
+the same ID.
 
 ### WorkflowTool
 

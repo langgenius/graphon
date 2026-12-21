@@ -80,10 +80,10 @@ accidentally reading a caller's value.
 
 ### Variable Selector
 
-Keep the two-part selector independent of nesting. Authors name the
-producer and variable, not the frame. A value path selects fields or
-indices **after** lookup. A missing field must never redirect a read to
-a different variable.
+Keep the two-part selector independent of nesting. Authors identify the
+producer and variable, not the frame. In examples, names such as
+`lookup` stand for producer UUIDs. A value path selects fields or indices
+**after** lookup. A missing field never redirects a read to another binding.
 
 #### Reading values for a template
 
@@ -106,11 +106,10 @@ sequenceDiagram
 
 ### Node paths
 
-The target graph identifies what is called. A path identifies where it
-was called. Build the path from the entry graph and the sequence of local
-caller IDs, ending with the node's local ID. Two callers of the same graph
-remain distinguishable, while repeated calls at the same path have
-different frames.
+A Node's UUIDv4 identifies the entity within a package. A path explains
+how execution reached it: the entry graph ID, the calling Node IDs in
+order and the current Node ID. Repeating a call at one path creates a
+fresh frame. The paths below use readable labels for Node UUIDs.
 
 > **User story** · As an operator, I want to tell which caller produced a reply when two steps share one graph.
 
@@ -138,22 +137,22 @@ a new value with an old decision or release the same text twice.
 Reject stale saves so one respondent cannot overwrite another's answer.
 After a conflict, reload and [retry the same submission](../engine/README.md#input-request).
 
-Persist portable values and references. The host retains the original
-graph set and entry for that execution. Connections and credentials
+The host retains the exact [Graph Package](../../../docs/README.md#graph-package)
+for each execution. Graph and Node IDs survive edits, so matching IDs
+alone do not establish that resuming is safe. Connections and credentials
 belong to the environment that resumes it.
 
 ### Loading an execution
 
-Inspection must not trigger work. Reading saved progress therefore needs
-no running Engine or live adapters. To continue, restore the original
-graphs and entry or stop recovery. Substituting a newer graph could change
-the meaning of an unfinished step.
+Inspection needs no running Engine or live adapters. To continue, supply
+the saved execution and its original package. If the package is no longer
+available, stop recovery rather than run a new definition.
 
 ### Resuming an interrupted Graph Execution
 
 > **User story** · As an editor, I want to submit revised text while the Engine is stopped so that delivery uses my wording after restart.
 
-[![UML sequence. The host submits input to the saved execution before restarting it with the same graphs and entry.](../../../docs/diagrams/resume-execution.svg)](../../../docs/diagrams/resume-execution.svg)
+[![UML sequence. The host submits input to the saved execution before restarting it with the same package.](../../../docs/diagrams/resume-execution.svg)](../../../docs/diagrams/resume-execution.svg)
 
 ### Replay and retry
 

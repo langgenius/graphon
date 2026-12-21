@@ -19,17 +19,17 @@ sequenceDiagram
     Note over CI,Check: Check imports for forbidden paths and context cycles.<br/>Resolve aliases, re-exports, type references, calls and writes<br/>within a file and across helpers. Check dynamic bindings on<br/>real components when static analysis cannot resolve them.
     Check->>Check: Run allowed and forbidden code examples against the same rules
     Note over CI,Check: Allow domain code to depend on a host service port.<br/>Reject imports of its concrete adapter.
-    Note over CI,Check: Allow DSL to build graphs and Execution to read them.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Importer to Engine and from Graphon to Dify.
-    Note over CI,Check: Reject DSL forwarding to Engine loaders and separate executable<br/>Graph or Edge types. Node.ref_graph_id is a string.<br/>Reject embedded Graph values and target wrappers on Node.
+    Note over CI,Check: Allow the DSL Loader to build a Graph Package and Execution to read it.<br/>Reject dependencies from Graph Language to DSL or Execution,<br/>from the DSL Loader to Engine and from Graphon to Dify.
+    Note over CI,Check: Only the package groups definitions and chooses the entry graph.<br/>Node.ref_graph_id is a string. Reject embedded Graphs, target wrappers,<br/>a second executable graph model or a loader in the Engine.
     Note over CI,Check: Graph inputs, outputs and pool entries use the same Variable value object.<br/>Reject a second Graph variable type or a variable ID.<br/>Keep application rules for required fields outside Graph Language.
     Note over CI,Check: Allow node declarations to use selectors and node implementations<br/>to invoke a model capability. Reject dependencies in either direction<br/>between Variables and Model Runtime, or from either to DSL,<br/>Graph Language or Execution. Include paths through file types and helpers.
     Note over CI,Check: Allow node implementations to use file reader and writer ports.<br/>Reject file access from a typed value or a pool lookup.<br/>Reject dependencies from Variables to templates,<br/>application input sources or host classification policies.
-    Note over CI,Check: Allow Graph Execution to append a Node Execution and replace its one pool.<br/>Reject changes to a committed record or a Node declaration.<br/>Reject calls from a record to its aggregate root, even within a file.
+    Note over CI,Check: Allow edits to Graphs and Nodes during construction only.<br/>Allow Graph Execution to record attempts and replace its pool.<br/>Reject writes to finalized definitions or committed attempts and<br/>calls from a record to its aggregate root, even within a file.
     Note over CI,Check: Allow the Engine to publish committed frame updates.<br/>Reject dependencies from Graph Execution on stored variable updates<br/>or host retention and disclosure policies.
-    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Importer, including through helpers.
+    Note over CI,Check: Allow Engine to resolve node factories through its registry.<br/>Reject registry or factory lookup and node-type allowlists<br/>in Graph or the DSL Loader, including through helpers.
     Note over CI,Check: Reject Engine dependencies on concrete nodes for variable access.<br/>Frames supply scopes. Reject per-frame pools, copying changes back<br/>and special permissions for assigning to an ancestor.
-    Note over CI,Check: Allow Engine to bind targets by ID within the supplied graphs.<br/>Reject graph loading during dispatch, including custom calls.<br/>Keep graph versions on the host, outside Graph and Graph Execution.<br/>Node.version selects an implementation, never a graph version.
-    Note over CI,Check: Reject dependencies from load, Graph or Engine on conversion.<br/>Keep loading, storage and execution out of the converter.<br/>Neither Engine nor reply filters interpret End or Answer.
+    Note over CI,Check: Resolve every nonempty ref_graph_id in the package before dispatch.<br/>Reject graph loading during a call and process-wide identity stores.<br/>Only the host tracks graph revisions. Node.version selects an implementation.
+    Note over CI,Check: The loader, Graph Language and Engine must not depend on conversion.<br/>The converter handles documents only. Reject construction of Graphs,<br/>packages or executions, persistence and loader calls even through helpers.<br/>Neither Engine nor reply filters interpret End or Answer.
     Note over CI,Check: Allow the Engine to consume BranchSelected.<br/>Reject dependencies on IF-ELSE, condition evaluators, catch policies<br/>and reserved handles in the loader, Graph, Engine and Scheduler.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Graph Execution owns all run state. Allow dispatch queues derived<br/>from its pending work. Reject independent progress in Engine, Scheduler,<br/>Graph or reply filters. Node and host contracts must not require<br/>a separate record of run state.
@@ -49,23 +49,34 @@ sequenceDiagram
 
 ## DSL boundary
 
-Check [loading and conversion](README.md#load-only-the-current-dsl)
-independently, without a registry, Engine or storage:
+Exercise [loading and conversion](README.md#load-only-the-current-dsl)
+as separate public operations, without a registry, Engine or storage.
 
-- With the converter absent, `load(dsl)` accepts a structurally valid
-  current document and rejects older formats. Reject legacy handles even
-  when they agree with explicit point pairs.
-- Without the loader, `convert(dsl)` returns the expected current document
-  and a boolean indicating whether it changed. A current document, including
-  one using `"false"` as an ordinary exit, returns unchanged with `false`.
-- For supported older documents, expect `true`. Check both endpoints,
-  shared IDs, explicit fallback and failure bindings, and the Output bindings,
-  templates, attachments and successors of former End and Answer nodes.
-  Fail on missing or conflicting points rather than returning a partial result.
-- Pass the result to `load` separately. Converting it again returns the
-  same document and `false`.
+- Load a current document without the converter installed. Expect one
+  finalized Graph Package. Reject older formats, missing, malformed or
+  non-v4 Node IDs, and legacy handles even when they match explicit
+  Point pairs. Never rewrite supplied IDs.
+- Convert without the loader installed. A current document, including one
+  with `"false"` as an ordinary exit, returns unchanged with `false`.
+  No Graph is constructed. No document is persisted.
+- Convert a legacy document in which a parent and child both use `123`.
+  Expect `true` and distinct UUIDv4s. Two callers of the same child see
+  one translated definition. Check Point owners, edge endpoints, start
+  choices, container ownership, selectors and template placeholders in
+  their original scopes, including an ancestor reference. Preserve literal
+  `123` text, Graph IDs, explicit Point IDs and the source document.
+- Convert complete handle pairs without splitting shared Points. Check
+  explicit route bindings and the names, templates, attachments and
+  successors of End and Answer after conversion to Output. Reject missing
+  or conflicting endpoint IDs, ambiguous references and unsupported documents
+  without returning a partial conversion.
+- Reconvert the result. Expect the same document and `false`. In a separate
+  check, have the caller load it and verify the translated identities.
 
 ## Executor feature tests
+
+In the diagrams, readable Node names in endpoints, paths and selectors
+stand for UUIDv4s. A repeated label alone never establishes identity.
 
 > **User story** · As a release maintainer, I want every supported feature exercised through the real Engine so that a passing suite reflects what hosts can use.
 
@@ -90,6 +101,36 @@ sequenceDiagram
     Note over CI,Suite: Accept this revision only if both checks pass, every required case<br/>passed and the executor suite used zero internal substitutes.
 ```
 
+### Graph Package and identity
+
+> **User story** · As a graph author, I want to edit one shared graph for future runs without changing a run that already uses it.
+
+```mermaid
+sequenceDiagram
+    accTitle: A shared definition has one identity and separate invocations
+    actor Author
+    participant Graph
+    participant Package as Graph Package
+    participant Engine
+    Author->>Graph: Create A, B, C and D. A references B and C. Both reference D.
+    Author->>Graph: Edit the type and a nested rule of a Node in D
+    Graph-->>Author: Graph and Node each compare equal to their earlier versions by ID.<br/>Identical content with a different ID compares unequal.
+    Author->>Package: Finalize with entry_graph_id A and one definition per ID
+    Package-->>Author: Four Graphs. D and each of its Nodes occur once.
+    Author->>Graph: Edit the source rule and rewire an output for a later package
+    Author->>Engine: Run the first package via both callers with no source available
+    Engine-->>Author: Original rule and edges. The same Node in D runs once in each<br/>of two frames, leaving two distinct attempt records.
+    Note over Author,Package: Reject edits to finalized Nodes, nested configuration, points and graph collections.<br/>Building a later package with the same entity IDs must not alter the first.
+    Author->>Package: Try an empty collection, missing or unknown entry, or missing target
+    Package-->>Author: Reject before registration, even on a bypassed path
+    Author->>Package: Supply two definitions for D, or duplicate a Node UUID across B and C
+    Package-->>Author: Reject either collision before indexing can discard it
+    Author->>Package: Build an independent package with D as its entry
+    Package-->>Author: No global registry or conflict with the first package
+```
+
+[Identity and structure](README.md#separate-graph-structure-from-execution) · [Shared targets](../src/graphon/protocols/README.md#graph-targets)
+
 ### Graph entries and nested graphs
 
 > **User story** · As a graph author, I want manual and triggered launches to share one processing path so that either can run it without waiting for the other.
@@ -97,38 +138,38 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Select one starting node per graph at import
-    accDescr: The importer uses local incoming edges only. Manual and triggered launches can share work. Import preserves all branches reachable from the chosen start.
+    accDescr: The loader uses local incoming edges only. Manual and triggered launches can share work. Import preserves all branches reachable from the chosen start.
     actor Test as Feature test
-    participant I as DSL Importer
+    participant Loader as DSL Loader
     participant E as Engine
-    Test->>I: Import User Input and two Triggers with no choice or default
-    I-->>Test: Ambiguous start, even after reordering nodes
-    Test->>I: Set a default, then override it on a second import
-    I-->>Test: Two independent Graph values with the corresponding paths
-    Note over Test,I: A sole node with no incoming edge qualifies even with a custom type.<br/>Reject zero candidates and any choice outside the local candidates.<br/>A start-like type with an incoming edge is ineligible.
-    Test->>I: Select a Trigger whose path joins the manual path before a multi-exit node
-    I-->>Test: Only the selected path enters the join.<br/>Both reachable alternatives remain.
-    Note over Test,I: Remove the other starts, their exclusive paths and nested graphs.<br/>Reject a retained binding that requires a removed producer.
+    Test->>Loader: Import User Input and two Triggers with no choice or default
+    Loader-->>Test: Ambiguous start, even after reordering nodes
+    Test->>Loader: Set a default, then override it on a second import
+    Loader-->>Test: Separate packages with the corresponding paths
+    Note over Test,Loader: A sole node with no incoming edge qualifies even with a custom type.<br/>Reject zero candidates and any choice outside the local candidates.<br/>A start-like type with an incoming edge is ineligible.
+    Test->>Loader: Select a Trigger whose path joins the manual path before a multi-exit node
+    Loader-->>Test: Only the selected path enters the join.<br/>Both reachable alternatives remain.
+    Note over Test,Loader: Remove other starts and their exclusive paths and child scopes.<br/>Keep a target shared with a retained caller exactly once.<br/>Reject a retained binding that requires a removed producer.
     loop Iteration inside Loop, then Loop inside Iteration
-        Test->>I: Import flat DSL with local starting nodes
-        I-->>Test: One Graph per retained scope
-        Note over Test,I: Each Graph has one local node with no incoming edge and no stored start.<br/>With root ID orders, the two targets must be orders/loop and orders/loop/iteration<br/>or orders/iteration and orders/iteration/loop, respectively.<br/>Changes to the source leave the imported values intact.
+        Test->>Loader: Import flat DSL with local starting nodes
+        Loader-->>Test: One package with one Graph per retained scope
+        Note over Test,Loader: Every Graph derives its start from incoming edges.<br/>Nested definitions have distinct graph IDs. Each caller names its<br/>immediate target by ref_graph_id. No Graph stores a starting Node ID.
         Test->>E: Select each exit on separate executions
         E-->>Test: Run shared work once per launch and start each child at its own first node
         Note over Test,E: Removed paths need no registrations and emit no events or skips.
     end
-    Test->>I: Try unclear or cyclic ownership, ambiguous child starts and cross-graph edges
-    I-->>Test: Reject each invalid structure
-    Test->>I: Reuse the same node ID and point in parent, child and sibling graphs
-    I-->>Test: Resolve each point only within its owning graph
-    Test->>I: Duplicate a node ID in one graph or put / in a node ID at any depth
-    I-->>Test: Reject each invalid ID before execution
-    Test->>I: Omit the target and implementation version on an ordinary node
-    I-->>Test: Both ref_graph_id and version are empty strings
-    Test->>I: Supply data.ref_graph_id and data.version on a call
-    I-->>Test: Preserve both strings as ref_graph_id and version
-    Test->>I: Supply an object in place of the target ID
-    I-->>Test: Reject the malformed target without looking up a graph
+    Test->>Loader: Try unclear or cyclic ownership, ambiguous child starts,<br/>cycles in local edges and cross-graph edges
+    Loader-->>Test: Reject each invalid structure
+    Test->>Loader: Reuse a point ID on distinct Nodes in parent, child and sibling graphs
+    Loader-->>Test: Resolve each pair against the owning Node
+    Test->>Loader: Repeat a Node UUID in one Graph or across nested definitions
+    Loader-->>Test: Reject both. Never assign a replacement identity.
+    Test->>Loader: Omit the target and implementation version on an ordinary node
+    Loader-->>Test: Both ref_graph_id and version are empty strings
+    Test->>Loader: Supply data.ref_graph_id and data.version on a call
+    Loader-->>Test: Preserve both strings as ref_graph_id and version
+    Test->>Loader: Supply an object in place of the target ID
+    Loader-->>Test: Reject the malformed target without fetching a graph
 ```
 
 [Entry selection](../src/graphon/engine/README.md#entry-selection) · [Container](../src/graphon/nodes/README.md#container)
@@ -142,29 +183,29 @@ sequenceDiagram
     accTitle: Incoming edges share one target point and outgoing edges share a source point per route
     accDescr: The graph accepts multiple edges at one input point and multiple successors on one output point. Distinct alternatives use distinct output points. Every point ID is explicit.
     actor Test as Feature test
-    participant I as DSL Importer
-    Test->>I: Load two explicit source points connected to one input
-    I-->>Test: [route, fast] → [process, in]<br/>[route, slow] → [process, in]
-    Note over Test,I: Preserve both endpoints. Only the edge assigns direction.
-    Test->>I: Add [process, next] → [notify, in]<br/>and [process, next] → [log, in]
-    I-->>Test: Four edges. The process node has one input point and one output point.<br/>The route node has two output points, one per alternative.
-    Test->>I: Omit only the edge ID
-    I-->>Test: Assign an unused edge ID distinct from every exit_id<br/>in this graph. Leave both points unchanged.
-    Test->>I: Change only the slow target to [process, other]
-    I-->>Test: Reject two target point IDs on process in either edge order
-    Note over Test,I: Check direct Graph construction and nested graphs too.<br/>A node with no incoming edge needs no target point ID.<br/>A node without selectable exits or successors needs no source ID.
+    participant Loader as DSL Loader
+    Test->>Loader: Load two explicit source points connected to one input
+    Loader-->>Test: [route, fast] → [process, in]<br/>[route, slow] → [process, in]
+    Note over Test,Loader: Each source names a declared output. Each target names the Node's input.<br/>Reject reversed roles, undeclared points and foreign node IDs.
+    Test->>Loader: Add [process, next] → [notify, in]<br/>and [process, next] → [log, in]
+    Loader-->>Test: Four edges. The process node has one input point and one output point.<br/>The route node has two output points, one per alternative.
+    Test->>Loader: Omit only the edge ID
+    Loader-->>Test: Reserve all explicit edge and Point IDs in this Graph first,<br/>then assign an unused edge ID. Leave both Points unchanged.
+    Test->>Loader: Change only the slow target to [process, other]
+    Loader-->>Test: Reject two target point IDs on process in either edge order
+    Note over Test,Loader: Check direct Graph construction and nested graphs too.<br/>A node with no incoming edge needs no target point ID.<br/>A node without selectable exits or successors needs no source ID.
     loop Each end of an edge, including nested and excluded paths
-        Test->>I: Omit a point, a node ID or an exit_id
-        I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
-        Test->>I: Try empty IDs, invalid types, malformed pairs,<br/>mixed endpoint forms and unknown nodes
-        I-->>Test: Reject without generating or renaming a point ID
+        Test->>Loader: Omit a point, a node ID or a point ID
+        Loader-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
+        Test->>Loader: Try empty IDs, invalid types, malformed pairs,<br/>mixed endpoint forms and unknown nodes
+        Loader-->>Test: Reject without generating or renaming a point ID
     end
-    Test->>I: Define the same exit_id twice on one node
-    I-->>Test: Reject the duplicate definition
-    Note over Test,I: Different nodes may define the same exit_id.<br/>Reject duplicate edge IDs and collisions with any exit_id<br/>in the same graph, including unconnected exits.
+    Test->>Loader: Declare two inputs, duplicate an output ID or reuse the input ID<br/>as an output on one Node
+    Loader-->>Test: Reject each invalid declaration even without incident edges
+    Note over Test,Loader: Distinct Nodes may reuse a Point ID. Different Graphs may reuse an edge ID.<br/>Within one Graph reject duplicate edge IDs and collisions with any<br/>Point ID, including unconnected outputs.
 ```
 
-[Current DSL](#dsl-boundary) · [Structural edges](../src/graphon/graph/README.md#edges-between-points) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points)
+[Current DSL](#dsl-boundary) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points) · [Structural edges in this checkout](../src/graphon/graph/README.md#edges-between-points)
 
 ### Branch selection
 
@@ -253,11 +294,11 @@ sequenceDiagram
     accTitle: A typed declaration is independent of application policy
     accDescr: Verify the same declarations across root and nested calls. Compare omission and explicit clearing through live frame updates and published names.
     actor Test as Feature test
-    participant I as DSL Importer
+    participant Loader as DSL Loader
     participant E as Engine
-    Test->>I: Load a graph with typed inputs and outputs
-    I-->>Test: Each declaration is a Variable(name, type, None)<br/>without application requirements
-    Note over Test,I: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
+    Test->>Loader: Load a graph with typed inputs and outputs
+    Loader-->>Test: Each declaration is a Variable(name, type, None)<br/>without application requirements
+    Note over Test,Loader: Change a call or Output mapping to read another field of the same type.<br/>Only the mapping’s selector or path changes.
     Test->>E: Subscribe to frame updates
     loop Root graph and nested calls
         Test->>E: Omit an input on a path that never reads it
@@ -361,13 +402,13 @@ sequenceDiagram
         Test->>Engine: After the nested call returns, remove the child declaration
         Engine-->>Test: The child reads 1 again. Returning causes no second write.
     end
-    Note over Test,Host: Repeat through Graph Call, Iteration, Loop and a custom Container.<br/>A missing selector fails without creating a binding. When both a caller<br/>and the child’s first node are named cycle, preserve [cycle, count]<br/>in the caller through child startup and cleanup.
+    Note over Test,Host: Repeat through Graph Call, Iteration, Loop and a custom Container.<br/>A missing selector fails without creating a binding. Give two Nodes<br/>the same display name but distinct IDs. Child cleanup preserves<br/>the caller's counter.
     Note over Test,Host: Parallel items can declare the same selector independently.<br/>A sibling-only declaration is invisible. Verify shared writes in a graph<br/>that orders them. Do not assume a winner for concurrent assignments.
 ```
 
 [Assignment across scopes](../src/graphon/runtime/README.md#assignment-across-scopes) · [Execution Frame](../src/graphon/runtime/README.md#execution-frame) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates)
 
-> **User story** · As a reader, I want a streamed reply to match the executed Output even when a nested graph reuses an outer node ID.
+> **User story** · As a reader, I want a streamed reply to match the executed Output even when an outer scope has a binding for the same selector.
 
 ```mermaid
 sequenceDiagram
@@ -376,8 +417,8 @@ sequenceDiagram
     actor Test as Feature test
     participant Engine
     participant Stream as Reply stream
-    Test->>Engine: Set [produce, output] to OUTER in the parent
-    Test->>Engine: Start two items with their own produce nodes
+    Test->>Engine: Prebind [produce, output] to OUTER in the parent frame
+    Test->>Engine: Start two items calling the same producer in separate frames
     Note over Test,Stream: While the local output is pending, release neither OUTER<br/>nor a final marker for the reply.
     Engine-->>Stream: Local chunks for INNER and NEXT in their respective frames
     Stream-->>Test: Original chunks in reply order, one final marker per reply
@@ -460,32 +501,32 @@ sequenceDiagram
     accTitle: Engine registration controls which graphs can run
     accDescr: Structural import accepts unknown node types. Runtime checks use the registrations of the selected Engine, including all retained paths and child graphs.
     actor Test as Feature test
-    participant I as DSL Importer
+    participant Loader as DSL Loader
     participant A as Engine A
     participant B as Engine B
-    Test->>I: Import a valid graph with a custom type before registration
-    I-->>Test: Graph with the original type key and configuration
-    Note over Test,I: Reimporting the same document yields equal Graph and Node values.<br/>Changing the node configuration while keeping its local ID<br/>must change both values and leave the originals intact.
-    Test->>I: Import a dangling edge
-    I-->>Test: Structural error without factory lookup
-    Test->>A: Run the loaded graph before registering the custom type
-    A-->>Test: Report missing type keys with graph IDs and local node IDs
+    Test->>Loader: Load a valid document with a custom Node type before registration
+    Loader-->>Test: Package preserves Node.type, configuration and UUID
+    Note over Test,Loader: Loading the same document twice preserves entity identity.<br/>Changing the configuration alone does not create a new identity.
+    Test->>Loader: Import a dangling edge
+    Loader-->>Test: Structural error without factory lookup
+    Test->>A: Run the loaded package before registering the custom type
+    A-->>Test: Report missing types with Graph IDs and Node UUIDs
     Note over Test,A: For an explicit node version, a registration for a different<br/>version of the same type does not satisfy the request.
-    Note over Test,A: Include a retained branch the inputs would bypass, a graph extracted<br/>from nested DSL and a separately supplied graph. No factory may<br/>build a node implementation before these checks pass.
-    Test->>A: Register the real factory and run the same graph on the custom path
+    Note over Test,A: Include a retained branch the inputs would bypass, a graph extracted<br/>from nested DSL and another packaged graph. No factory may<br/>build a node implementation before these checks pass.
+    Test->>A: Register the real factory and run the same package on the custom path
     A-->>Test: The custom node computes the expected value
-    Test->>B: Run the same graph with only Engine B’s registrations
+    Test->>B: Run the same package with only Engine B’s registrations
     B-->>Test: Same missing type
     Note over Test,B: Include a target of a custom node with an unregistered type.<br/>Preflight fails before any node in the entry graph runs.
-    Test->>I: Import a custom node with two successors, first with<br/>one shared source point ID and then with two distinct IDs
-    I-->>Test: Keep the supplied points in both graphs without type lookup
-    Note over Test,A: Construct a fresh Engine A for each graph and registration.
-    Test->>A: Register the implementation with one declared exit
-    A-->>Test: A shared source point enables both successors.<br/>Reject an undeclared second point before dispatch.
-    Test->>A: Use the same node role with both exits declared<br/>and return BranchSelected for one of them
-    A-->>Test: Follow only the chosen route
-    Test->>A: Declare an unconnected exit without a matching local point
-    A-->>Test: Reject before dispatch, even if the node would never select it
+    Test->>Loader: Load two successors sharing an output, then using two declared outputs
+    Loader-->>Test: Keep both structures without consulting an implementation
+    Note over Test,A: Construct a fresh Engine A for each package and registration.
+    Test->>A: Register an implementation bound to just the shared output
+    A-->>Test: A single selected point enables both successors
+    Test->>A: Bind both declared outputs and return BranchSelected for one
+    A-->>Test: Follow only the selected output
+    Test->>A: Bind an input or a point absent from Node.outputs as a selectable exit
+    A-->>Test: Reject before dispatch even if no selection would reach it
 ```
 
 [Engine preflight](../src/graphon/engine/README.md#engine) · [Structural import](../src/graphon/engine/README.md#entry-selection)
@@ -496,34 +537,32 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    accTitle: All calls use graphs bound when the Engine is constructed
-    accDescr: Check selection by graph ID, extraction of nested DSL, binding failures and recovery using a complete graph set. No call can reach the host for a graph.
+    accTitle: Use one complete package for each execution
+    accDescr: The loader assembles nested and shared definitions. The host retains the exact package for recovery. No call can fetch a Graph.
     actor Test as Feature test
     participant H as Host
     participant E as Engine
     participant R as Graph Execution
-    Test->>H: Import a caller, its nested composition and a separate greeting graph
-    H->>E: Engine(graphs=[root, composeGraph, sequence], entry=root.id)
-    E->>E: Bind every nonempty ref_graph_id during construction
-    Test->>H: Make the source documents unavailable
+    Test->>H: Load a caller, its nested composition and shared greeting in one document
+    H->>E: Engine(package)
+    E->>E: Bind implementations across every packaged Graph
+    Test->>H: Make the source document unavailable
     H->>E: Run with recipient Ada
     E->>R: Open a new frame and scope for each call
     E-->>Test: Return message "Hello, Ada!"
-    Note over Test,R: Verify calls from root to root/compose and then to sequence.<br/>Only published names appear in a call’s result.<br/>Repeat in a different graph order.
-    Test->>E: Supply the same graphs with entry=sequence.id and run with name Ada
-    E-->>Test: Run only the greeting graph, beginning at its local start
-    Test->>E: Try an empty set, duplicate IDs, an unknown entry or a missing child
-    E-->>Test: Reject construction before any node runs
-    Note over Test,E: Check missing targets on a bypassed branch, in a custom call<br/>and in a supplied graph unreachable from the entry graph.
+    Note over Test,R: Verify calls from root to composition and then to sequence.<br/>Only published names appear in a call’s result.<br/>Repeat with a different ordering of definitions.
+    Test->>H: Build a package with sequence as the entry, then run with name Ada
+    H-->>Test: Run only the greeting graph, beginning at its own start
+    Note over Test,H: Reject missing targets on bypassed branches and custom calls<br/>even in a packaged Graph unreachable from the entry.
     Test->>E: Try a Container Node with an empty ref_graph_id,<br/>incompatible input bindings or an unregistered child type
     E-->>Test: Reject before root entry
     Test->>H: Save another run when a child requests input
-    Test->>H: Change the host’s graphs for future executions
+    Test->>H: Build a revised package for future executions
     H->>R: Submit the child’s input
-    H->>H: Restore the exact original graphs and entry by execution ID
-    H->>E: Engine(graphs, entry, execution).run()
+    H->>H: Restore the original package by execution ID
+    H->>E: Engine(package, execution).run()
     E-->>Test: Original child continues once at its saved position
-    Test->>H: Start a new run with the changed graphs
+    Test->>H: Start a new run with the revised package
     H-->>Test: New behavior
     Test->>E: Run a valid graph whose child fails
     E-->>Test: Propagate the failure without success outputs
@@ -544,13 +583,13 @@ sequenceDiagram
     participant R as Graph Execution
     Test->>E: Run orders with home and work both targeting greeting
     E-->>Test: Observe orders/home/render and orders/work/render
-    Note over Test,E: Both calls keep the point [render, in] and selector [render, text] local.<br/>With greeting as entry the path is greeting/render.
+    Note over Test,E: Both calls use the same Node UUID and point [render, in].<br/>The selector [render, text] resolves separately in each frame.<br/>With greeting as entry the path is greeting/render.
     Test->>E: Run two items concurrently through Iteration and Loop
     E-->>Test: Both ask for input at orders/iteration/loop/check
     Note over Test,R: Expect distinct frame and request IDs. Both frames declare<br/>the same local selector [check, answer] in separate scopes.
     Test->>R: Save, reload and submit the second request
     R-->>Test: Only the second request’s local binding contains the answer
-    Test->>E: Resume with the original graphs, entry and execution
+    Test->>E: Resume with the original package and execution
     E-->>Test: Same path and frame for the second item, first still waiting
     Note over Test,R: The next pass uses the same path with a fresh frame.<br/>Completed records still identify the original calls after reload.
 ```
@@ -579,7 +618,7 @@ sequenceDiagram
     R-->>Host: Supplied variables assigned, request Submitted, one continuation ready
     Note over Host,R: The omitted field stays declared at None without an assignment.
     Note over Host,R: Exercise text, structured values, a choice alone and edits plus a decision.<br/>Check empty values and false where allowed. A failed commit changes<br/>neither the bindings nor the request and releases no work.
-    Host->>E: Resume with the original graphs, entry ID and updated execution
+    Host->>E: Resume with the original package and updated execution
     E-->>Host: The node reads its typed values and returns its normal result
     Note over Host,R: Earlier effects occur once. Release the selector and reuse it at the<br/>next interruption with a new request ID. Replies to the old request<br/>leave the new variable unchanged. Expiry and cancellation reject<br/>late answers without assigning values.
     opt A downstream application adds respondent permissions
@@ -610,17 +649,17 @@ sequenceDiagram
     E-->>Test: run() returns Waiting once no work is ready or in flight
     Test->>R: Submit B twice with the same time
     Note over Test,R: Only [schedule, time] changes. B is Submitted and A stays Open.<br/>No node runs during submission. Both start values are unchanged.
-    Test->>E: Engine(graphs, entry, execution).run()
+    Test->>E: Engine(package, execution).run()
     E-->>Test: Schedule finishes once and run() returns Waiting again
     Test->>R: Submit A with the place
-    Test->>E: Engine(graphs, entry, execution).run()
+    Test->>E: Engine(package, execution).run()
     E-->>Test: Location finishes and the join returns all three results once
     Note over Test,R: Repeat with simultaneous answers and with one arriving during active work.<br/>Race conflicting answers to one request and verify only one wins.<br/>Repeat across parallel Iteration items with ordered replies. Each question<br/>must appear even when earlier replies are buffered.
     opt Concurrent submissions after run() returns
         Test->>R: Load two copies of an execution with A and B open
         Test->>R: Submit A on one copy and B on the other
         Note over Test,R: Save A. Reject the stale save of B. Reload, submit B again and save.
-        Test->>E: Run the original graphs and entry with the reloaded execution
+        Test->>E: Run the original package with the reloaded execution
         E-->>Test: Both paths continue once with their own values
     end
 ```
@@ -645,11 +684,11 @@ sequenceDiagram
     Test->>R: Save the execution and reload it by ID
     Note over Test,R: Check one record for this child node. The second pass is pending.<br/>Its input holds None. The Loop itself has no outcome yet.
     Test->>R: Submit the requested value
-    Test->>E: Resume with the original graphs, entry and restored execution
+    Test->>E: Resume with the original package and restored execution
     E->>R: Commit the second result, then the third
     E-->>Test: Completed under the original execution ID
-    Note over Test,R: Read three records for the same local node in three child frames.<br/>Their outcomes are equal. The first record is unchanged.<br/>Check one Loop record in the root frame and one pool for the run.
-    Test->>E: Start a new execution with the same graphs and entry ID
+    Note over Test,R: Read three records for one Node UUID in three child frames.<br/>Their outcomes are equal. The first record is unchanged.<br/>Check one Loop record in the root frame and one pool for the run.
+    Test->>E: Start a new execution with the same package
     E-->>Test: A new execution ID with its own history and pool
     Note over Test,R: Changes in the new run leave the first run and all graphs unchanged.
 ```
@@ -667,28 +706,28 @@ sequenceDiagram
     actor Test as Feature test
     participant First as First Engine
     participant Next as Replacement Engine
-    Test->>First: Engine(graphs, entry).run(inputs)
+    Test->>First: Engine(package).run(inputs)
     First-->>Test: Two concurrent items request input at the same step with distinct request IDs
     First-->>Test: run() returns Waiting after the independent item finishes
     Note over Test,First: Both items declare the same selector in separate frames.<br/>Check that the stream has released only a prefix of the first reply<br/>and buffered the second reply. Save all run state in Graph Execution alone,<br/>including pending replies and release positions.<br/>Discard the Engine and all in-memory run state.
-    Test->>Next: Subscribe to frame updates and run the saved execution<br/>with the original graphs and entry
+    Test->>Next: Subscribe to frame updates and run the saved execution<br/>with the original package
     Next-->>Test: Waiting with the same frames, pending work, declarations<br/>and request IDs. No variable updates.
     Note over Test,Next: Load the run with both requests still open. Use submitInput twice<br/>with the same text for the second request. Only its frame changes.<br/>Save the execution and discard the in-memory copy again.
-    Test->>Next: Reload the execution and run with the original graphs and entry ID
+    Test->>Next: Reload the execution and run with the original package
     Next-->>Test: Only the second item continues from its saved position with the submitted text
     Note over Test,Next: Assert one request and one continuation for that item. The first still waits.<br/>Conflicting data, unknown IDs and IDs from another run leave both intact.<br/>Submit the first answer and resume. Compare ordered outputs, variables, exits and replies<br/>with an uninterrupted run. Observe one root entry and one copy of each reply prefix.
     Test->>First: Interrupt before delivery and let the delivery node declare its text input
     Note over Test,First: Submit revised text on Graph Execution and save with delivery ready.<br/>Discard the Engine and in-memory execution before delivery starts.
-    Test->>Next: Run the saved execution with the original graphs and entry
+    Test->>Next: Run the saved execution with the original package
     Next-->>Test: Delivery is the first node dispatched and returns its result under the original execution ID
     Note over Test,Next: Assert that delivery returns the submitted value under the saved ID.<br/>Across both Engines, observe one composition, one request and one delivery.
     Test->>Next: Bind a terminal execution and run()
     Next-->>Test: Same terminal outcome with zero node invocations
     Note over Test,Next: Preserve partial success with its exception count, and abort with its reason and outputs.
-    Test->>Next: With the original graphs and a waiting execution, try another supplied<br/>graph as entry, an invalid position, a missing factory or new inputs
+    Test->>Next: With the original package, try an invalid resume position,<br/>a missing factory or new inputs
     Next-->>Test: Reject before scheduling work or changing the saved execution
-    Test->>Test: Remove the original root or a target graph from host storage
-    Note over Test,Next: The host must stop recovery before dispatch, even if a newer<br/>graph exists. The saved execution remains readable.
+    Test->>Test: Leave only a package with a different entry or<br/>a changed definition under the same ID in host storage
+    Note over Test,Next: The host stops recovery before constructing the replacement Engine.<br/>Matching entity IDs are insufficient. Saved progress remains readable.
 ```
 
 [Engine startup](../src/graphon/engine/README.md#engine) · [Saving a Graph Execution](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) · [Human input](../src/graphon/protocols/README.md#human-input)
@@ -711,7 +750,7 @@ sequenceDiagram
     Test->>Run: Reload and replay the recorded steps twice
     Run-->>Test: Both reads show the same attempts, chosen exit, response and failure
     Note over Test,Next: The saved pool and terminal outcome stay unchanged.<br/>Neither read emits variable updates or invokes nodes or external services.
-    Test->>Next: Retry with the original graphs and entry, recorded inputs and committed prerequisites
+    Test->>Next: Retry with the original package, recorded inputs and committed prerequisites
     Next-->>Test: New run linked to the failure, committed predecessors reused
     Note over Test,Next: The original failure and prior attempts remain readable.<br/>The new run has its own execution ID, pool and history.
     Test->>E: Run a node that fails twice with the same error<br/>and succeeds on its second automatic retry
@@ -739,7 +778,7 @@ sequenceDiagram
     Test->>E: Run one review item and stop after its decision commits
     E->>R: Commit the selected point and work for both edges together
     Test->>Test: Save and reload the Graph Execution
-    Test->>Next: Engine(graphs, entry, execution).run()
+    Test->>Next: Engine(package, execution).run()
     Next-->>Test: Finish only the remaining work and return one disposition
     Note over Test,Next: Repeat with one path already complete at the stop.<br/>Across both Engines, observe one decision, one flag and one alert.
 ```

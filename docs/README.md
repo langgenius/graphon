@@ -31,51 +31,71 @@ These decisions explain the target architecture shown in the domain map.
 
 ### Load only the current DSL
 
-The DSL importer’s `load(dsl)` builds Graphs from the **latest format only**.
-It checks structure without a converter, node registry or Engine. Each edge
-supplies both endpoints as `[node_id, exit_id]`. Only the edge's own ID
-may default. Legacy handles are not part of this format.
+The caller chooses between two independent operations. Neither calls
+the other. This lets an editor upgrade a document without constructing
+a Graph, and lets a host run current documents without shipping a converter.
 
-The optional converter exposes `convert(dsl) -> (current_dsl, changed)`.
-A current document passes through unchanged with `false`. A supported older
-document becomes a current one with `true`. Preserve point IDs exactly.
-Map known legacy roles to explicit downstream bindings, never infer a role
-from a current ID. Reject ambiguous or unsupported input rather than
-invent a point ID or return a partially converted document.
+- **Load** — `load(dsl)` builds one [Graph Package](#graph-package) from
+  the current format. Require UUIDv4 Node IDs and two explicit
+  `[node_id, point_id]` pairs per edge. Only an omitted edge ID may
+  default. Never generate a Node or Point ID or accept legacy handles.
+- **Convert** — `convert(dsl)` returns only `(current_dsl, changed)`.
+  A current document returns unchanged with `false`. Return `true` for
+  a complete conversion. Reject ambiguous or unsupported input without
+  returning a partial document.
 
-The host owns migration, including repairing missing IDs from saved editor
-connections and persisting the result. It can move the converter downstream
-without changing loading or execution. See the [contract checks](acceptance.md#dsl-boundary).
+Legacy editors could reuse an ID in different scopes. Resolve each old
+reference in its original scope before replacing IDs. Allocate one UUIDv4
+per distinct Node declaration and reuse it for Point owners, edge
+endpoints, container ownership, start choices, selectors and template
+placeholders. Preserve Graph IDs, Point IDs and literal text. Translate
+legacy roles only from known source formats, never from a current ID.
+
+The host decides whether to store or load the result. It must retain
+the converted IDs if later imports need the same identities. Converting
+the original legacy source again can allocate different UUIDs. Missing
+connection IDs require the host's saved editor data, not a guess.
+See [DSL boundary](acceptance.md#dsl-boundary).
+
+### Graph Package
+
+A **Graph Package** is a value object with one `entry_graph_id` and a
+flat collection of Graphs keyed by `Graph.id`. A Graph owns its Nodes
+and Edges, never another Graph. Bind every nonempty
+[`Node.ref_graph_id`](../src/graphon/protocols/README.md#graph-targets)
+to a Graph in the package before execution. `""` means no target.
+
+If A calls B and C and both call D, include four definitions, not five.
+Extract nested graphs into the same collection. Reject missing targets,
+duplicate Graph definitions and duplicate Node UUIDs across the package.
+Calls to D share its definition but get separate frames. Independent
+packages need no shared identity registry.
 
 ### Separate graph structure from execution
 
-An immutable Graph describes the work, not how far a run has progressed.
-The host can reuse it across runs and restore the original set of graphs
-on resume without putting version tracking in Graph Execution.
+Graph and Node are entities. A Graph is the aggregate root for edits to
+its structure. Compare each entity by its own `id` alone. Editing a rule
+does not create a different Node. Duplicating the Node does: assign a
+fresh UUIDv4 at creation and preserve it on subsequent loads.
 
-Graph Language owns only the structure shared by every run. A point
-can exist without ever being selected. A target graph ID can be present
-without a call being made. Execution owns the implementations that make
-those choices and the frames, events and results they produce.
+Authors can edit Graphs and Nodes during construction. Finalizing a
+package protects all included definitions, down to nested configuration,
+from further edits. An author can prepare a later package while an earlier
+run continues. Equal entity IDs alone cannot prove that two runs use the
+same configuration. The host retains the exact package for
+[resumption](../src/graphon/runtime/README.md#loading-an-execution).
 
-The [DSL importer](../src/graphon/engine/README.md#entry-selection) chooses
-one node with no incoming edges in each graph and keeps only reachable
-paths. The Engine can then start each graph without marking other entries
-as skipped. A [connection point](../src/graphon/graph/README.md#connection-points)
-pairs a graph-local node ID with a point ID local to that node. A
-[call path](../src/graphon/runtime/README.md#node-paths) identifies the call
-site, and a frame distinguishes repeated calls at that site.
-
-`Node.ref_graph_id` holds the `Graph.id` of the graph to call, or `""` for no
-call. The [Engine](../src/graphon/engine/README.md#engine) binds each nonempty
-ID to a [supplied graph](../src/graphon/protocols/README.md#graph-targets) at
-construction and checks registered node types before execution. An editor can
-load a graph without installing its nodes, while a host can catch a missing
-implementation before any side effects.
+The package selects a graph. Within each graph the
+[DSL Loader](../src/graphon/engine/README.md#entry-selection) keeps the
+paths reachable from one chosen start. The remaining node without an
+incoming edge determines that start. The [Engine](../src/graphon/engine/README.md#engine)
+binds implementations for all packaged nodes before execution. Graph
+Language needs no registry, and the Engine never loads another graph
+during a call.
 
 ### Keep control flow independent of node types
 
-[Edges](../src/graphon/graph/README.md#edges-between-points) express sequence.
+[Edges](../src/graphon/nodes/README.md#edges-and-points) express sequence.
 Any node implementation can select a declared exit with
 [`BranchSelected(exit_id)`](../src/graphon/nodes/README.md#branch).
 The Engine follows **all** edges from that point. No edges means that path
@@ -115,9 +135,10 @@ compatibility without inspecting values.
 resolved type with immutable contents. An integer accepted by a
 number declaration stays an integer, and an empty array retains its element type.
 
-For a node output, a selector pairs the producer's local ID with a variable
+For a node output, a selector pairs the producer's UUID with a variable
 name. The frame supplies the scope, so the same template works in every
-call. A template resolves `[lookup, order]` before reading `items[0].name`
+call. With `lookup` denoting the producer's UUID, a template resolves
+`[lookup, order]` before reading `items[0].name`
 inside that value. A missing field fails the read rather than exposing an
 outer order.
 
@@ -149,11 +170,11 @@ Recovery needs the current bindings, not a history of every variable write.
 Select a class in the domain map for its design. See the
 [component references](#component-references) for related decisions.
 
-The [five DSL scenarios](../examples/graphs/README.md) illustrate the target
-design using the current format. See the
-[loader in this checkout](../src/graphon/dsl/importer.py).
+The [five DSL scenarios](../examples/graphs/README.md) illustrate the
+target `load(dsl)` contract. In this checkout,
+[`loads()`](../src/graphon/dsl/importer.py) builds an Engine, not a package.
 
-- [DSL import and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Loading and conversion](#load-only-the-current-dsl) · [Graph targets](../src/graphon/protocols/README.md#graph-targets)
+- [Graph Package](#graph-package) · [DSL loading and entry selection](../src/graphon/engine/README.md#entry-selection) · [Graph, Node, Edge and Point](../src/graphon/nodes/README.md#edges-and-points) · [Loading and conversion](#load-only-the-current-dsl) · [Graph targets](../src/graphon/protocols/README.md#graph-targets)
 - [Node roles](../src/graphon/nodes/README.md#node-roles) · [Graph Call](../src/graphon/nodes/README.md#graph-call) · [Branch](../src/graphon/nodes/README.md#branch) · [Output](../src/graphon/nodes/README.md#output) · [Exception routing](../src/graphon/protocols/README.md#exception-routing)
 - [Execution and routing](../src/graphon/engine/README.md) · [Graph Execution lifecycle](../src/graphon/engine/README.md#graph-execution-lifecycle) · [Parallel input requests](../src/graphon/engine/README.md#parallel-input-requests)
 - [State and recovery](../src/graphon/runtime/README.md) · [Node paths](../src/graphon/runtime/README.md#node-paths) · [Resuming an interrupted Graph Execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution)
@@ -168,7 +189,7 @@ design using the current format. See the
 
 | Topic | Reference |
 | --- | --- |
-| Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
+| Connection points in this checkout | [Graph](../src/graphon/graph/README.md#connection-points) |
 | Reading edge points in this checkout | [Standalone DSL helper](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
