@@ -24,6 +24,40 @@ the target node ID as `head` to [`GraphBuilder.connect`](graph.py). Use
 [`graphon.graph.Edge`](edge.py) that tracks execution state. See the
 [builder tests](../../../tests/graph/test_graph.py).
 
+## Local nodes
+
+[`structure.Node`](structure.py) accepts any non-empty string as `type_key`,
+so an editor can describe custom nodes without looking up an implementation.
+[`GraphBuilder`](graph.py) still takes [runtime nodes](../nodes/base/node.py).
+
+```python
+from graphon.graph import Point, structure
+
+tags = ["paid"]
+review = structure.Node(
+    node_id="review",
+    type_key="acme/review",
+    configuration={"tags": tags},
+    points=[Point("review", "approve")],
+)
+tags.append("urgent")
+assert review.configuration["tags"] == ("paid",)
+assert review.version == review.target_graph_id == ""
+```
+
+Use a non-empty local `node_id` without `/`. Other graphs can reuse it.
+Declare each [point](#connection-points) once on its own node. Unconnected
+sides need no points.
+
+Use `version` to request a specific implementation version and `target_graph_id`
+to name a graph to call, such as `"orders/each/loop"`. The empty defaults
+mean no version preference and no graph call.
+
+Pass `configuration` as a mapping with string keys, separate from the
+structural fields. The node takes a read-only snapshot at every level,
+storing lists as tuples. [Node equality](../../../tests/graph/test_structure.py)
+compares configuration values and their scalar types, so `False` and `0` differ.
+
 ## Edges between points
 
 [`structure.Edge(id, source, target)`](structure.py) connects two points
