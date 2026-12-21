@@ -100,7 +100,7 @@
     </g>
     <g id="edge" class="classifier" transform="translate(42 411)">
       <title>Edge — «Value Object»</title>
-      <a href="../../src/graphon/nodes/README.md#edges-and-points" aria-label="Edges between local points">
+      <a href="../../src/graphon/graph/README.md#edges-between-points" aria-label="Edges between local points">
         <rect width="174" height="106"/>
         <text class="role" x="87" y="20">«Value Object»</text>
         <text class="name" x="87" y="43">Edge</text>
@@ -341,7 +341,7 @@
     </g>
     <g id="typed-value" class="classifier" transform="translate(496 1111)">
       <title>Typed Value — «Value Object»</title>
-      <a href="../README.md#variable-types-and-selectors" aria-label="Typed Value design">
+      <a href="../../src/graphon/variables/README.md#typed-values" aria-label="Typed values">
         <rect width="217" height="86"/>
         <text class="role" x="108.5" y="20">«Value Object»</text>
         <text class="name" x="108.5" y="43">Typed Value</text>

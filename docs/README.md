@@ -50,7 +50,8 @@ nodes, while a host can catch a missing implementation before any side effects.
 
 ### Keep control flow independent of node types
 
-Edges express sequence. A [branch](../src/graphon/nodes/README.md#branch)
+[Edges](../src/graphon/graph/README.md#edges-between-points) express sequence.
+A [branch](../src/graphon/nodes/README.md#branch)
 selects an exit whether a condition or a model made the decision. Each
 [Container](../src/graphon/nodes/README.md#container) call opens one child frame.
 The caller decides how often to call and whether calls may overlap. An
@@ -75,8 +76,9 @@ is known. `Some(value)` holds a compatible typed value, including zero,
 false or an empty array. Assignment never changes the declared type.
 
 [`ValueType`](../src/graphon/variables/README.md#value-types) checks type
-compatibility without inspecting values. A typed value keeps its concrete
-type and contents for comparison and recovery. An integer accepted by a
+compatibility without inspecting values.
+[`TypedValue`](../src/graphon/variables/README.md#typed-values) pairs a
+resolved type with immutable contents. An integer accepted by a
 number declaration stays an integer, and an empty array retains its element type.
 
 For a node output, a selector pairs the producer's local ID with a variable

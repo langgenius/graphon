@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1460" height="762" viewBox="0 0 1460 762" role="img" aria-labelledby="title description">
   <title id="title">Review and merge order for four Graphon modules</title>
-  <desc id="description">G1 in PR 476 and V1 in PR 485 have merged. G2, D1 and V2 can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. D2 needs D1 and G2. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
+  <desc id="description">G1, G2, D1, V1 and V2 have merged. G3 local nodes, D2 IF-ELSE route coverage and V3 typed variable declarations can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#27475e"/></marker>
     <marker id="order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#806329"/></marker>
@@ -122,16 +122,16 @@
     <text class="label merged-text" x="85" y="76">rules</text>
   </g>
   <g id="V2" transform="translate(414 298)">
-    <title>V2 — Typed values, next</title>
-    <rect class="next" width="170" height="96" rx="10"/>
-    <text class="id next-text" x="85" y="24" text-anchor="middle">V2 · Next</text>
-    <text class="label" x="85" y="64">Typed values</text>
+    <title>V2 — Typed values, merged in #488</title>
+    <rect class="merged" width="170" height="96" rx="10"/>
+    <text class="id merged-text" x="85" y="24" text-anchor="middle">V2 · #488 merged</text>
+    <text class="label merged-text" x="85" y="64">Typed values</text>
   </g>
   <g id="V3" transform="translate(626 298)">
-    <title>V3 — Variable declarations</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">V3</text>
-    <text class="label" x="85" y="53">Variable</text>
+    <title>V3 — Typed variable declarations, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">V3 · Next</text>
+    <text class="label" x="85" y="53">Typed variable</text>
     <text class="label" x="85" y="76">declarations</text>
   </g>
   <g id="V4" transform="translate(838 298)">
@@ -148,16 +148,16 @@
     <text class="label merged-text" x="85" y="76">points</text>
   </g>
   <g id="G2" transform="translate(414 458)">
-    <title>G2 — Edges and shared points, next</title>
-    <rect class="next" width="170" height="96" rx="10"/>
-    <text class="id next-text" x="85" y="24" text-anchor="middle">G2 · Next</text>
-    <text class="label" x="85" y="53">Edges and</text>
-    <text class="label" x="85" y="76">shared points</text>
+    <title>G2 — Edges and shared points, merged in #489</title>
+    <rect class="merged" width="170" height="96" rx="10"/>
+    <text class="id merged-text" x="85" y="24" text-anchor="middle">G2 · #489 merged</text>
+    <text class="label merged-text" x="85" y="53">Edges and</text>
+    <text class="label merged-text" x="85" y="76">shared points</text>
   </g>
   <g id="G3" transform="translate(626 458)">
-    <title>G3 — Local node definitions</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">G3</text>
+    <title>G3 — Local node definitions, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">G3 · Next</text>
     <text class="label" x="85" y="53">Local node</text>
     <text class="label" x="85" y="76">definitions</text>
   </g>
@@ -176,18 +176,18 @@
     <text class="label" x="85" y="76">and outputs</text>
   </g>
   <g id="D1" transform="translate(202 618)">
-    <title>D1 — Read explicit points, next</title>
-    <rect class="next" width="170" height="96" rx="10"/>
-    <text class="id next-text" x="85" y="24" text-anchor="middle">D1 · Next</text>
-    <text class="label" x="85" y="53">Read explicit</text>
-    <text class="label" x="85" y="76">points</text>
+    <title>D1 — Read explicit points, merged in #490</title>
+    <rect class="merged" width="170" height="96" rx="10"/>
+    <text class="id merged-text" x="85" y="24" text-anchor="middle">D1 · #490 merged</text>
+    <text class="label merged-text" x="85" y="53">Read explicit</text>
+    <text class="label merged-text" x="85" y="76">points</text>
   </g>
   <g id="D2" transform="translate(414 618)">
-    <title>D2 — Check branch coverage</title>
-    <rect class="step" width="170" height="96" rx="10"/>
-    <text class="id" x="85" y="24" text-anchor="middle">D2</text>
-    <text class="label" x="85" y="53">Check branch</text>
-    <text class="label" x="85" y="76">coverage</text>
+    <title>D2 — IF-ELSE route coverage, next</title>
+    <rect class="next" width="170" height="96" rx="10"/>
+    <text class="id next-text" x="85" y="24" text-anchor="middle">D2 · Next</text>
+    <text class="label" x="85" y="53">IF-ELSE</text>
+    <text class="label" x="85" y="76">route coverage</text>
   </g>
   <g id="D3" transform="translate(626 618)">
     <title>D3 — Select one entry</title>

@@ -3,7 +3,7 @@ last_checked: "2026-12-18T13:01:12Z"
 -->
 # Incremental rollout of Variables, Variable Pool, Graph and DSL
 
-**Status:** Active · **Last update:** 2026-12-17 · [Issue #475](https://github.com/langgenius/graphon/issues/475)
+**Status:** Active · **Last update:** 2026-12-21 · [Issue #475](https://github.com/langgenius/graphon/issues/475)
 
 ## Objective
 
@@ -17,19 +17,15 @@ the reason for its change and a small example.
 
 > **User story** · As a reviewer, I want to see which change can land on its own so that I can merge it without waiting for unrelated work.
 
-[![G1 and V1 have merged. G2, D1 and V2 can proceed independently. D2 needs G2 and D1. P1 needs V3. G5 needs G4 and V3. D4 needs D3 and G5.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
+[![G1, G2, D1, V1 and V2 have merged. G3, D2 and V3 can proceed independently. P1 needs V3. G5 needs G4 and V3. D4 needs D3 and G5.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
 Green marks merged changes and blue marks the next changes. Solid arrows
 show technical dependencies. Dashed arrows show review order within a
 module when there is no technical dependency. Follow arrows, not columns.
 
-**G1 and V1 have merged. G2, D1 and V2 can proceed in parallel.**
-G2 connects `Point` values with edges. D1 reads both points from DSL
-without constructing an edge. D2 needs both G2 and D1.
-
-V2 pairs a present value with its `ValueType`. Variable Pool starts at P1
-only after V3 supplies the declaration shared with Graph. It does not wait
-for G5 or the DSL importer.
+**G3, D2 and V3 can proceed in parallel.** D2 can compare IF-ELSE cases
+with outgoing source points using D1 and G2, without G3's node declaration.
+P1 needs V3's typed variable declaration, not Graph or DSL.
 
 ## How to take the next change
 
@@ -47,13 +43,13 @@ branch or duplicate its types.
 - [x] **V1 — Define value types.** [#485](https://github.com/langgenius/graphon/pull/485)
   added [`ValueType`](../../src/graphon/variables/README.md#value-types) for
   numeric compatibility and nested array types.
-- [ ] **V2 — Represent typed values.** Preserve the concrete type and
-  contents of a present value, including zero, false and an empty typed
-  array. Reject mismatched items at any depth. A caller changing an input
-  collection must not change a value already created.
-- [ ] **V3 — Declare a variable.** Pair a name and type with an optional
-  value. A replacement must satisfy the declaration and leave the old value
-  unchanged. Use this single contract in G5 and P1.
+- [x] **V2 — Represent typed values.** [#488](https://github.com/langgenius/graphon/pull/488)
+  added [`TypedValue`](../../src/graphon/variables/README.md#typed-values)
+  to preserve a present value's type and contents.
+- [ ] **V3 — Declare a variable.** Pair a name and declared `ValueType` with an
+  optional `TypedValue`. Replacing a value checks compatibility and leaves
+  the original variable intact. Clearing keeps the declaration. Use the
+  same value object for G5 and P1.
 - [ ] **V4 — Represent a file by reference.** Keep an opaque content ID
   and metadata such as MIME type. Reading bytes remains a host operation.
 
@@ -76,11 +72,13 @@ branch or duplicate its types.
 - [x] **G1 — Define connection points.** [#476](https://github.com/langgenius/graphon/pull/476)
   added [`Point(node_id, exit_id)`](../../src/graphon/graph/README.md#connection-points)
   for either end of an edge.
-- [ ] **G2 — Connect points with edges.** Keep edge IDs unique within the
-  graph and distinct from every point ID there. Multiple edges can reuse
-  one point. All incoming edges of a node must share its target point.
-- [ ] **G3 — Describe a local node.** Keep its local ID, type key,
-  configuration, version and target graph ID independent of registration.
+- [x] **G2 — Connect points with edges.** [#489](https://github.com/langgenius/graphon/pull/489)
+  added [structural edges](../../src/graphon/graph/README.md#edges-between-points)
+  and checks for graph-local edge IDs and shared points.
+- [ ] **G3 — Describe a local node.** Capture the [node's](../../src/graphon/nodes/README.md#node)
+  local ID, type key and configuration without consulting a registry.
+  Use empty strings for an unspecified version and an absent target graph ID.
+  Changing the caller's configuration must not change an existing node.
 - [ ] **G4 — Validate topology.** Build a graph from local nodes and edges.
   Reject unknown endpoints, cycles and ambiguous starts. Derive the start
   from incoming edges without storing a second identifier.
@@ -90,13 +88,13 @@ branch or duplicate its types.
 
 ### DSL
 
-- [ ] **D1 — Read explicit points.** Accept `[node_id, exit_id]` pairs for
-  both endpoints or legacy node IDs with valid `sourceHandle` and `targetHandle`.
-  Reject missing or conflicting point IDs before pruning paths. Never
-  generate or rename a point ID. Only the edge ID may default.
-- [ ] **D2 — Check branch coverage.** After D1 and G2, check each declared
-  choice, including false. Permit multiple edges on the same route. Reject
-  missing choices, duplicate declarations and undeclared routes.
+- [x] **D1 — Read explicit points.** [#490](https://github.com/langgenius/graphon/pull/490)
+  added [`read_edge_points`](../../src/graphon/dsl/README.md#edge-points)
+  for explicit pairs and legacy node IDs with handles.
+- [ ] **D2 — Check IF-ELSE route coverage.** Each node needs at least
+  one outgoing edge per case and for the `false` fallback. Several
+  edges can share a route. Reject duplicate declarations and undeclared
+  routes. See the [branch scenarios](../acceptance.md#if-else-branch-coverage).
 - [ ] **D3 — Select one entry.** Choose among nodes with no incoming edges
   using the [local selection rules](../../src/graphon/engine/README.md#entry-selection).
   Keep reachable paths and shared successors. Reject ambiguous starts and
@@ -123,10 +121,12 @@ event publication and reply delivery in separate follow-up changes.
 
 ## Validation and outcome
 
-G1 and V1 landed independently on `main` in
-[`acb6bde`](https://github.com/langgenius/graphon/commit/acb6bdee6753566987c767cf096e8dd39a3bc070)
-and [`7613af8`](https://github.com/langgenius/graphon/commit/7613af82361647ddb5cf165054bfdf3cd11038bd).
-Existing callers still use the original edge and segment APIs.
+The first five changes are on `main` as of
+[`8424080`](https://github.com/langgenius/graphon/commit/8424080f48cf05be75b7a5308c75242207e6abd5).
+Existing graphs need no migration. Neither `inspect()` nor `loads()` calls
+`read_edge_points`. `graphon.graph.Edge` remains the mutable runtime edge,
+and [`graphon.variables.Variable`](../../src/graphon/variables/variables.py)
+is still a union of segment-based types, not the planned V3 declaration.
 
 For each box, demonstrate its stated behavior with real objects, then follow
 the [repository checks](../../CONTRIBUTING.md#testing-and-validation).

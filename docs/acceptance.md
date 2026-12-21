@@ -142,7 +142,7 @@ sequenceDiagram
     loop Each end of an edge, including nested and excluded paths
         Test->>I: Omit a point, a node ID, an exit_id or a legacy handle
         I-->>Test: Reject even when the edge has an ID<br/>and only one route is possible
-        Test->>I: Try empty IDs, invalid types, conflicting handles,<br/>malformed pairs and unknown nodes
+        Test->>I: Try empty IDs, invalid types, conflicting handles,<br/>malformed pairs, mixed endpoint forms and unknown nodes
         I-->>Test: Reject without generating or renaming a point ID
     end
     Test->>I: Define the same exit_id twice on one node
@@ -150,7 +150,7 @@ sequenceDiagram
     Note over Test,I: Different nodes may define the same exit_id.<br/>Reject duplicate edge IDs and collisions between an edge ID<br/>and any exit_id in the same graph.
 ```
 
-[Edge migration](../examples/graphs/README.md#edge-migration) · [Edges and points](../src/graphon/nodes/README.md#edges-and-points) · [Branch Decision](../src/graphon/engine/README.md#branch-decision)
+[Edge migration](../examples/graphs/README.md#edge-migration) · [Reading points](../src/graphon/dsl/README.md#edge-points) · [Structural edges](../src/graphon/graph/README.md#edges-between-points) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points)
 
 ### IF-ELSE branch coverage
 
