@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Branch contract and decision functions</title>
-  <desc id="description">IF-ELSE defines each branch once, including the false fallback. Every branch has at least one outgoing edge. Every outgoing edge names a declared branch. IF-ELSE and custom decision functions return one exit ID. Graph Execution commits that source point and pending work for every matching edge together. Resume uses the committed decision.</desc>
+  <desc id="description">IF-ELSE has one exit per case and an implicit false fallback. Each can have zero or more outgoing edges. Graph Execution records the decision and all matching work together. Selecting an unconnected exit ends only that path. An undeclared exit fails the attempt.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -113,17 +113,17 @@
       <text class="role" x="193" y="20">«Value Object»</text>
       <text class="name" x="193" y="43">Branch</text>
       <path class="divider" d="M0 55 H386"/>
-      <text class="member" x="12" y="77">decision binding, allowed exit IDs [2..*]</text>
+      <text class="member" x="12" y="77">decision binding, declared exit IDs [2..*]</text>
       <text class="member" x="12" y="96">selectExit(decide : Decision Function) : ExitId</text>
     </a>
   </g>
   <g class="uml-note">
     <path class="note-paper" d="M834 234 h308 l12 12 v90 h-320 Z"/>
     <path class="fold" d="M1142 234 v12 h12"/>
-    <text class="note-text" x="846" y="257">IF-ELSE defines each branch once,</text>
-    <text class="note-text" x="846" y="277">including “false”. Each needs at least</text>
-    <text class="note-text" x="846" y="297">one outgoing edge. Every outgoing edge</text>
-    <text class="note-text" x="846" y="317">must use a declared branch.</text>
+    <text class="note-text" x="846" y="257">IF-ELSE has one exit per case and</text>
+    <text class="note-text" x="846" y="277">an implicit “false” exit. Each can have</text>
+    <text class="note-text" x="846" y="297">zero or more edges. Choosing an</text>
+    <text class="note-text" x="846" y="317">unconnected exit ends only that path.</text>
   </g>
   <g id="graph-execution" class="classifier aggregate" transform="translate(29 429)">
     <title>Graph Execution — «Entity, Aggregate Root»</title>
@@ -158,7 +158,7 @@
   <g class="uml-note">
     <path class="note-paper" d="M29 546 h1113 l12 12 v50 h-1125 Z"/>
     <path class="fold" d="M1142 546 v12 h12"/>
-    <text class="note-text" x="41" y="569">Graph Execution commits one source point and pending work for every edge leaving it. Resume uses the recorded choice.</text>
-    <text class="note-text" x="41" y="589">An invalid exit or function error enables no successor. A retry adds its own outcome and leaves the failure intact.</text>
+    <text class="note-text" x="41" y="569">Graph Execution commits the choice and all matching work together, even when there is no work. Resume uses the recorded choice.</text>
+    <text class="note-text" x="41" y="589">An undeclared exit or function error fails the attempt. A retry adds its own outcome and leaves the failure intact.</text>
   </g>
 </svg>

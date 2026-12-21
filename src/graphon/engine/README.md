@@ -115,7 +115,7 @@ sequenceDiagram
     end
     E->>Registry: Check node types and requested implementation<br/>versions in every supplied graph
     E->>E: Check each node’s source points against the routes<br/>declared by its registered type and configuration
-    Note over Host,E: All edges leaving a nonbranching node share one source point.<br/>Each declared alternative has its own source point<br/>with one or more outgoing edges.
+    Note over Host,E: All edges leaving a nonbranching node share one source point.<br/>A branch may leave any declared exit unconnected.<br/>Each connected exit uses one source point for all its edges.
     E->>E: Check that each Container Node has a bound target<br/>and validate call inputs and saved frame positions
     Note over Host,Registry: Engine owns the runtime checks for inspect(), loads() and run().<br/>DSL import handles structure only.
     alt Missing types, incompatible routes, bindings or saved work
@@ -419,7 +419,7 @@ classDiagram
         <<Value Object>>
     }
     NodeExecution "1" *-- "0..1" BranchDecision : records
-    note for BranchDecision "Branch chooses one declared source point. Graph Execution commits<br/>the choice with pending work for every edge from that point.<br/>Resume continues the remaining work without deciding again.<br/>A failed attempt records the failure and enables no successor."
+    note for BranchDecision "The node ID and declared exit ID identify the choice, even with no edges.<br/>Graph Execution commits that choice and all matching work together.<br/>Resume keeps the choice. An undeclared exit fails the attempt."
 ```
 
 ### Scheduler
@@ -441,7 +441,7 @@ classDiagram
     }
     Scheduler ..> Node : determines readiness
     Scheduler ..> ExecutionFrame : reads progress
-    note for Scheduler "A Branch enables every edge leaving its selected point and no others.<br/>Incoming edges share one target point, but the Scheduler checks<br/>each edge’s progress separately in the frame. A join waits for each<br/>edge to arrive or be ruled out, then runs once if any arrived."
+    note for Scheduler "A Branch enables only the edges on its selected exit.<br/>With none, that path ends. Other paths keep running.<br/>A join waits for each incoming edge to arrive or be ruled out,<br/>then runs once if any arrived."
     note for ExecutionFrame "A suspended path holds no worker. When all remaining paths depend<br/>on open requests and no work is ready or in flight, run() returns Waiting."
 ```
 

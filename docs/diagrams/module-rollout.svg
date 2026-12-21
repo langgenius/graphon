@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1460" height="762" viewBox="0 0 1460 762" role="img" aria-labelledby="title description">
   <title id="title">Review and merge order for four Graphon modules</title>
-  <desc id="description">G1, G2, D1, V1 and V2 have merged. G3 local nodes, D2 IF-ELSE route coverage and V3 typed variable declarations can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
+  <desc id="description">G1, G2, D1, V1 and V2 have merged. G3 local nodes, D2 IF-ELSE route validation and V3 typed variable declarations can proceed independently. Each row has at most one open PR. Solid arrows are technical prerequisites. Dashed arrows sequence changes in one module. P1 needs V3. G5 needs V3 and G4. D4 needs D3 and G5.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#27475e"/></marker>
     <marker id="order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#806329"/></marker>
@@ -183,11 +183,11 @@
     <text class="label merged-text" x="85" y="76">points</text>
   </g>
   <g id="D2" transform="translate(414 618)">
-    <title>D2 — IF-ELSE route coverage, next</title>
+    <title>D2 — Validate IF-ELSE routes, next</title>
     <rect class="next" width="170" height="96" rx="10"/>
     <text class="id next-text" x="85" y="24" text-anchor="middle">D2 · Next</text>
-    <text class="label" x="85" y="53">IF-ELSE</text>
-    <text class="label" x="85" y="76">route coverage</text>
+    <text class="label" x="85" y="53">Validate</text>
+    <text class="label" x="85" y="76">IF-ELSE routes</text>
   </g>
   <g id="D3" transform="translate(626 618)">
     <title>D3 — Select one entry</title>

@@ -14,7 +14,7 @@ Graph Language ports and host integrations · [Domain map](../../../docs/archite
 ```mermaid
 sequenceDiagram
     accTitle: Binding the decision function for one attempt
-    accDescr: IF-ELSE or a custom node binds a callable to read-only inputs. Branch validates one exit ID. Graph Execution follows all edges from the selected source point.
+    accDescr: IF-ELSE or a custom node binds a callable to read-only inputs. Branch checks the result against declared exits, including those without successors.
     participant E as Graph Execution
     participant Binder as IF-ELSE or custom node
     participant B as Branch
@@ -28,9 +28,10 @@ sequenceDiagram
         F->>F: Apply the policy to the inputs<br/>and allowed exit IDs
     end
     F-->>B: Candidate exit ID or failure
-    alt The exit ID names a declared branch with at least one outgoing edge
+    alt The exit ID names a declared branch
         B-->>E: Validated exit ID
-        E->>E: Commit the selected source point and pending work<br/>for all edges leaving it in one step
+        E->>E: Commit the choice and all matching work together
+        Note over E,B: With no matching edges the branch ends successfully.<br/>The fallback applies only if no case matched.
     else Invalid result or function failure
         B-->>E: Failed attempt
         E->>E: Record the failure without enabling a successor

@@ -39,7 +39,7 @@ classDiagram
 classDiagram
     direction TB
     accTitle: One input point per node and one output point per outgoing route
-    accDescr: All incoming edges share a target point. Parallel successors on the same route share a source point. A choice between routes needs a distinct source point for each alternative.
+    accDescr: All incoming edges share a target point. Each connected route has its own source point. A declared exit may have no edges.
     class Graph {
         <<Value Object>>
         id
@@ -62,7 +62,7 @@ classDiagram
     Node "1" *-- "*" Point : defines
     Edge "*" --> "1" Point : source
     Edge "*" --> "1" Point : target
-    note for Node "All incoming edges share one target point.<br/>Parallel successors on one route share a source point.<br/>Each declared alternative has its own source point."
+    note for Node "All incoming edges share one target point.<br/>Each connected route has one source point for all its edges.<br/>A declared exit can remain unconnected."
     note for Point "A node defines each exit_id once. Many edges can reuse it.<br/>Only connected points need IDs. A starting node needs no<br/>target point ID and a terminal node needs no source point ID."
     note for Edge "Both ends name their points explicitly. Only the edge sets direction.<br/>An edge ID is unique in its graph and distinct from every exit_id there."
 ```
@@ -238,9 +238,9 @@ sequenceDiagram
 
 ### Branch
 
-[![UML class diagram. IF-ELSE defines each branch once, including false. Each branch has at least one outgoing edge. Branch validates one exit returned by the decision function. Graph Execution records that source point and the work for every matching edge together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+[![UML class diagram. IF-ELSE has one exit per case and an implicit false fallback. Choosing an exit with no edges ends only that path. Graph Execution records the decision and all matching work together.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
 
-[Decision Function](../protocols/README.md#decision-function) · [Branch Decision](../engine/README.md#branch-decision) · [IF-ELSE example](../../../examples/graphs/README.md#if-else) · [Branch coverage](../../../docs/acceptance.md#if-else-branch-coverage)
+[Decision Function](../protocols/README.md#decision-function) · [Branch Decision](../engine/README.md#branch-decision) · [IF-ELSE example](../../../examples/graphs/README.md#if-else) · [IF-ELSE routes](../../../docs/acceptance.md#if-else-routes)
 
 ### Iteration
 

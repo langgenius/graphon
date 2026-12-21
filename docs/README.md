@@ -53,9 +53,12 @@ implementation before any side effects.
 ### Keep control flow independent of node types
 
 [Edges](../src/graphon/graph/README.md#edges-between-points) express sequence.
-A [branch](../src/graphon/nodes/README.md#branch)
-selects an exit whether a condition or a model made the decision. Each
-[Container](../src/graphon/nodes/README.md#container) call opens one child frame.
+A [branch](../src/graphon/nodes/README.md#branch) selects a declared exit
+whether a condition or a model made the decision. The exit enables every
+edge connected to it. With no connections, the path ends successfully
+without a placeholder node. Other paths continue independently.
+
+Each [Container](../src/graphon/nodes/README.md#container) call opens one child frame.
 The caller decides how often to call and whether calls may overlap. An
 [Output](../src/graphon/nodes/README.md#output) can publish a reply midway
 through a graph without ending the run.

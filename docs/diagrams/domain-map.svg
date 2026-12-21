@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1234" viewBox="0 0 1360 1234"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Graphon target domain map</title>
-  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names the graph it calls in ref_graph_id. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
+  <desc id="description">Five bounded contexts. The DSL Importer extracts nested graphs with hierarchical IDs. The Engine receives all graphs at construction. The entry ID chooses the root graph. Each graph starts at its sole node without incoming edges. A Container Node names the graph it calls in ref_graph_id. Node paths follow the calling nodes from the root. Frames distinguish repeated calls. Points and selectors use local node IDs. Choosing an unconnected exit ends only that path. One Graph Execution is the entity and aggregate root for a complete run. It owns frames, input requests and one Variable Pool. Each frame defines a scope. The host can retain live updates. Each completed attempt adds one Node Execution to its history. Graph inputs, outputs and pool entries use one Variable value object. Reads and assignments use the nearest declaration of the exact selector, starting in the current scope and following its parents. Each variable declares its type and holds Some(value) or None. Model Runtime supplies capabilities to node implementations. Select a class to open its guide.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -84,7 +84,7 @@
       <text class="note-text" x="54" y="319">Every other node is reachable from it.</text>
       <text class="note-text" x="54" y="337">Node IDs are unique per graph. No “/”.</text>
       <text class="note-text" x="54" y="355">One input point per node.</text>
-      <text class="note-text" x="54" y="373">One output point per outgoing route.</text>
+      <text class="note-text" x="54" y="373">One output point per route, 0..* edges.</text>
     </g>
     <g id="graph" class="classifier" transform="translate(396 280)">
       <title>Graph — «Value Object»</title>
@@ -433,7 +433,7 @@
     <path d="M524 665 V646 H386 V627"/>
   </g>
   <g class="relation dependency" data-source="ordinary-node" data-target="decision-function">
-    <title>A decision selects one source point and enables every outgoing edge from it.</title>
+    <title>A decision selects a declared exit and enables all matching edges. With no matches, only that path ends.</title>
     <path d="M132 748 V798"/>
     <text class="verb" x="91" y="778">may use</text>
   </g>

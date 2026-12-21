@@ -152,18 +152,18 @@ sequenceDiagram
 
 [Edge migration](../examples/graphs/README.md#edge-migration) · [Reading points](../src/graphon/dsl/README.md#edge-points) · [Structural edges](../src/graphon/graph/README.md#edges-between-points) · [Point definitions on nodes](../src/graphon/nodes/README.md#edges-and-points)
 
-### IF-ELSE branch coverage
+### IF-ELSE routes
 
-> **User story** · As a graph author, I want one decision to start two calculations so that the next step can use both results.
+> **User story** · As a graph author, I want to leave a route unconnected so that I can end just that path without adding a dummy node.
 
 ```mermaid
 sequenceDiagram
-    accTitle: One declared branch can enable several edges
-    accDescr: Two Code nodes share the true source point and feed the same target point. The false fallback takes a separate route. All declared branches need outgoing edges.
+    accTitle: A declared exit can have zero, one or several successors
+    accDescr: A decision enables all edges on the chosen exit. An unconnected exit ends that path successfully. Other paths continue. A malformed edge is still invalid.
     actor Test as Feature test
     participant I as DSL Importer
     participant E as Engine
-    Test->>I: Import IF-ELSE with case "true" and fallback "false"
+    Test->>I: Import IF-ELSE with one case "true" and the implicit fallback "false"
     Note over Test,I: [route, "true"] → [price, in]<br/>[route, "true"] → [tax, in]<br/>[route, "false"] → [skip, in]<br/>[price, out] → [total, in]<br/>[tax, out] → [total, in]
     I-->>Test: Five distinct edges. The two edges to the Code nodes share<br/>one source point. The edges into total share one target point.
     Test->>E: Run with the condition met
@@ -171,12 +171,18 @@ sequenceDiagram
     Note over Test,E: In either completion order, total waits for both Code nodes<br/>and runs once with both results.
     Test->>E: Run with no matching case
     E-->>Test: Only the false branch runs. No calculations start.
-    Test->>I: Import just route, price, skip and the edges between them
-    I-->>Test: Accept one outgoing edge per branch
-    Test->>I: In the five-edge graph, use [route, "true"] as the source<br/>of all three branch edges. Repeat with [route, "false"].
-    I-->>Test: Reject each graph because the other branch has no outgoing edge
-    Test->>I: Reference an undeclared branch, repeat a case ID<br/>or give a case the fallback ID "false"
-    I-->>Test: Reject each invalid IF-ELSE during import
+    loop Connect only "true", only "false", then neither
+        Test->>I: Import with an independent parallel path
+        I-->>Test: Keep both choices without adding edges or nodes
+        Test->>E: Select an unconnected exit
+        E-->>Test: Record the choice as a success. Start no successor.<br/>Do not take a different exit. The parallel path continues.
+    end
+    Test->>E: Select an unconnected exit as the last active path
+    E-->>Test: Complete the run when no work or waits remain
+    Test->>I: Connect an undeclared exit, repeat a case ID or name a case "false"
+    I-->>Test: Reject each invalid graph, even if a duplicate case has no edges
+    Test->>I: Supply an edge with a missing target or an unknown node
+    I-->>Test: Reject the edge. An unconnected exit has no edge.
 ```
 
 [Branch](../src/graphon/nodes/README.md#branch) · [Decision Function](../src/graphon/protocols/README.md#decision-function) · [Routing and recovery in a batch](#routing-and-recovery-in-a-batch)

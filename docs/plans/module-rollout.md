@@ -92,10 +92,10 @@ branch or duplicate its types.
 - [x] **D1 — Read explicit points.** [#490](https://github.com/langgenius/graphon/pull/490)
   added [`read_edge_points`](../../src/graphon/dsl/README.md#edge-points)
   for explicit pairs and legacy node IDs with handles.
-- [ ] **D2 — Check IF-ELSE route coverage.** Each node needs at least
-  one outgoing edge per case and for the `false` fallback. Several
-  edges can share a route. Reject duplicate declarations and undeclared
-  routes. See the [branch scenarios](../acceptance.md#if-else-branch-coverage).
+- [ ] **D2 — Validate IF-ELSE routes.** A case or the `false` fallback
+  can have zero or more outgoing edges. Reject duplicate declarations
+  and edges that name undeclared routes. See the
+  [branch scenarios](../acceptance.md#if-else-routes).
 - [ ] **D3 — Select one entry.** Choose among nodes with no incoming edges
   using the [local selection rules](../../src/graphon/engine/README.md#entry-selection).
   Keep reachable paths and shared successors. Reject ambiguous starts and

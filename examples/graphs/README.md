@@ -52,7 +52,7 @@ sequenceDiagram
 
 ## IF-ELSE
 
-[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints) · [Two targets on one branch](../../docs/acceptance.md#if-else-branch-coverage)
+[Original IF-ELSE DSL](https://github.com/langgenius/graphon/blob/3da2652794229add19dc92687e29019fd2fd5807/examples/graphs/if_else.yml) · [Edge endpoints](../../docs/acceptance.md#edge-endpoints) · [Zero or more successors](../../docs/acceptance.md#if-else-routes)
 
 > **User story** · As a dispatcher, I want a high-priority request expedited so that routine work can stay in the standard queue.
 
@@ -78,6 +78,7 @@ sequenceDiagram
         E->>E: Follow the edge to queue
         E-->>Host: route = "standard"
     end
+    Note over Host,E: If only high priorities need action, omit the queue path.<br/>Selecting "false" then ends this path without publishing a route.
 ```
 
 ## Containers
