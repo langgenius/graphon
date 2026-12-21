@@ -238,10 +238,9 @@ class GraphExecution:
         pending_work: Iterable[StartTask] = (),
     ) -> None:
         """Record the current attempt once. An empty exit ID means no choice."""
-        node_execution = self.node_executions[frame_id, node_id]
-        if retry_index != node_execution.retry_count:
-            msg = "The retry index must match the current attempt"
-            raise ValueError(msg)
+        if not isinstance(exit_id, str):
+            msg = "exit_id must be a string"
+            raise TypeError(msg)
         if status not in {
             WorkflowNodeExecutionStatus.SUCCEEDED,
             WorkflowNodeExecutionStatus.FAILED,
@@ -255,6 +254,12 @@ class GraphExecution:
             raise ValueError(msg)
         if any(task.frame_id != frame_id for task in tasks):
             msg = "Pending work must belong to the attempt's frame"
+            raise ValueError(msg)
+
+        # Consuming caller-supplied work can advance the retry count.
+        node_execution = self.node_executions[frame_id, node_id]
+        if retry_index != node_execution.retry_count:
+            msg = "The retry index must match the current attempt"
             raise ValueError(msg)
 
         attempt = NodeAttempt(
