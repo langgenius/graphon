@@ -3,35 +3,37 @@ last_checked: "2026-12-21T05:26:17Z"
 -->
 # Graph
 
-In the [target design](https://github.com/langgenius/graphon/blob/22e83f20c56c869ccbe469e0f73f69ab88205b85/docs/README.md#separate-graph-structure-from-execution),
-Graph Execution owns each run's progress so multiple runs can share one
-immutable Graph.
-
 ## Connection points
 
 ```mermaid
 classDiagram
     direction LR
-    accTitle: Nodes declare points and edges assign their roles
-    accDescr: A node can declare any number of points. Each edge has one source point and one target point. Several edges can share either point.
-    Node "1" *-- "0..*" Point : declares
+    accTitle: Points identify their owners and edges assign direction
+    accDescr: Each point identifies its node by ID. Each edge has one source point and one target point. Several edges can share either point.
+    class Node {
+        <<Entity>>
+    }
+    Node <.. Point : node_id
     Point "1" <-- "0..*" Edge : source
     Point "1" <-- "0..*" Edge : target
 ```
 
-Authors can reuse node IDs across graphs and point IDs across nodes
-without coordinating names globally.
+Pairing a point ID with its owner's ID lets different nodes reuse the
+same point names without ambiguity.
 
 ## Local nodes
+
+While building a graph, an author can change a node's behavior without
+rewiring its edges. The node keeps its UUIDv4, so its points still refer
+to the same owner. Equality compares only that ID, even when the node's
+configuration changes.
+
+A duplicate step needs a fresh ID even if every setting matches.
+Reconstructing a saved node requires its original ID in canonical form.
 
 Opaque type keys let editors preserve custom nodes without loading their
 implementations. With `ref_graph_id`, several nodes can call the same graph
 without embedding its definition in each caller.
-
-Configuration can change what a node does even when its ID stays the same.
-The [target design](https://github.com/langgenius/graphon/blob/22e83f20c56c869ccbe469e0f73f69ab88205b85/docs/acceptance.md#downstream-node-registration)
-therefore includes configuration in both Node and Graph equality. Editing
-the source leaves earlier declarations intact.
 
 ## Edges between points
 

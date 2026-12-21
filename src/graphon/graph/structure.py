@@ -1,98 +1,45 @@
-import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
-from types import MappingProxyType
+from typing import Self
+from uuid import UUID, uuid4
 
-from .ids import validate_local_node_id
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from .point import Point
 
+_NODE_UUID_VERSION = 4
 
-@dataclass(frozen=True, slots=True, eq=False)
-class Node:
-    """A local node declaration independent of its implementation."""
 
-    node_id: str
-    type_key: str
-    configuration: Mapping[str, object]
-    version: str = ""
-    ref_graph_id: str = ""
-    points: Sequence[Point] = ()
+class Node(BaseModel):
+    """An editable node whose identity survives changes to its definition."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, validate_assignment=True)
     __hash__ = None
 
-    def __post_init__(self) -> None:
-        validate_local_node_id(self.node_id)
-        if not isinstance(self.type_key, str) or not self.type_key:
-            msg = "type_key must be a non-empty string"
-            raise ValueError(msg)
-        if not isinstance(self.version, str):
-            msg = "version must be a string"
-            raise TypeError(msg)
-        if not isinstance(self.ref_graph_id, str):
-            msg = "ref_graph_id must be a string"
-            raise TypeError(msg)
-        if not isinstance(self.configuration, Mapping):
-            msg = "configuration must be a mapping"
-            raise TypeError(msg)
-        object.__setattr__(
-            self, "configuration", _freeze_configuration(self.configuration)
-        )
+    id: str = Field(frozen=True)
+    type: str = Field(min_length=1)
+    configuration: dict[str, object] = Field(default_factory=dict)
+    version: str = ""
+    ref_graph_id: str = ""
 
-        points = tuple(self.points)
-        point_ids: set[str] = set()
-        for point in points:
-            if not isinstance(point, Point):
-                msg = "Node points must be Point values"
-                raise TypeError(msg)
-            if point.node_id != self.node_id:
-                msg = f"Expected a point on node {self.node_id!r}, got {point!r}"
-                raise ValueError(msg)
-            if point.exit_id in point_ids:
-                msg = f"Duplicate point ID {point.exit_id!r} on node {self.node_id!r}"
-                raise ValueError(msg)
-            point_ids.add(point.exit_id)
-        object.__setattr__(self, "points", points)
+    @classmethod
+    def create(cls, node_type: str) -> Self:
+        """Allocate a new identity only when authoring a node."""
+        return cls(id=str(uuid4()), type=node_type)
+
+    @field_validator("id")
+    @classmethod
+    def validate_id(cls, value: str) -> str:
+        node_id = UUID(value)
+        if node_id.version != _NODE_UUID_VERSION or str(node_id) != value:
+            msg = "Node ID must be a canonical UUIDv4"
+            raise ValueError(msg)
+        return value
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Node):
             return NotImplemented
-        return (
-            self.node_id == other.node_id
-            and self.type_key == other.type_key
-            and self.version == other.version
-            and self.ref_graph_id == other.ref_graph_id
-            and self.points == other.points
-            and _same_configuration(self.configuration, other.configuration)
-        )
-
-
-def _freeze_configuration(value: object) -> object:
-    if isinstance(value, Mapping):
-        if not all(isinstance(key, str) for key in value):
-            msg = "Configuration keys must be strings"
-            raise TypeError(msg)
-        return MappingProxyType({
-            key: _freeze_configuration(item) for key, item in value.items()
-        })
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze_configuration(item) for item in value)
-    if isinstance(value, float) and math.isnan(value):
-        msg = "Node configuration cannot contain NaN"
-        raise ValueError(msg)
-    if value is None or isinstance(value, (str, bool, int, float)):
-        return value
-    msg = f"Unsupported configuration value of type {type(value).__name__}"
-    raise TypeError(msg)
-
-
-def _same_configuration(left: object, right: object) -> bool:
-    """Compare settings without treating a boolean as an equal number."""
-    if isinstance(left, Mapping) and isinstance(right, Mapping):
-        return left.keys() == right.keys() and all(
-            _same_configuration(left[key], right[key]) for key in left
-        )
-    if isinstance(left, tuple) and isinstance(right, tuple):
-        return len(left) == len(right) and all(map(_same_configuration, left, right))
-    return type(left) is type(right) and left == right
+        return self.id == other.id
 
 
 @dataclass(frozen=True, slots=True)
