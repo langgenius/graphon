@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-16T22:31:10Z"
+last_checked: "2026-12-21T06:16:09Z"
 -->
 # Nodes and Containers
 
