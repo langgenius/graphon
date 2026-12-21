@@ -21,7 +21,7 @@ classDiagram
 Pairing a point ID with its owner's ID lets different nodes reuse the
 same point names without ambiguity.
 
-## Local nodes
+## Node identity
 
 While building a graph, an author can change a node's behavior without
 rewiring its edges. The node keeps its UUIDv4, so its points still refer
@@ -31,7 +31,7 @@ configuration changes.
 A duplicate step needs a fresh ID even if every setting matches.
 Reconstructing a saved node requires its original ID in canonical form.
 
-Opaque type keys let editors preserve custom nodes without loading their
+An open node type lets editors preserve custom nodes without loading their
 implementations. With `ref_graph_id`, several nodes can call the same graph
 without embedding its definition in each caller.
 
