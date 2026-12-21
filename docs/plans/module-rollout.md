@@ -17,21 +17,24 @@ for normal results and handled exceptions. Data migration belongs downstream.
 
 > **User story** · As a reviewer, I want to see which change can land on its own so that I can merge it without waiting for unrelated work.
 
-[![G3, D2 and V3 can proceed independently. P1 needs V3. G5 needs G4 and V3. D4 needs D2, D3 and G5. Conversion is a separate track after D2, never a prerequisite for loading.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
+[![Review and merge order. V3 Variables #496, D2 DSL #497, G3 Graph #495, B1 Node Events #498 and R1 Graph Execution #499 have no outstanding prerequisites.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-Green means merged. Blue means ready to start, not approved for merge.
-Solid arrows are prerequisites. Dashed arrows sequence reviews within a
-module. Follow the arrows, not the columns.
+Green marks changes on `main`. The five open PRs in blue can be reviewed
+and merged independently. Blue does not mean approved. Solid arrows show
+prerequisites, including the downstream IF-ELSE binding in amber. Dashed
+arrows show review order within a module, not technical dependencies.
 
-**Review in parallel:** [G3](https://github.com/langgenius/graphon/pull/495),
-[V3](https://github.com/langgenius/graphon/pull/496), a revised D2, and
-[B1 and R1](#event-routing). No routing change needs a DSL converter or
-the proposed Variable Pool APIs.
-
-**Use [#497](https://github.com/langgenius/graphon/pull/497) for D2**, not
-its [proposed IF-ELSE validator](https://github.com/langgenius/graphon/blob/7bf888b61b96ceaa314c3426dee7ed1f416eaf68/src/graphon/dsl/if_else_routes.py).
-That validator assigns meaning to fallback and failure IDs. No later step
-needs it.
+- [V3 · Variables](https://github.com/langgenius/graphon/pull/496) lets P1
+  bind local selectors without waiting for Graph or DSL. G5 needs V3 and
+  G4, not a running pool.
+- [D2 · DSL](https://github.com/langgenius/graphon/pull/497) reads current
+  edges without assigning meaning to exit IDs. Conversion can follow
+  separately and never blocks loading.
+- [G3 · Graph](https://github.com/langgenius/graphon/pull/495) and
+  [B1 · Node Events](https://github.com/langgenius/graphon/pull/498)
+  together unlock E1: validate one selection on the invoking node.
+- [R1 · Graph Execution](https://github.com/langgenius/graphon/pull/499)
+  needs only G1 to record an attempt's selected exit and pending work.
 
 ## How to take the next change
 
@@ -136,34 +139,10 @@ or execution.
 
 ### Event routing
 
-The G boxes refer to the same Graph changes as in the first diagram.
-The downstream box is a prerequisite outside Graphon. B1 and R1 can
-start independently: the event needs only an ID and the record uses G1.
-
-```mermaid
-flowchart TB
-    B1["B1 · BranchSelected"] --> N1["N1 · Wrap an invocation"]
-    B1 --> E1["E1 · Validate one selection"]
-    G3["G3 · Local node"] --> E1
-    E1 --> E2["E2 · Resolve matching work"]
-    G2["G2 · Edges"] --> E2
-    G1["G1 · Point"] --> R1["R1 · Commit the choice"]
-    R1 --> R2["R2 · Restore pending work"]
-    E2 --> E3["E3 · Dispatch after commit"]
-    R2 --> E3
-    N1 --> N2["N2 · Inject a handler"]
-    E3 --> N2
-    E3 --> Host["Downstream<br/>Bind IF-ELSE"]
-    N2 --> E4["E4 · Retire failure handles"]
-    N2 -.-> N3["N3 · Retire built-in IF-ELSE"]
-    Host --> N3
-    classDef merged fill:#d8f5e9,stroke:#007454,color:#00583d
-    classDef next fill:#e1eeff,stroke:#2362b3,color:#124b93
-    classDef host fill:#fff3e7,stroke:#9f7149,color:#653f24
-    class G1,G2 merged
-    class G3,B1,R1 next
-    class Host host
-```
+Follow B1 and R1 in the [review and merge order](#review-and-merge-order).
+Routing needs neither the DSL converter nor the proposed Variable Pool
+APIs. Dispatch (E3) can land once E2 identifies matching work and R2
+can restore it without asking the node to choose again.
 
 #### Node Events
 
