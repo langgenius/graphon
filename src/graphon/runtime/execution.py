@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Annotated, Final, Literal
+from typing import TYPE_CHECKING, Annotated, Final, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, TypeAdapter
 
 from graphon.entities.pause_reason import PauseReason
+from graphon.enums import WorkflowNodeExecutionStatus
+
+if TYPE_CHECKING:
+    from .ready_queue import StartTask
 
 ROOT_FRAME_ID: Final = "root"
 
@@ -26,6 +30,19 @@ class NodeExecution:
     def increment_retry(self) -> None:
         """Increment the retry count for this node."""
         self.retry_count += 1
+
+
+@dataclass(frozen=True, slots=True)
+class NodeAttempt:
+    """A completed attempt and the work enabled by its selected exit, if any."""
+
+    frame_id: str
+    node_id: str
+    execution_id: str
+    retry_index: int
+    status: WorkflowNodeExecutionStatus
+    exit_id: str
+    pending_work: tuple[StartTask, ...]
 
 
 class GraphExecutionErrorStateV1(BaseModel):
@@ -111,6 +128,9 @@ class GraphExecution:
     )
     exceptions_count: int = 0
 
+    _node_attempts: dict[tuple[str, str, int], NodeAttempt] = field(
+        default_factory=dict, init=False, repr=False
+    )
     _active_executions: int = field(default=0, init=False, repr=False, compare=False)
     _snapshot_lock: threading.Lock = field(
         # Resolve at construction so late gevent patching is honored.
@@ -201,6 +221,55 @@ class GraphExecution:
                 execution_id=str(uuid4()),
             )
         return self.node_executions[key]
+
+    @property
+    def node_attempts(self) -> tuple[NodeAttempt, ...]:
+        """Return completed node attempts in commit order."""
+        return tuple(self._node_attempts.values())
+
+    def commit_node_attempt(
+        self,
+        *,
+        frame_id: str,
+        node_id: str,
+        retry_index: int,
+        status: WorkflowNodeExecutionStatus,
+        exit_id: str = "",
+        pending_work: Iterable[StartTask] = (),
+    ) -> None:
+        """Record the current attempt once. An empty exit ID means no choice."""
+        node_execution = self.node_executions[frame_id, node_id]
+        if retry_index != node_execution.retry_count:
+            msg = "The retry index must match the current attempt"
+            raise ValueError(msg)
+        if status not in {
+            WorkflowNodeExecutionStatus.SUCCEEDED,
+            WorkflowNodeExecutionStatus.FAILED,
+        }:
+            msg = "Only completed attempts can be committed"
+            raise ValueError(msg)
+
+        tasks = tuple(pending_work)
+        if status == WorkflowNodeExecutionStatus.FAILED and (exit_id or tasks):
+            msg = "A failed attempt cannot select an exit or enable work"
+            raise ValueError(msg)
+        if any(task.frame_id != frame_id for task in tasks):
+            msg = "Pending work must belong to the attempt's frame"
+            raise ValueError(msg)
+
+        attempt = NodeAttempt(
+            frame_id=frame_id,
+            node_id=node_id,
+            execution_id=node_execution.execution_id,
+            retry_index=retry_index,
+            status=status,
+            exit_id=exit_id,
+            pending_work=tasks,
+        )
+        key = (frame_id, node_id, retry_index)
+        if self._node_attempts.setdefault(key, attempt) is not attempt:
+            msg = "This attempt is already committed"
+            raise ValueError(msg)
 
     def dumps(self) -> str:
         """Serialize the aggregate state into a JSON string."""
