@@ -1,9 +1,123 @@
 from typing import Any
+from uuid import UUID
 
 import pytest
 
 from graphon import graph
 from graphon.graph import Point
+
+NODE_ID = "4a351eaf-45af-477a-b5f5-13b8fe2dc33e"
+
+
+def test_node_preserves_an_existing_id_and_custom_type() -> None:
+    node = graph.structure.Node(
+        id=NODE_ID,
+        type="acme/review",
+        configuration={"version": "draft", "ref_graph_id": "archive"},
+    )
+
+    assert node.id == NODE_ID
+    assert node.type == "acme/review"
+    assert node.configuration == {"version": "draft", "ref_graph_id": "archive"}
+    assert node.version == ""
+    assert node.ref_graph_id == ""
+
+
+def test_new_nodes_have_distinct_identities_and_independent_defaults() -> None:
+    first = graph.structure.Node.create("acme/review")
+    second = graph.structure.Node.create("acme/review")
+
+    for node in (first, second):
+        assert UUID(node.id).version == 4
+        assert str(UUID(node.id)) == node.id
+        assert node.type == "acme/review"
+    assert first.id != second.id
+    assert first != second
+
+    first.configuration["limit"] = 5
+    assert second.configuration == {}
+
+
+def test_edits_preserve_node_identity_and_point_ownership() -> None:
+    original = graph.structure.Node(id=NODE_ID, type="acme/review")
+    node = graph.structure.Node(
+        id=NODE_ID,
+        type="acme/review",
+        configuration={"rule": {"limit": 3}},
+        version="v1",
+        ref_graph_id="orders/review",
+    )
+    point = Point(node.id, "approve")
+    assert node.version == "v1"
+    assert node.ref_graph_id == "orders/review"
+
+    rule = node.configuration["rule"]
+    assert isinstance(rule, dict)
+    rule["limit"] = 5
+    node.type = "acme/approve"
+    node.version = "v2"
+    node.ref_graph_id = "orders/each/loop"
+
+    assert node.configuration == {"rule": {"limit": 5}}
+    assert node.type == "acme/approve"
+    assert node.version == "v2"
+    assert node.ref_graph_id == "orders/each/loop"
+    assert node.id == point.node_id == NODE_ID
+    assert node == original
+    assert node != point
+    assert node != NODE_ID
+
+
+def test_node_id_cannot_be_reassigned() -> None:
+    node = graph.structure.Node(id=NODE_ID, type="review")
+
+    with pytest.raises((AttributeError, ValueError)):
+        node.id = "7fcf80d7-61c1-40d6-89fe-1dcbb6cdaf2c"  # ty: ignore[invalid-assignment]
+
+    assert node.id == NODE_ID
+
+
+def test_reconstructing_a_node_requires_an_id() -> None:
+    fields: dict[str, Any] = {"type": "review"}
+    with pytest.raises((TypeError, ValueError), match="id"):
+        graph.structure.Node(**fields)
+
+
+@pytest.mark.parametrize(
+    "node_id",
+    [
+        "",
+        "review",
+        "4a351eaf-45af-477a-b5f5-13b8fe2dc33z",
+        "4a351eaf-45af-177a-b5f5-13b8fe2dc33e",
+        "4a351eaf-45af-477a-75f5-13b8fe2dc33e",
+        NODE_ID.upper(),
+        NODE_ID.replace("-", ""),
+        f"{{{NODE_ID}}}",
+        UUID(NODE_ID),
+        None,
+        1,
+    ],
+)
+def test_node_rejects_invalid_or_noncanonical_ids(node_id: Any) -> None:
+    with pytest.raises(ValueError, match="id"):
+        graph.structure.Node(id=node_id, type="review")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("type", ""), ("type", 1), ("version", None), ("ref_graph_id", 1)],
+)
+def test_node_rejects_invalid_fields_at_creation_and_during_edits(
+    field: str, value: Any
+) -> None:
+    fields: dict[str, Any] = {"id": NODE_ID, "type": "review"}
+    with pytest.raises(ValueError, match=field):
+        graph.structure.Node(**{**fields, field: value})
+
+    node = graph.structure.Node(**fields)
+    with pytest.raises(ValueError, match=field):
+        setattr(node, field, value)
 
 
 def test_edge_equality_uses_id_source_and_target() -> None:

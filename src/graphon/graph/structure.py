@@ -1,7 +1,45 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Self
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .point import Point
+
+_NODE_UUID_VERSION = 4
+
+
+class Node(BaseModel):
+    """An editable node whose identity survives changes to its definition."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, validate_assignment=True)
+    __hash__ = None
+
+    id: str = Field(frozen=True)
+    type: str = Field(min_length=1)
+    configuration: dict[str, object] = Field(default_factory=dict)
+    version: str = ""
+    ref_graph_id: str = ""
+
+    @classmethod
+    def create(cls, node_type: str) -> Self:
+        """Allocate a new identity only when authoring a node."""
+        return cls(id=str(uuid4()), type=node_type)
+
+    @field_validator("id")
+    @classmethod
+    def validate_id(cls, value: str) -> str:
+        node_id = UUID(value)
+        if node_id.version != _NODE_UUID_VERSION or str(node_id) != value:
+            msg = "Node ID must be a canonical UUIDv4"
+            raise ValueError(msg)
+        return value
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Node):
+            return NotImplemented
+        return self.id == other.id
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,7 +58,7 @@ class Edge:
             if not isinstance(point, Point):
                 msg = f"Edge {name} must be a Point"
                 raise TypeError(msg)
-            if self.id == point.exit_id:
+            if self.id == point.id:
                 msg = f"Edge ID {self.id!r} matches its {name} point ID"
                 raise ValueError(msg)
 
@@ -36,7 +74,7 @@ def validate_edges(edges: Iterable[Edge]) -> None:
             msg = f"Duplicate edge ID {edge.id!r}"
             raise ValueError(msg)
         edge_ids.add(edge.id)
-        point_ids.update((edge.source.exit_id, edge.target.exit_id))
+        point_ids.update((edge.source.id, edge.target.id))
 
         target = edge.target
         if targets.setdefault(target.node_id, target) != target:

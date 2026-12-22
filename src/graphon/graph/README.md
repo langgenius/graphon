@@ -1,54 +1,48 @@
 <!-- knowledge
-last_checked: "2026-12-18T13:05:21Z"
+last_checked: "2026-12-21T05:26:17Z"
 -->
 # Graph
 
 ## Connection points
 
-[`Point(node_id, exit_id)`](point.py) is an immutable connection point on a node.
-`node_id` is local to the graph, and `exit_id` is local to the node, so different
-nodes can use the same point ID.
-
-```python
-from graphon.graph import Point
-
-approval_point = Point("review", "approve")
-assert approval_point == Point("review", "approve")
-assert approval_point != Point("audit", "approve")
+```mermaid
+classDiagram
+    direction LR
+    accTitle: Points identify their owners and edges assign direction
+    accDescr: Each point identifies its node by ID. Each edge has one source point and one target point. Several edges can share either point.
+    class Node {
+        <<Entity>>
+    }
+    Node <.. Point : node_id
+    Point "1" <-- "0..*" Edge : source
+    Point "1" <-- "0..*" Edge : target
 ```
 
-The [Point tests](../../../tests/graph/test_point.py) cover ID validation and
-comparison. To connect existing nodes, pass the source node ID as `tail` and
-the target node ID as `head` to [`GraphBuilder.connect`](graph.py). Use
-`source_handle` to label an outgoing branch. The builder creates a mutable
-[`graphon.graph.Edge`](edge.py) that tracks execution state. See the
-[builder tests](../../../tests/graph/test_graph.py).
+The pair `(Point.node_id, Point.id)` identifies a point, so different nodes
+can reuse a point ID without ambiguity.
+
+## Node identity
+
+While building a graph, an author can change a node's behavior without
+rewiring its edges. The node keeps its UUIDv4, so its points still refer
+to the same owner. Equality compares only that ID, even when the node's
+configuration changes.
+
+A duplicate step needs a fresh ID even if every setting matches.
+Reconstructing a saved node requires its original ID in canonical form.
+
+An open node type lets editors preserve custom nodes without loading their
+implementations. With `ref_graph_id`, several nodes can call the same graph
+without embedding its definition in each caller.
 
 ## Edges between points
 
-[`structure.Edge(id, source, target)`](structure.py) connects two points
-without creating nodes or tracking execution state. Give each immutable edge
-a non-empty string ID. A `Point` can serve at either end of an edge.
-Its position as `source` or `target` determines the direction.
+Direction belongs to the edge so a point keeps its identity in either role.
 
-```python
-from graphon.graph import Point, structure
+- At a join, incoming edges share one input point. Adding a predecessor
+  leaves the receiving node unchanged.
+- For fan-out, edges on the same route share a source point. One output
+  can reach several nodes without a separate point for each.
 
-fast = Point("route", "fast")
-process_input = Point("process", "in")
-structure.validate_edges([
-    structure.Edge("run", fast, process_input),
-    structure.Edge("record", fast, Point("audit", "in")),
-    structure.Edge("fallback", Point("route", "slow"), process_input),
-])
-```
-
-The fast route reaches both `process` and `audit` from one source point.
-All edges entering a node must share its target point. Changing the slow
-route's target to `Point("process", "other")` makes `validate_edges` raise
-`ValueError` because the fast route still targets `Point("process", "in")`.
-
-Pass [all edges of one graph](../../../tests/graph/test_structure.py) to
-`structure.validate_edges` in one call so it can detect conflicts across
-edges. Each edge ID must be unique and distinct from every source and target
-`exit_id` in that graph. Other graphs can reuse the same IDs.
+Each edge has its own ID, distinct from any point ID in the graph, so an
+editor can remove one connection without disturbing others that share a point.
