@@ -105,7 +105,11 @@ See [frame variable commits](src/graphon/engine/frame.py).
 
 [NodeEvent](src/graphon/engine_events/base.py) carries `frame_id` and
 `retry_index`; `id` remains the reserved execution ID across retries.
-`NodeRunRetryEvent.retry_index` identifies the next attempt.
+`NodeRunRetryEvent.retry_index` identifies the next attempt. The event is
+published before the retry interval, which blocks neither other nodes nor
+commands. A pause skips the rest of the interval: the node is saved as ready and
+runs right after resume. See the [retry wait tests](tests/engine/test_retry_wait.py).
+
 For a `run_id` that survives pause and restore and distinguishes separate runs
 of the same workflow, use
 [`EngineEventFilterContext.from_engine()`](src/graphon/engine/filter/protocol.py).
