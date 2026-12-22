@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from graphon.entities.pause_reason import PauseReason
 from graphon.file.models import File
@@ -12,6 +12,14 @@ from graphon.variables.segments import Segment
 from graphon.variables.variables import Variable
 
 from .base import NodeEventPayload
+
+
+class BranchSelectedEvent(NodeEventPayload):
+    """Select one exit local to the invoking node."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exit_id: str = Field(min_length=1, strict=True)
 
 
 class RunRetrieverResourceEvent(NodeEventPayload):

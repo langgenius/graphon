@@ -13,6 +13,7 @@ from .loop import (
     LoopSucceededEvent,
 )
 from .node import (
+    BranchSelectedEvent,
     HumanInputFormFilledEvent,
     HumanInputFormTimeoutEvent,
     ModelInvokeCompletedEvent,
@@ -28,6 +29,7 @@ from .node import (
 
 __all__ = [
     "AgentLogEvent",
+    "BranchSelectedEvent",
     "HumanInputFormFilledEvent",
     "HumanInputFormTimeoutEvent",
     "IterationFailedEvent",
