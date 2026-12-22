@@ -5,8 +5,8 @@ last_checked: "2026-12-21T05:27:27Z"
 
 ## Edge points
 
-The [current edge format](current_edges.py) records each endpoint once as
-`[node_id, point_id]`. It [excludes legacy handles](../../../tests/dsl/test_current_edges.py)
+The [edge format](edges.py) records each endpoint once as
+`[node_id, point_id]`. It [excludes legacy handles](../../../tests/dsl/test_edges.py)
 because even a matching handle can drift out of sync with the pair after an edit.
 
 A node keeps its lowercase, hyphenated UUIDv4 across edits and loads.

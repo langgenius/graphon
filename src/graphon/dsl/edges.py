@@ -11,8 +11,8 @@ from .errors import DslError
 _NODE_UUID_VERSION = 4
 
 
-def read_current_edges(edges: object, *, path: str = "") -> tuple[Edge, ...]:
-    """Read one graph's current-format edges without converting legacy handles."""
+def read_edges(edges: object, *, path: str = "") -> tuple[Edge, ...]:
+    """Read one graph's edges without converting legacy handles."""
     if not isinstance(edges, list):
         msg = "Graph edges must be a list."
         raise DslError(msg, code="graph.invalid_edges", path=path)
@@ -50,7 +50,7 @@ def _read_edge_fields(edge: object, path: str) -> tuple[str, Point, Point]:
     for field in ("source", "target"):
         handle_field = f"{field}Handle"
         if handle_field in edge:
-            msg = f"Current edges cannot include {handle_field}."
+            msg = f"Graph edges cannot include {handle_field}."
             raise DslError(
                 msg, code="graph.invalid_edge_endpoint", path=f"{path}/{handle_field}"
             )

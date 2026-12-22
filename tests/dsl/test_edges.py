@@ -14,7 +14,7 @@ LOG_ID = "720a01dc-d558-4cb1-b755-83ca15de81d3"
 END_ID = "1bed43a2-c3eb-4b3f-97ee-7385cf73f76b"
 
 
-def test_current_edges_preserve_shared_points_and_opaque_ids() -> None:
+def test_edges_preserve_shared_points_and_opaque_ids() -> None:
     edges = [
         {"id": "a", "source": [ROUTE_ID, "false"], "target": [PROCESS_ID, "in"]},
         {"id": "b", "source": [ROUTE_ID, "true"], "target": [PROCESS_ID, "in"]},
@@ -25,7 +25,7 @@ def test_current_edges_preserve_shared_points_and_opaque_ids() -> None:
     shared_exit = Point(ROUTE_ID, "false")
     shared_input = Point(PROCESS_ID, "in")
 
-    assert list(dsl.read_current_edges(edges)) == [
+    assert list(dsl.read_edges(edges)) == [
         Edge("a", shared_exit, shared_input),
         Edge("b", Point(ROUTE_ID, "true"), shared_input),
         Edge("c", shared_exit, Point(AUDIT_ID, " IN/1 ")),
@@ -35,7 +35,7 @@ def test_current_edges_preserve_shared_points_and_opaque_ids() -> None:
 
 
 def test_empty_edge_list_is_valid() -> None:
-    assert not dsl.read_current_edges([])
+    assert not dsl.read_edges([])
 
 
 def test_generated_ids_avoid_later_edge_and_point_ids() -> None:
@@ -43,7 +43,7 @@ def test_generated_ids_avoid_later_edge_and_point_ids() -> None:
         {"source": [ROUTE_ID, "out"], "target": [node_id, "in"]}
         for node_id in (PROCESS_ID, AUDIT_ID, LOG_ID)
     ]
-    first, second, third = dsl.read_current_edges(edges)
+    first, second, third = dsl.read_edges(edges)
     later_edge = {
         "id": first.id,
         "source": [PROCESS_ID, second.id],
@@ -52,7 +52,7 @@ def test_generated_ids_avoid_later_edge_and_point_ids() -> None:
     combined = [*edges, later_edge]
     original = deepcopy(combined)
 
-    *generated, supplied = dsl.read_current_edges(combined)
+    *generated, supplied = dsl.read_edges(combined)
 
     assert supplied == Edge(
         first.id, Point(PROCESS_ID, second.id), Point(END_ID, third.id)
@@ -81,11 +81,11 @@ def test_generated_ids_avoid_later_edge_and_point_ids() -> None:
         ("targetHandle", "other"),
     ],
 )
-def test_current_edges_reject_even_matching_handles(field: str, handle: object) -> None:
+def test_edges_reject_even_matching_handles(field: str, handle: object) -> None:
     edge = {"source": [ROUTE_ID, "out"], "target": [END_ID, "in"], field: handle}
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges([edge], path="/graph/edges")
+        dsl.read_edges([edge], path="/graph/edges")
 
     assert error.value.path == f"/graph/edges/0/{field}"
 
@@ -100,7 +100,7 @@ def test_legacy_edge_with_both_handles_requires_separate_conversion() -> None:
 
     assert dsl.read_edge_points(edge) == (Point("start", "out"), Point("end", "in"))
     with pytest.raises(dsl.DslError):
-        dsl.read_current_edges([edge])
+        dsl.read_edges([edge])
 
 
 @pytest.mark.parametrize("field", ["source", "target"])
@@ -121,9 +121,7 @@ def test_legacy_edge_with_both_handles_requires_separate_conversion() -> None:
         "1e95b437-0a4f-4f03-cb87-4d064c6df770",
     ],
 )
-def test_current_node_ids_must_be_canonical_uuid4_strings(
-    field: str, node_id: object
-) -> None:
+def test_node_ids_must_be_canonical_uuid4_strings(field: str, node_id: object) -> None:
     valid_edge = {"source": [ROUTE_ID, "out"], "target": [PROCESS_ID, "in"]}
     invalid_edge = {"source": [PROCESS_ID, "next"], "target": [END_ID, "in"]}
     invalid_edge[field] = [node_id, "in" if field == "target" else "next"]
@@ -131,7 +129,7 @@ def test_current_node_ids_must_be_canonical_uuid4_strings(
     original = deepcopy(edges)
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges(edges, path="/edges")
+        dsl.read_edges(edges, path="/edges")
 
     assert error.value.code == "graph.invalid_edge_endpoint"
     assert error.value.path == f"/edges/1/{field}"
@@ -150,7 +148,7 @@ def test_current_node_ids_must_be_canonical_uuid4_strings(
         ["parent/node", "id"],
     ],
 )
-def test_current_endpoints_require_explicit_point_lists(
+def test_endpoints_require_explicit_point_lists(
     field: str, invalid_endpoint: object
 ) -> None:
     edge = {
@@ -161,7 +159,7 @@ def test_current_endpoints_require_explicit_point_lists(
     }
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges([edge], path="/edges")
+        dsl.read_edges([edge], path="/edges")
 
     assert error.value.path == f"/edges/0/{field}"
 
@@ -172,7 +170,7 @@ def test_edge_id_cannot_supply_a_missing_point(field: str) -> None:
     del edge[field]
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges([edge])
+        dsl.read_edges([edge])
 
     assert error.value.path == f"/0/{field}"
 
@@ -182,7 +180,7 @@ def test_invalid_supplied_edge_ids_are_never_replaced(edge_id: object) -> None:
     edge = {"id": edge_id, "source": [ROUTE_ID, "out"], "target": [END_ID, "in"]}
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges([edge])
+        dsl.read_edges([edge])
 
     assert error.value.path == "/0/id"
 
@@ -200,7 +198,7 @@ def test_edge_ids_must_be_unique_and_disjoint_from_all_points(
     ]
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges(edges, path="/edges")
+        dsl.read_edges(edges, path="/edges")
 
     assert error.value.path == f"/edges/{index}/id"
 
@@ -220,7 +218,7 @@ def test_multiple_collisions_report_the_same_id_in_the_message_and_path() -> Non
     ]
 
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges(edges, path="/edges")
+        dsl.read_edges(edges, path="/edges")
 
     edge_id_by_path = {"/edges/0/id": "step-output", "/edges/1/id": "route-output"}
     assert error.value.path in edge_id_by_path
@@ -233,7 +231,7 @@ def test_one_node_cannot_have_two_different_input_points() -> None:
 
     for edges in ([first, second], [second, first]):
         with pytest.raises(dsl.DslError) as error:
-            dsl.read_current_edges(edges, path="/edges")
+            dsl.read_edges(edges, path="/edges")
 
         assert error.value.path == "/edges/1/target"
 
@@ -243,6 +241,6 @@ def test_invalid_edge_collections_report_the_offending_path(
     edges: object, path: str
 ) -> None:
     with pytest.raises(dsl.DslError) as error:
-        dsl.read_current_edges(edges, path="/edges")
+        dsl.read_edges(edges, path="/edges")
 
     assert error.value.path == path
