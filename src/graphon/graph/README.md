@@ -8,18 +8,35 @@ last_checked: "2026-12-21T05:26:17Z"
 ```mermaid
 classDiagram
     direction LR
-    accTitle: Points identify their owners and edges assign direction
-    accDescr: Each point identifies its node by ID. Each edge has one source point and one target point. Several edges can share either point.
+    accTitle: Nodes declare points independently of the edges that connect them
+    accDescr: A node has at most one input and any number of outputs. Each edge connects an output to an input. Several edges can share either point.
     class Node {
         <<Entity>>
     }
-    Node <.. Point : node_id
-    Point "1" <-- "0..*" Edge : source
-    Point "1" <-- "0..*" Edge : target
+    class Point {
+        <<Value Object>>
+        node_id
+        id
+    }
+    Node *-- "0..1" Point : input
+    Node *-- "0..*" Point : outputs
+    Point "1" <-- "0..*" Edge : source (output)
+    Point "1" <-- "0..*" Edge : target (input)
 ```
 
-The pair `(Point.node_id, Point.id)` identifies a point, so different nodes
-can reuse a point ID without ambiguity.
+A [node](structure.py) declares each of its [points](point.py) as an
+input or an output.
+The pair `(Point.node_id, Point.id)` identifies the point, so IDs are
+[unique across both roles](../../../tests/graph/test_structure.py) on
+one node and reusable on others.
+
+The node validates each edit before replacing the input or outputs.
+Keeping the outputs in an immutable sequence prevents later changes to
+the author's list from altering the declaration.
+
+An author can leave an output unconnected to end a path. Inferring
+outputs from edges would erase that choice as soon as the author
+removed its last connection.
 
 ## Node identity
 
@@ -37,12 +54,12 @@ without embedding its definition in each caller.
 
 ## Edges between points
 
-Direction belongs to the edge so a point keeps its identity in either role.
-
 - At a join, incoming edges share one input point. Adding a predecessor
   leaves the receiving node unchanged.
 - For fan-out, edges on the same route share a source point. One output
   can reach several nodes without a separate point for each.
 
-Each edge has its own ID, distinct from any point ID in the graph, so an
-editor can remove one connection without disturbing others that share a point.
+Each edge has its own ID, so an editor can remove one connection without
+disturbing others that share a point. The [edge checks](structure.py)
+compare edge IDs with endpoint IDs. Declared roles and unconnected
+points are outside their scope.

@@ -1,9 +1,9 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from .point import Point
 
@@ -21,6 +21,8 @@ class Node(BaseModel):
     configuration: dict[str, object] = Field(default_factory=dict)
     version: str = ""
     ref_graph_id: str = ""
+    input: Point | None = None
+    outputs: Sequence[Point] = ()
 
     @classmethod
     def create(cls, node_type: str) -> Self:
@@ -36,10 +38,46 @@ class Node(BaseModel):
             raise ValueError(msg)
         return value
 
+    # Field validators see the other role before an edit replaces either value.
+    @field_validator("input")
+    @classmethod
+    def validate_input(cls, point: Point | None, info: ValidationInfo) -> Point | None:
+        _validate_points(info.data.get("id"), point, info.data.get("outputs", ()))
+        return point
+
+    @field_validator("outputs")
+    @classmethod
+    def validate_outputs(
+        cls, points: Sequence[Point], info: ValidationInfo
+    ) -> tuple[Point, ...]:
+        outputs = tuple(points)
+        _validate_points(info.data.get("id"), info.data.get("input"), outputs)
+        return outputs
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Node):
             return NotImplemented
         return self.id == other.id
+
+
+def _validate_points(
+    node_id: str | None, input_point: Point | None, outputs: tuple[Point, ...]
+) -> None:
+    if node_id is None:
+        return  # The node ID already failed validation.
+
+    points = outputs if input_point is None else (input_point, *outputs)
+    point_ids: set[str] = set()
+    for point in points:
+        if point.node_id != node_id:
+            msg = (
+                f"Point {point.id!r} belongs to {point.node_id!r}, expected {node_id!r}"
+            )
+            raise ValueError(msg)
+        if point.id in point_ids:
+            msg = f"Duplicate point ID {point.id!r} on node {node_id!r}"
+            raise ValueError(msg)
+        point_ids.add(point.id)
 
 
 @dataclass(frozen=True, slots=True)
