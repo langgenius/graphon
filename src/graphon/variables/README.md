@@ -44,6 +44,16 @@ Equality accounts for types at every depth so a change from `False` to
 `0` remains visible even inside a nested object. Immutable contents protect
 earlier values from later edits to the original collections.
 
+### File references
+
+A `file` value holds an immutable `FileReference`. The host assigns an
+opaque `content_id` that survives a move or rename. Replacing the content
+requires a new ID. References with the same ID but different display names
+compare unequal because equality includes metadata.
+
+The host controls access to the content. A known MIME type lets each host
+classify the file by its own rules without reading it.
+
 ## Variable declarations
 
 Keeping the declared type separate from the current value lets a `number`
