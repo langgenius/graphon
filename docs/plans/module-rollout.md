@@ -18,20 +18,23 @@ for both normal choices and handled exceptions.
 
 [![Review order. Eight changes have merged. D2, R1, G3.1, V4, P1 and N1 can each proceed directly from main.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-**Six changes can proceed independently from `main`.** D2 and R1 have
-open PRs. G3.1, V4, P1 and N1 can start now.
+**Six drafts can be reviewed and merged independently.** Each targets
+`main` and depends only on changes already merged.
 
 - [G3 · Graph #495](https://github.com/langgenius/graphon/pull/495) unblocks
   [D2 · DSL #497](https://github.com/langgenius/graphon/pull/497),
   [R1 · Graph Execution #499](https://github.com/langgenius/graphon/pull/499)
-  and [G3.1 · Graph](#graph). Reading or recording a point ID does not
-  depend on declaring its role.
+  and [G3.1 · Graph #505](https://github.com/langgenius/graphon/pull/505).
+  Reading or recording a point ID does not depend on declaring its role.
 - [V3 · Variables #496](https://github.com/langgenius/graphon/pull/496)
-  supplies the declarations needed by [P1 · Variable Pool](#variable-pool).
-  [V4 · Variables](#variables) follows V3 for review order only.
+  supplies the declarations needed by
+  [P1 · Variable Pool #503](https://github.com/langgenius/graphon/pull/503).
+  [V4 · Variables #502](https://github.com/langgenius/graphon/pull/502)
+  follows V3 for review order only.
 - [B1 · Node Events #498](https://github.com/langgenius/graphon/pull/498)
-  unblocks [N1 · Nodes](#nodes). Wrapping an invocation needs the event
-  contract, not an Engine that dispatches the selection.
+  unblocks [N1 · Nodes #504](https://github.com/langgenius/graphon/pull/504).
+  Wrapping an invocation needs the event contract, not an Engine that
+  dispatches the selection.
 
 Green marks merged changes and blue marks independent reviews. Solid arrows
 show prerequisites. Dashed arrows order reviews within a module.

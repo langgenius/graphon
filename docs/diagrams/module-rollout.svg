@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1482" viewBox="0 0 1240 1482" role="img" aria-labelledby="title description">
   <title id="title">Review and merge order for Graphon</title>
-  <desc id="description">G1, G2, G3, D1, V1, V2, V3 and B1 are on main. Six independent changes can follow. Graph #495 unlocks DSL #497, Graph Execution #499 and G3.1 point roles. Variables #496 unlocks V4 file references and P1 local selectors. Node Events #498 unlocks N1 invocation wrapping. Solid arrows show prerequisites, dashed arrows show review order. Conversion never gates loading. Dispatch needs E2.1 and R2. Retire built-in IF-ELSE only after the downstream replacement runs through E3.</desc>
+  <desc id="description">G1, G2, G3, D1, V1, V2, V3 and B1 are on main. Six drafts can proceed independently. Graph #495 enables DSL #497, Graph Execution #499 and Graph #505. Variables #496 supplies declarations for Variable Pool #503 and precedes file references #502 for review order. Nodes #504 uses the selection event from #498. Solid arrows show prerequisites, dashed arrows show review order. Conversion never gates loading. Dispatch needs E2.1 and R2. Retire built-in IF-ELSE only after the downstream replacement runs through E3.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#34566d"/>
@@ -20,7 +20,6 @@
       .id { font-size: 18px; font-weight: 700; fill: #416580; }
       .merged-id { fill: #005a40; font-size: 19px; font-weight: 700; }
       .active-id { fill: #114c9c; font-size: 23px; font-weight: 700; }
-      .active-module { fill: #114c9c; font-size: 18px; font-weight: 700; }
       .host-id { fill: #8c4706; font-size: 18px; font-weight: 700; }
       .module { font-size: 21px; font-weight: 700; }
       .label { font-size: 20px; }
@@ -46,7 +45,7 @@
   <text class="legend" x="930" y="73">Same-module review order</text>
   <text class="legend" x="788" y="153">Point identity and output selection</text>
   <text class="guide" x="788" y="185">#497 and #499 can use Point.id from #495.</text>
-  <text class="guide" x="788" y="211">Neither needs G3.1 to declare point roles.</text>
+  <text class="guide" x="788" y="211">Neither depends on point roles in #505.</text>
   <text class="guide" x="788" y="237">Runtime selections still use exit_id.</text>
   <text class="legend" x="22" y="1254">Conversion is optional</text>
   <text class="guide" x="22" y="1284">C4 needs the downstream binding format.</text>
@@ -164,25 +163,25 @@
     <text class="label" y="40">Record exit and work</text>
   </g>
   <g id="P1" transform="translate(110 597)" text-anchor="middle">
-    <title>P1 — Variable Pool: Bind local selectors</title>
+    <title>P1 — Variable Pool: Bind local selectors, open PR #503</title>
     <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="active-module" y="-18">P1 · Variable Pool</text>
-    <text class="label" y="9">Bind local</text>
-    <text class="label" y="32">selectors</text>
+    <text class="active-id" y="-18">P1 · #503</text>
+    <text class="module" y="9">Variable Pool</text>
+    <text class="label" y="33">Local selectors</text>
   </g>
   <g id="V4" transform="translate(314 597)" text-anchor="middle">
-    <title>V4 — Variables: Reference a file</title>
+    <title>V4 — Variables: Reference a file, open PR #502</title>
     <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="active-module" y="-18">V4 · Variables</text>
-    <text class="label" y="9">Reference</text>
-    <text class="label" y="32">a file</text>
+    <text class="active-id" y="-18">V4 · #502</text>
+    <text class="module" y="9">Variables</text>
+    <text class="label" y="33">File references</text>
   </g>
   <g id="G3.1" transform="translate(722 597)" text-anchor="middle">
-    <title>G3.1 — Graph: Declare input and outputs</title>
+    <title>G3.1 — Graph: Declare input and outputs, open PR #505</title>
     <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="active-module" y="-18">G3.1 · Graph</text>
-    <text class="label" y="9">Declare input</text>
-    <text class="label" y="32">and outputs</text>
+    <text class="active-id" y="-18">G3.1 · #505</text>
+    <text class="module" y="9">Graph</text>
+    <text class="label" y="33">Point roles</text>
   </g>
   <g id="E1" transform="translate(926 643)" text-anchor="middle">
     <title>E1 — Engine: Validate one selection</title>
@@ -227,11 +226,11 @@
     <text class="label" y="32">work</text>
   </g>
   <g id="N1" transform="translate(1130 758)" text-anchor="middle">
-    <title>N1 — Nodes: Wrap an invocation</title>
+    <title>N1 — Nodes: Wrap an invocation, open PR #504</title>
     <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="active-module" y="-18">N1 · Nodes</text>
-    <text class="label" y="9">Wrap an</text>
-    <text class="label" y="32">invocation</text>
+    <text class="active-id" y="-18">N1 · #504</text>
+    <text class="module" y="9">Nodes</text>
+    <text class="label" y="33">Wrap invocation</text>
   </g>
   <g id="P3" transform="translate(110 869)" text-anchor="middle">
     <title>P3 — Variable Pool: Resolve nested scopes</title>
