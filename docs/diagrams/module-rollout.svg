@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1482" viewBox="0 0 1240 1482" role="img" aria-labelledby="title description">
   <title id="title">Review and merge order for Graphon</title>
-  <desc id="description">Only V1, V2, G1, G2 and D1 have merged. Graph #495, Variables #496 and Node Events #498 can proceed independently. G3 in #495 renames Point.exit_id to Point.id. After #495 merges into main, rebase DSL #497 and Graph Execution #499 onto the updated origin/main before updating their Point references. G3.1 adds point roles separately. Solid arrows show prerequisites, dashed arrows show review order. G4.2 finalizes the package for E2.1 and G5. D4 also needs D2 and D3. Conversion never gates loading. Dispatch needs E2.1 and R2. Retire built-in IF-ELSE only after the downstream replacement runs through E3.</desc>
+  <desc id="description">G1, G2, G3, D1, V1, V2, V3 and B1 are on main. Six independent changes can follow. Graph #495 unlocks DSL #497, Graph Execution #499 and G3.1 point roles. Variables #496 unlocks V4 file references and P1 local selectors. Node Events #498 unlocks N1 invocation wrapping. Solid arrows show prerequisites, dashed arrows show review order. Conversion never gates loading. Dispatch needs E2.1 and R2. Retire built-in IF-ELSE only after the downstream replacement runs through E3.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#34566d"/>
@@ -16,12 +16,11 @@
       .step { fill: #fff; stroke: #7995a8; stroke-width: 1.8; }
       .merged { fill: #dbf6eb; stroke: #007454; stroke-width: 2.4; }
       .active { fill: #e1eeff; stroke: #165cba; stroke-width: 2.8; }
-      .waiting { fill: #f3edff; stroke: #7452aa; stroke-width: 2.8; }
       .host { fill: #fff2dd; stroke: #aa6116; stroke-width: 2.2; }
       .id { font-size: 18px; font-weight: 700; fill: #416580; }
       .merged-id { fill: #005a40; font-size: 19px; font-weight: 700; }
       .active-id { fill: #114c9c; font-size: 23px; font-weight: 700; }
-      .waiting-id { fill: #58348a; font-size: 23px; font-weight: 700; }
+      .active-module { fill: #114c9c; font-size: 18px; font-weight: 700; }
       .host-id { fill: #8c4706; font-size: 18px; font-weight: 700; }
       .module { font-size: 21px; font-weight: 700; }
       .label { font-size: 20px; }
@@ -32,13 +31,11 @@
   <rect width="1240" height="1482" fill="#fff"/>
   <rect x="0" y="486" width="1240" height="996" fill="#f4f8fb"/>
   <text class="heading" x="24" y="40">Review and merge order</text>
-  <text class="guide" x="24" y="73">Review #495, #496 and #498 independently.</text>
+  <text class="guide" x="24" y="73">Six changes can proceed independently.</text>
   <rect class="merged" x="480" y="22" width="23" height="18" rx="4"/>
   <text class="legend" x="513" y="38">Merged</text>
   <rect class="active" x="606" y="22" width="23" height="18" rx="4"/>
-  <text class="legend" x="639" y="38">Independent</text>
-  <rect class="waiting" x="772" y="22" width="23" height="18" rx="4"/>
-  <text class="legend" x="805" y="38">Waiting</text>
+  <text class="legend" x="639" y="38">Independent review</text>
   <rect class="step" x="904" y="22" width="23" height="18" rx="4"/>
   <text class="legend" x="937" y="38">Planned</text>
   <rect class="host" x="1040" y="22" width="23" height="18" rx="4"/>
@@ -47,10 +44,10 @@
   <text class="legend" x="540" y="73">Prerequisite</text>
   <path class="sequence" d="M870 67 H919"/>
   <text class="legend" x="930" y="73">Same-module review order</text>
-  <text class="legend" x="788" y="153">#495 renames Point.exit_id to Point.id</text>
-  <text class="guide" x="788" y="185">#497 and #499 wait for #495 to merge into main.</text>
-  <text class="guide" x="788" y="211">Rebase onto origin/main before using point.id.</text>
-  <text class="guide" x="788" y="237">Runtime selection still uses exit_id.</text>
+  <text class="legend" x="788" y="153">Point identity and output selection</text>
+  <text class="guide" x="788" y="185">#497 and #499 can use Point.id from #495.</text>
+  <text class="guide" x="788" y="211">Neither needs G3.1 to declare point roles.</text>
+  <text class="guide" x="788" y="237">Runtime selections still use exit_id.</text>
   <text class="legend" x="22" y="1254">Conversion is optional</text>
   <text class="guide" x="22" y="1284">C4 needs the downstream binding format.</text>
   <text class="guide" x="22" y="1314">Loading and execution need no converter.</text>
@@ -132,58 +129,58 @@
     <text class="label" y="21">Explicit points</text>
   </g>
   <g id="V3" transform="translate(132 405)" text-anchor="middle">
-    <title>V3 — Variables: Declare a variable, open PR #496</title>
-    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
-    <text class="active-id" y="-21">V3 · #496</text>
+    <title>V3 — Variables: Declare a variable, merged in #496</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">V3 · #496</text>
     <text class="module" y="12">Variables</text>
     <text class="label" y="40">Declare a variable</text>
   </g>
   <g id="D2" transform="translate(376 405)" text-anchor="middle">
-    <title>D2 — DSL: Read graph edges, PR #497 waits for #495</title>
-    <rect class="waiting" x="-107" y="-59" width="214" height="118" rx="12"/>
-    <text class="waiting-id" y="-21">D2 · #497</text>
+    <title>D2 — DSL: Read graph edges, open PR #497</title>
+    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="active-id" y="-21">D2 · #497</text>
     <text class="module" y="12">DSL</text>
     <text class="label" y="40">Read graph edges</text>
   </g>
   <g id="G3" transform="translate(620 405)" text-anchor="middle">
-    <title>G3 — Graph: Define Node and Point identity, open PR #495</title>
-    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
-    <text class="active-id" y="-21">G3 · #495</text>
+    <title>G3 — Graph: Define Node and Point identity, merged in #495</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">G3 · #495</text>
     <text class="module" y="12">Graph</text>
     <text class="label" y="40">Node and Point IDs</text>
   </g>
   <g id="B1" transform="translate(864 405)" text-anchor="middle">
-    <title>B1 — Node Events: BranchSelectedEvent, open PR #498</title>
-    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
-    <text class="active-id" y="-21">B1 · #498</text>
+    <title>B1 — Node Events: BranchSelectedEvent, merged in #498</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">B1 · #498</text>
     <text class="module" y="12">Node Events</text>
     <text class="label" y="40">BranchSelectedEvent</text>
   </g>
   <g id="R1" transform="translate(1108 405)" text-anchor="middle">
-    <title>R1 — Graph Execution: Record exit and work, PR #499 waits for #495</title>
-    <rect class="waiting" x="-107" y="-59" width="214" height="118" rx="12"/>
-    <text class="waiting-id" y="-21">R1 · #499</text>
+    <title>R1 — Graph Execution: Record exit and work, open PR #499</title>
+    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="active-id" y="-21">R1 · #499</text>
     <text class="module" y="12">Graph Execution</text>
     <text class="label" y="40">Record exit and work</text>
   </g>
   <g id="P1" transform="translate(110 597)" text-anchor="middle">
     <title>P1 — Variable Pool: Bind local selectors</title>
-    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="id" y="-18">P1 · Variable Pool</text>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-module" y="-18">P1 · Variable Pool</text>
     <text class="label" y="9">Bind local</text>
     <text class="label" y="32">selectors</text>
   </g>
   <g id="V4" transform="translate(314 597)" text-anchor="middle">
     <title>V4 — Variables: Reference a file</title>
-    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="id" y="-18">V4 · Variables</text>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-module" y="-18">V4 · Variables</text>
     <text class="label" y="9">Reference</text>
     <text class="label" y="32">a file</text>
   </g>
   <g id="G3.1" transform="translate(722 597)" text-anchor="middle">
     <title>G3.1 — Graph: Declare input and outputs</title>
-    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="id" y="-18">G3.1 · Graph</text>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-module" y="-18">G3.1 · Graph</text>
     <text class="label" y="9">Declare input</text>
     <text class="label" y="32">and outputs</text>
   </g>
@@ -231,8 +228,8 @@
   </g>
   <g id="N1" transform="translate(1130 758)" text-anchor="middle">
     <title>N1 — Nodes: Wrap an invocation</title>
-    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
-    <text class="id" y="-18">N1 · Nodes</text>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-module" y="-18">N1 · Nodes</text>
     <text class="label" y="9">Wrap an</text>
     <text class="label" y="32">invocation</text>
   </g>

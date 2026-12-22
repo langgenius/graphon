@@ -53,10 +53,8 @@ classDiagram
     Edge "*" --> "1" Point : target (input)
 ```
 
-Incoming edges share a single input. Edges on one route share an output.
-Neither fan-in nor fan-out requires extra Point declarations. The
-[Point in this checkout](../graph/README.md#connection-points) still
-calls the second field `exit_id`.
+[Fan-in and fan-out](../graph/README.md#edges-between-points) reuse
+declared points rather than adding one per edge.
 
 ### Node roles
 
@@ -127,9 +125,9 @@ resumption cannot accidentally start a second invocation.
 ### Branch
 
 Branching is an outcome of a node invocation, not a fourth node role.
-Any implementation can return `BranchSelectedEvent(exit_id)`. It names one
-declared output by its `Point.id`, never an edge or a successor. This lets graph
-authors connect, fan out or leave an exit open without changing the node.
+Any implementation can return a [`BranchSelectedEvent`](../node_events/README.md#branch-selection).
+Its `exit_id` names a declared output by its `Point.id`, not an edge or a
+successor.
 
 Exit IDs are opaque. A downstream IF-ELSE node binds conditions and any
 fallback to IDs. Even `"false"` can identify an ordinary case. A fallback

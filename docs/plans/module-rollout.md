@@ -16,19 +16,25 @@ for both normal choices and handled exceptions.
 
 ## Review and merge order
 
-[![Review order. Graph #495, Variables #496 and Node Events #498 can proceed independently. DSL #497 and Graph Execution #499 must wait for #495 to merge into main.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
+[![Review order. Eight changes have merged. D2, R1, G3.1, V4, P1 and N1 can each proceed directly from main.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-**Independent open PRs:** [G3 · Graph #495](https://github.com/langgenius/graphon/pull/495),
-[V3 · Variables #496](https://github.com/langgenius/graphon/pull/496) and
-[B1 · Node Events #498](https://github.com/langgenius/graphon/pull/498).
+**Six changes can proceed independently from `main`.** D2 and R1 have
+open PRs. G3.1, V4, P1 and N1 can start now.
 
-**Wait for #495 to merge into `main`:** [D2 · DSL #497](https://github.com/langgenius/graphon/pull/497)
-and [R1 · Graph Execution #499](https://github.com/langgenius/graphon/pull/499).
-After the merge, rebase each branch onto the updated `origin/main` before
-changing `point.exit_id` to `point.id`. Neither PR needs the other or G3.1.
+- [G3 · Graph #495](https://github.com/langgenius/graphon/pull/495) unblocks
+  [D2 · DSL #497](https://github.com/langgenius/graphon/pull/497),
+  [R1 · Graph Execution #499](https://github.com/langgenius/graphon/pull/499)
+  and [G3.1 · Graph](#graph). Reading or recording a point ID does not
+  depend on declaring its role.
+- [V3 · Variables #496](https://github.com/langgenius/graphon/pull/496)
+  supplies the declarations needed by [P1 · Variable Pool](#variable-pool).
+  [V4 · Variables](#variables) follows V3 for review order only.
+- [B1 · Node Events #498](https://github.com/langgenius/graphon/pull/498)
+  unblocks [N1 · Nodes](#nodes). Wrapping an invocation needs the event
+  contract, not an Engine that dispatches the selection.
 
-Green marks merged changes. Solid arrows show prerequisites. Dashed arrows
-order reviews within a module. Unchecked items describe intended scope.
+Green marks merged changes and blue marks independent reviews. Solid arrows
+show prerequisites. Dashed arrows order reviews within a module.
 
 ## How to take the next change
 
@@ -50,10 +56,9 @@ its types.
 - [x] **V2 — Represent typed values.** [#488](https://github.com/langgenius/graphon/pull/488)
   added [`TypedValue`](../../src/graphon/variables/README.md#typed-values)
   to preserve a present value's type and contents.
-- [ ] **V3 — Declare a variable.** Pair a name and declared `ValueType` with an
-  optional `TypedValue`. Replacing a value checks compatibility and leaves
-  the original variable intact. Clearing keeps the declaration. Use the
-  same value object for G5 and P1.
+- [x] **V3 — Declare a variable.** [#496](https://github.com/langgenius/graphon/pull/496)
+  added [typed declarations](../../src/graphon/variables/README.md#variable-declarations)
+  for G5 and P1. Clearing a value preserves its declaration.
 - [ ] **V4 — Represent a file by reference.** Keep an opaque content ID
   and metadata such as MIME type. Reading bytes remains a host operation.
 
@@ -74,20 +79,16 @@ its types.
 ### Graph
 
 - [x] **G1 — Define connection points.** [#476](https://github.com/langgenius/graphon/pull/476)
-  added [`Point(node_id, exit_id)`](../../src/graphon/graph/README.md#connection-points)
+  added a shared [Point](../../src/graphon/graph/README.md#connection-points)
   for either end of an edge.
 - [x] **G2 — Connect points with edges.** [#489](https://github.com/langgenius/graphon/pull/489)
   added [structural edges](../../src/graphon/graph/README.md#edges-between-points)
   and checks for graph-local edge IDs and shared points.
-- [ ] **G3 — Define Node and Point identity.** Compare Nodes by their
-  stable UUIDv4 `Node.id` alone. Allow build-time edits to the open
-  `Node.type`, configuration, `version` and `ref_graph_id`. The last two
-  default to `""`. Leave point declarations to G3.1.
-  **Breaking change in #495:** rename `Point.exit_id` to `Point.id` and
-  the constructor keyword from `exit_id` to `id`, with no alias. A Point
-  can be an input or an output, so its identifier must not imply direction.
-  Keep `Point.node_id` as the owner, the positional argument order,
-  equality by `(node_id, id)` and the `[node_id, point_id]` wire format.
+- [x] **G3 — Define Node and Point identity.** [#495](https://github.com/langgenius/graphon/pull/495)
+  gave editable [Nodes](../../src/graphon/graph/README.md#node-identity)
+  stable UUIDv4 IDs. The Point field and constructor keyword changed from
+  `exit_id` to `id` without an alias. The positional arguments and
+  `[node_id, point_id]` wire format are unchanged.
 - [ ] **G3.1 — Declare point roles.** After G3, use the same [Point](../../src/graphon/nodes/README.md#edges-and-points)
   for `Node.input` (at most one) and `Node.outputs` (zero or more).
   Reject foreign and duplicate declarations across both roles.
@@ -161,8 +162,9 @@ the package binding (E2.1) and recovery of committed work (R2).
 
 #### Node Events
 
-- [ ] **B1 — Define the selection event.** [`BranchSelectedEvent(exit_id)`](../../src/graphon/nodes/README.md#branch)
-  carries only an opaque ID. No scheduler or condition logic.
+- [x] **B1 — Define the selection event.** [#498](https://github.com/langgenius/graphon/pull/498)
+  added [`BranchSelectedEvent`](../../src/graphon/node_events/README.md#branch-selection)
+  with just the selected `exit_id`.
 
 #### Graph Execution
 
@@ -232,16 +234,16 @@ keep a compatibility mode or rewrite stored data in Graphon.
 
 ## Validation and outcome
 
-G1, G2, D1, V1 and V2 are on `main` as of
-[`8424080`](https://github.com/langgenius/graphon/commit/8424080f48cf05be75b7a5308c75242207e6abd5).
+G1–G3, D1, V1–V3 and B1 are on `main` as of
+[`be26277`](https://github.com/langgenius/graphon/commit/be2627781c7c2953af693f91835d4a87d3022b51).
 The [point reader tests](../../tests/dsl/test_edge_points.py) cover both
 forms. Neither [`inspect()` nor `loads()`](../../src/graphon/dsl/importer.py)
 calls that reader. Today's [frame creation](../../src/graphon/engine/frame.py)
 still builds children from the parent's scoped configuration. G2's
 [structural Edge](../../src/graphon/graph/structure.py) is separate from
-the [mutable runtime Edge](../../src/graphon/graph/edge.py), and
-[`graphon.variables.Variable`](../../src/graphon/variables/variables.py)
-is still a union of segment-based types.
+the [mutable runtime Edge](../../src/graphon/graph/edge.py). V3's
+[declaration](../../src/graphon/variables/declaration.py) coexists with the
+[segment-based variable types](../../src/graphon/variables/variables.py).
 
 For each box, demonstrate its stated behavior with real objects, then follow
 the [repository checks](../../CONTRIBUTING.md#testing-and-validation).

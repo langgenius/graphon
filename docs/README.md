@@ -189,11 +189,11 @@ target `load(dsl)` contract. In this checkout,
 
 | Topic | Reference |
 | --- | --- |
-| Connection points in this checkout | [Graph](../src/graphon/graph/README.md#connection-points) |
+| Node and Point identity | [Nodes](../src/graphon/graph/README.md#node-identity) · [Points](../src/graphon/graph/README.md#connection-points) |
 | Reading edge points in this checkout | [Standalone DSL helper](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
-| Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
+| Variable declarations and compatibility | [Declarations](../src/graphon/variables/README.md#variable-declarations) · [Types](../src/graphon/variables/README.md#value-types) |
 | Observing execution and variable commits | [Execution events](../src/graphon/engine_events/README.md#execution-event) · [Frame variable updates](../src/graphon/engine_events/README.md#frame-variable-updates) |
 | Pause and resume with streamed replies | [Saving progress](../src/graphon/runtime/README.md#saving-a-graph-execution) · [Resuming an execution](../src/graphon/runtime/README.md#resuming-an-interrupted-graph-execution) |
 | Pause, abort, variable updates | [Commands](../src/graphon/engine/command/README.md) |
