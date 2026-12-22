@@ -29,6 +29,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Reading edge points from DSL | [DSL](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
+| Exception routing for one invocation | [Nodes](../src/graphon/nodes/README.md#exception-routing) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
 | Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
 | Response activation and reply ordering | [Response sessions](../ARCHITECTURE.md#response-sessions) |
