@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
+     role="group" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Branch selection and committed decisions</title>
+  <desc id="description">A node or an injected exception handler returns BranchSelectedEvent. The Engine matches the exit ID to a declared output of the current Node. Graph Execution records the decision with all matching work. An unconnected exit ends only that path. An unknown exit fails the attempt.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
+    </marker>
+    <marker id="diamond" viewBox="0 0 18 14" markerWidth="18" markerHeight="14" refX="0" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 7 L8 1.5 L16 7 L8 12.5 Z" fill="#425c6c"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; }
+    .classifier rect { fill: white; stroke: #708896; stroke-width: 1.5; }
+    .classifier.aggregate rect { fill: #e4f3f0; stroke: #286e70; stroke-width: 2; }
+    .classifier.port rect { fill: #edf2fb; stroke: #647a9c; }
+    .classifier.host rect { fill: #fff3e7; stroke: #9f7149; }
+    .classifier a:hover rect, .classifier a:focus-visible rect { stroke: #12566a; stroke-width: 3; }
+    .divider { stroke: #adbec7; }
+    .name, .role, .verb, .count { text-anchor: middle; }
+    .name { font-size: 18px; font-weight: bold; }
+    .role { font-size: 13px; fill: #456171; }
+    .member, .verb, .note-text { font-size: 14px; }
+    .count { font-size: 12px; fill: #455d6e; }
+    .relation > path { fill: none; stroke: #425c6c; stroke-width: 1.6; stroke-linejoin: round; }
+    .dependency > path { marker-end: url(#arrow); }
+    .dependency > path { stroke-dasharray: 6 4; }
+    .composition > path { marker-start: url(#diamond); }
+    .note-paper { fill: #fffdf5; stroke: #bcae86; }
+    .fold { stroke: #bcae86; fill: none; }
+  </style>
+  <rect width="1180" height="625" fill="white"/>
+  <g class="relation dependency" data-source="node-implementation" data-target="branch-selected-event">
+    <title>Any node implementation can select an exit on completion.</title>
+    <path d="M302 89 H435"/>
+    <text class="verb" x="367" y="77">may return</text>
+  </g>
+  <g class="relation dependency" data-source="exception-handler" data-target="branch-selected-event">
+    <title>The injected handler returns the same event for a configured exception.</title>
+    <path d="M874 89 H745"/>
+    <text class="verb" x="809" y="77">on a match</text>
+  </g>
+  <g class="relation dependency" data-source="engine" data-target="branch-selected-event">
+    <title>The event belongs to one node attempt. The Engine resolves its local exit ID.</title>
+    <path d="M590 243 V139"/>
+    <text class="verb" x="647" y="197">validates</text>
+  </g>
+  <g class="relation dependency" data-source="engine" data-target="graph-execution">
+    <title>The Engine asks Graph Execution to commit one outcome for the attempt.</title>
+    <path d="M397 295 H169 V429"/>
+    <text class="verb" x="282" y="282">submits outcome</text>
+  </g>
+  <g class="relation composition" data-source="graph-execution" data-target="node-execution">
+    <title>Graph Execution appends one Node Execution per committed attempt.</title>
+    <path d="M308 479 H439"/>
+    <text class="verb" x="373" y="467">appends</text>
+    <text class="count" x="323" y="497">1</text>
+    <text class="count" x="422" y="497">0..*</text>
+  </g>
+  <g class="relation composition" data-source="node-execution" data-target="branch-decision">
+    <title>A completed attempt records at most one validated choice, regardless of node role.</title>
+    <path d="M710 479 H874"/>
+    <text class="verb" x="793" y="467">records</text>
+    <text class="count" x="725" y="497">1</text>
+    <text class="count" x="850" y="497">0..1</text>
+  </g>
+  <g id="node-implementation" class="classifier" transform="translate(28 31)">
+    <title>Node implementation — «Domain Service»</title>
+    <a href="../../src/graphon/nodes/README.md#branch" aria-label="Selection by any node">
+      <rect width="274" height="119"/>
+      <text class="role" x="137" y="20">«Domain Service»</text>
+      <text class="name" x="137" y="43">Node implementation</text>
+      <path class="divider" d="M0 55 H274"/>
+      <text class="member" x="12" y="77">any node role</text>
+      <text class="member" x="12" y="96">e.g. a downstream IF-ELSE node</text>
+    </a>
+  </g>
+  <g id="branch-selected-event" class="classifier port" transform="translate(435 31)">
+    <title>BranchSelectedEvent — «Node Event»</title>
+    <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelectedEvent">
+      <rect width="310" height="108"/>
+      <text class="role" x="155" y="20">«Node Event»</text>
+      <text class="name" x="155" y="43">BranchSelectedEvent</text>
+      <path class="divider" d="M0 55 H310"/>
+      <text class="member" x="12" y="77">exit_id : opaque output ID</text>
+      <text class="member" x="12" y="96">one choice for this attempt</text>
+    </a>
+  </g>
+  <g id="exception-handler" class="classifier host" transform="translate(874 31)">
+    <title>Exception handler — «Injected Policy»</title>
+    <a href="../../src/graphon/protocols/README.md#exception-routing" aria-label="Exception routing">
+      <rect width="280" height="119"/>
+      <text class="role" x="140" y="20">«Injected Policy»</text>
+      <text class="name" x="140" y="43">Exception handler</text>
+      <path class="divider" d="M0 55 H280"/>
+      <text class="member" x="12" y="77">wraps one invocation</text>
+      <text class="member" x="12" y="96">propagates unmatched exceptions</text>
+    </a>
+  </g>
+  <g id="engine" class="classifier" transform="translate(397 243)">
+    <title>Engine — «Application Service»</title>
+    <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Selection validation">
+      <rect width="386" height="106"/>
+      <text class="role" x="193" y="20">«Application Service»</text>
+      <text class="name" x="193" y="43">Engine</text>
+      <path class="divider" d="M0 55 H386"/>
+      <text class="member" x="12" y="77">match exit_id to an output Point.id</text>
+      <text class="member" x="12" y="96">check exit ID and number of selections</text>
+    </a>
+  </g>
+  <g class="uml-note">
+    <path class="note-paper" d="M834 234 h308 l12 12 v90 h-320 Z"/>
+    <path class="fold" d="M1142 234 v12 h12"/>
+    <text class="note-text" x="846" y="257">A selected exit enables all its edges.</text>
+    <text class="note-text" x="846" y="277">With no edges, only that path ends.</text>
+    <text class="note-text" x="846" y="297">The Engine never picks a fallback</text>
+    <text class="note-text" x="846" y="317">or interprets conditions.</text>
+  </g>
+  <g id="graph-execution" class="classifier aggregate" transform="translate(29 429)">
+    <title>Graph Execution — «Entity, Aggregate Root»</title>
+    <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
+      <rect width="279" height="101"/>
+      <text class="role" x="139.5" y="20">«Entity, Aggregate Root»</text>
+      <text class="name" x="139.5" y="43">Graph Execution</text>
+      <path class="divider" d="M0 55 H279"/>
+      <text class="member" x="12" y="77">commitOutcome(work, outcome)</text>
+    </a>
+  </g>
+  <g id="node-execution" class="classifier" transform="translate(439 429)">
+    <title>Node Execution — «Value Object»</title>
+    <a href="../../src/graphon/engine/README.md#node-execution" aria-label="Node Execution design">
+      <rect width="271" height="101"/>
+      <text class="role" x="135.5" y="20">«Value Object»</text>
+      <text class="name" x="135.5" y="43">Node Execution</text>
+      <path class="divider" d="M0 55 H271"/>
+      <text class="member" x="12" y="77">frame ID, node ID, outcome</text>
+    </a>
+  </g>
+  <g id="branch-decision" class="classifier" transform="translate(874 429)">
+    <title>Branch Decision — «Value Object»</title>
+    <a href="../../src/graphon/engine/README.md#branch-decision" aria-label="Branch Decision design">
+      <rect width="280" height="101"/>
+      <text class="role" x="140" y="20">«Value Object»</text>
+      <text class="name" x="140" y="43">Branch Decision</text>
+      <path class="divider" d="M0 55 H280"/>
+      <text class="member" x="12" y="77">selected source : Point</text>
+    </a>
+  </g>
+  <g class="uml-note">
+    <path class="note-paper" d="M29 546 h1113 l12 12 v50 h-1125 Z"/>
+    <path class="fold" d="M1142 546 v12 h12"/>
+    <text class="note-text" x="41" y="569">Graph Execution commits the choice and all matching work together, even when there is no work. Resume uses the recorded choice.</text>
+    <text class="note-text" x="41" y="589">An invalid choice or unhandled exception fails the attempt without selecting an exit. A retry is a new attempt.</text>
+  </g>
+</svg>

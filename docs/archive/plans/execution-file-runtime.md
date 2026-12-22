@@ -44,7 +44,7 @@ and Slim LLMs ownership of their clients and tokenizer caches.
   delivery. Do not attach adapters to shared File objects or persist credentials.
 - Existing injected HTTP clients and node-specific file ports keep their roles.
 
-The [architecture invariant](../../../ARCHITECTURE.md#state-and-execution-invariants)
+The [integration guide](../../development.md#integrate-host-services)
 describes execution ownership and host file scopes.
 
 ## Validation and outcome

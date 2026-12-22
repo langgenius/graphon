@@ -1,0 +1,361 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1482" viewBox="0 0 1240 1482" role="img" aria-labelledby="title description">
+  <title id="title">Review and merge order for Graphon</title>
+  <desc id="description">G1, G2, G3, D1, V1, V2, V3 and B1 are on main. Six drafts can proceed independently. Graph #495 enables DSL #497, Graph Execution #499 and Graph #505. Variables #496 supplies declarations for Variable Pool #503 and precedes file references #502 for review order. Nodes #504 uses the selection event from #498. Solid arrows show prerequisites, dashed arrows show review order. Conversion never gates loading. Dispatch needs E2.1 and R2. Retire built-in IF-ELSE only after the downstream replacement runs through E3.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#34566d"/>
+    </marker>
+    <marker id="order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#896320"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #16354b; }
+      .heading { font-size: 31px; font-weight: 700; }
+      .legend { font-size: 18px; font-weight: 600; }
+      .guide { font-size: 18px; fill: #425d70; }
+      .step { fill: #fff; stroke: #7995a8; stroke-width: 1.8; }
+      .merged { fill: #dbf6eb; stroke: #007454; stroke-width: 2.4; }
+      .active { fill: #e1eeff; stroke: #165cba; stroke-width: 2.8; }
+      .host { fill: #fff2dd; stroke: #aa6116; stroke-width: 2.2; }
+      .id { font-size: 18px; font-weight: 700; fill: #416580; }
+      .merged-id { fill: #005a40; font-size: 19px; font-weight: 700; }
+      .active-id { fill: #114c9c; font-size: 23px; font-weight: 700; }
+      .host-id { fill: #8c4706; font-size: 18px; font-weight: 700; }
+      .module { font-size: 21px; font-weight: 700; }
+      .label { font-size: 20px; }
+      .needs { fill: none; stroke: #34566d; stroke-width: 2.6; marker-end: url(#arrow); }
+      .sequence { fill: none; stroke: #896320; stroke-width: 2.6; stroke-dasharray: 7 5; marker-end: url(#order); }
+    </style>
+  </defs>
+  <rect width="1240" height="1482" fill="#fff"/>
+  <rect x="0" y="486" width="1240" height="996" fill="#f4f8fb"/>
+  <text class="heading" x="24" y="40">Review and merge order</text>
+  <text class="guide" x="24" y="73">Six changes can proceed independently.</text>
+  <rect class="merged" x="480" y="22" width="23" height="18" rx="4"/>
+  <text class="legend" x="513" y="38">Merged</text>
+  <rect class="active" x="606" y="22" width="23" height="18" rx="4"/>
+  <text class="legend" x="639" y="38">Independent review</text>
+  <rect class="step" x="904" y="22" width="23" height="18" rx="4"/>
+  <text class="legend" x="937" y="38">Planned</text>
+  <rect class="host" x="1040" y="22" width="23" height="18" rx="4"/>
+  <text class="legend" x="1073" y="38">Downstream</text>
+  <path class="needs" d="M480 67 H529"/>
+  <text class="legend" x="540" y="73">Prerequisite</text>
+  <path class="sequence" d="M870 67 H919"/>
+  <text class="legend" x="930" y="73">Same-module review order</text>
+  <text class="legend" x="788" y="153">Point identity and output selection</text>
+  <text class="guide" x="788" y="185">#497 and #499 can use Point.id from #495.</text>
+  <text class="guide" x="788" y="211">Neither depends on point roles in #505.</text>
+  <text class="guide" x="788" y="237">Runtime selections still use exit_id.</text>
+  <text class="legend" x="22" y="1254">Conversion is optional</text>
+  <text class="guide" x="22" y="1284">C4 needs the downstream binding format.</text>
+  <text class="guide" x="22" y="1314">Loading and execution need no converter.</text>
+  <path class="needs" data-from="V1" data-to="V2" d="M132 180 V212"/>
+  <path class="needs" data-from="V2" data-to="V3" d="M132 292 V342"/>
+  <path class="needs" data-from="G1" data-to="G2" d="M620 180 V212"/>
+  <path class="needs" data-from="G1" data-to="D1" d="M520 141 H376 V212"/>
+  <path class="needs" data-from="D1" data-to="D2" d="M376 292 V342"/>
+  <path class="needs" data-from="G2" data-to="D2" d="M560 292 V316 H441 V342"/>
+  <path class="needs" data-from="G2" data-to="G3" d="M620 292 V342"/>
+  <path class="needs" data-from="G3" data-to="D2" d="M513 405 H486"/>
+  <path class="needs" data-from="G3" data-to="R1" d="M682 346 V316 H734 C734 305 750 305 750 316 H1108 V342"/>
+  <path class="needs" data-from="V3" data-to="P1" d="M110 466 V548"/>
+  <path class="sequence" data-from="V3" data-to="V4" d="M186 466 V530 H278 V548"/>
+  <path class="needs" data-from="P1" data-to="P2" d="M110 644 V684"/>
+  <path class="needs" data-from="P2" data-to="P3" d="M110 780 V820"/>
+  <path class="needs" data-from="P3" data-to="P4" d="M110 916 V956"/>
+  <path class="needs" data-from="D2" data-to="C1" d="M416 665 H314 V684"/>
+  <path class="needs" data-from="C1" data-to="C2" d="M314 780 V820"/>
+  <path class="sequence" data-from="C2" data-to="C3" d="M314 916 V956"/>
+  <path class="needs" data-from="R1" data-to="R2" d="M1108 466 V548"/>
+  <path class="needs" data-from="B1" data-to="N1" d="M950 466 V508 H1028 V655 H1100 V709"/>
+  <path class="needs" data-from="G2" data-to="E2" d="M720 253 H742 V506 H824 V809 H834"/>
+  <path class="needs" data-from="V3" data-to="G5" d="M241 405 H254 V501 H377 C377 490 393 490 393 501 H442 C442 490 458 490 458 501 H620 V1141 H630"/>
+  <path class="sequence" data-from="D2" data-to="D3" d="M450 466 V530 H518 V820"/>
+  <path class="needs" data-from="D2" data-to="D4" d="M385 466 V530 H416 V1209 H465 V1228"/>
+  <path class="needs" data-from="D3" data-to="D4" d="M518 916 V1228"/>
+  <path class="needs" data-from="D4" data-to="D5" d="M518 1324 V1364"/>
+  <path class="needs" data-from="D5" data-to="D6" d="M609 1413 H630"/>
+  <path class="sequence" data-from="C3" data-to="C4" d="M314 1052 V1092"/>
+  <path class="needs" data-from="G3" data-to="G3.1" d="M647 466 V527 H682 V548"/>
+  <path class="needs" data-from="G3.1" data-to="G4" d="M722 644 V684"/>
+  <path class="needs" data-from="G4" data-to="G4.1" d="M722 780 V820"/>
+  <path class="needs" data-from="G4.1" data-to="G4.2" d="M722 916 V956"/>
+  <path class="needs" data-from="G4.2" data-to="G5" d="M722 1052 V1092"/>
+  <path class="needs" data-from="G5" data-to="D4" d="M722 1188 V1209 H573 V1228"/>
+  <path class="needs" data-from="G3.1" data-to="E1" d="M813 574 H816 C816 563 832 563 832 574 H880 V594"/>
+  <path class="needs" data-from="B1" data-to="E1" d="M915 466 V594"/>
+  <path class="needs" data-from="E1" data-to="E2" d="M926 690 V760"/>
+  <path class="needs" data-from="E2" data-to="E2.1" d="M926 856 V956"/>
+  <path class="needs" data-from="G4.2" data-to="E2.1" d="M813 1005 H834"/>
+  <path class="needs" data-from="E2.1" data-to="E3" d="M926 1052 V1092"/>
+  <path class="needs" data-from="R2" data-to="E3" d="M1170 644 V681 H1108 C1108 670 1092 670 1092 681 H1028 V1141 H1019"/>
+  <path class="needs" data-from="N1" data-to="N2" d="M1130 805 V1228"/>
+  <path class="needs" data-from="E3" data-to="N2" d="M968 1188 V1209 H1082 V1228"/>
+  <path class="needs" data-from="E3" data-to="Host" d="M887 1188 V1228"/>
+  <path class="needs" data-from="Host" data-to="N3" d="M887 1324 V1364"/>
+  <path class="sequence" data-from="N2" data-to="N3" d="M1082 1324 V1345 H963 V1364"/>
+  <path class="needs" data-from="N2" data-to="E4" d="M1130 1324 V1364"/>
+  <circle cx="416" cy="665" r="4" fill="#34566d"/>
+  <g id="V1" transform="translate(132 141)" text-anchor="middle">
+    <title>V1 — Value types, merged in #485</title>
+    <rect class="merged" x="-98" y="-37" width="196" height="74" rx="10"/>
+    <text class="merged-id" y="-6">V1 · #485</text>
+    <text class="label" y="21">Value types</text>
+  </g>
+  <g id="V2" transform="translate(132 253)" text-anchor="middle">
+    <title>V2 — Typed values, merged in #488</title>
+    <rect class="merged" x="-98" y="-37" width="196" height="74" rx="10"/>
+    <text class="merged-id" y="-6">V2 · #488</text>
+    <text class="label" y="21">Typed values</text>
+  </g>
+  <g id="G1" transform="translate(620 141)" text-anchor="middle">
+    <title>G1 — Connection points, merged in #476</title>
+    <rect class="merged" x="-98" y="-37" width="196" height="74" rx="10"/>
+    <text class="merged-id" y="-6">G1 · #476</text>
+    <text class="label" y="21">Connection points</text>
+  </g>
+  <g id="G2" transform="translate(620 253)" text-anchor="middle">
+    <title>G2 — Edges and shared points, merged in #489</title>
+    <rect class="merged" x="-98" y="-37" width="196" height="74" rx="10"/>
+    <text class="merged-id" y="-6">G2 · #489</text>
+    <text class="label" y="21">Edges</text>
+  </g>
+  <g id="D1" transform="translate(376 253)" text-anchor="middle">
+    <title>D1 — Explicit points, merged in #490</title>
+    <rect class="merged" x="-98" y="-37" width="196" height="74" rx="10"/>
+    <text class="merged-id" y="-6">D1 · #490</text>
+    <text class="label" y="21">Explicit points</text>
+  </g>
+  <g id="V3" transform="translate(132 405)" text-anchor="middle">
+    <title>V3 — Variables: Declare a variable, merged in #496</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">V3 · #496</text>
+    <text class="module" y="12">Variables</text>
+    <text class="label" y="40">Declare a variable</text>
+  </g>
+  <g id="D2" transform="translate(376 405)" text-anchor="middle">
+    <title>D2 — DSL: Read graph edges, open PR #497</title>
+    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="active-id" y="-21">D2 · #497</text>
+    <text class="module" y="12">DSL</text>
+    <text class="label" y="40">Read graph edges</text>
+  </g>
+  <g id="G3" transform="translate(620 405)" text-anchor="middle">
+    <title>G3 — Graph: Define Node and Point identity, merged in #495</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">G3 · #495</text>
+    <text class="module" y="12">Graph</text>
+    <text class="label" y="40">Node and Point IDs</text>
+  </g>
+  <g id="B1" transform="translate(864 405)" text-anchor="middle">
+    <title>B1 — Node Events: BranchSelectedEvent, merged in #498</title>
+    <rect class="merged" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="merged-id" y="-21">B1 · #498</text>
+    <text class="module" y="12">Node Events</text>
+    <text class="label" y="40">BranchSelectedEvent</text>
+  </g>
+  <g id="R1" transform="translate(1108 405)" text-anchor="middle">
+    <title>R1 — Graph Execution: Record exit and work, open PR #499</title>
+    <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
+    <text class="active-id" y="-21">R1 · #499</text>
+    <text class="module" y="12">Graph Execution</text>
+    <text class="label" y="40">Record exit and work</text>
+  </g>
+  <g id="P1" transform="translate(110 597)" text-anchor="middle">
+    <title>P1 — Variable Pool: Bind local selectors, open PR #503</title>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-id" y="-18">P1 · #503</text>
+    <text class="module" y="9">Variable Pool</text>
+    <text class="label" y="33">Local selectors</text>
+  </g>
+  <g id="V4" transform="translate(314 597)" text-anchor="middle">
+    <title>V4 — Variables: Reference a file, open PR #502</title>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-id" y="-18">V4 · #502</text>
+    <text class="module" y="9">Variables</text>
+    <text class="label" y="33">File references</text>
+  </g>
+  <g id="G3.1" transform="translate(722 597)" text-anchor="middle">
+    <title>G3.1 — Graph: Declare input and outputs, open PR #505</title>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-id" y="-18">G3.1 · #505</text>
+    <text class="module" y="9">Graph</text>
+    <text class="label" y="33">Point roles</text>
+  </g>
+  <g id="E1" transform="translate(926 643)" text-anchor="middle">
+    <title>E1 — Engine: Validate one selection</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">E1 · Engine</text>
+    <text class="label" y="9">Validate one</text>
+    <text class="label" y="32">selection</text>
+  </g>
+  <g id="R2" transform="translate(1130 597)" text-anchor="middle">
+    <title>R2 — Graph Execution: Restore pending work</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">R2 · Execution</text>
+    <text class="label" y="9">Restore</text>
+    <text class="label" y="32">pending work</text>
+  </g>
+  <g id="P2" transform="translate(110 733)" text-anchor="middle">
+    <title>P2 — Variable Pool: Replace, clear or remove</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">P2 · Variable Pool</text>
+    <text class="label" y="9">Replace, clear</text>
+    <text class="label" y="32">or remove</text>
+  </g>
+  <g id="C1" transform="translate(314 733)" text-anchor="middle">
+    <title>C1 — DSL Converter: Rewrite scoped Node IDs and references</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">C1 · Converter</text>
+    <text class="label" y="9">Replace legacy</text>
+    <text class="label" y="32">Node IDs</text>
+  </g>
+  <g id="G4" transform="translate(722 733)" text-anchor="middle">
+    <title>G4 — Graph: Build a Graph aggregate</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">G4 · Graph</text>
+    <text class="label" y="9">Build a Graph</text>
+    <text class="label" y="32">aggregate</text>
+  </g>
+  <g id="E2" transform="translate(926 809)" text-anchor="middle">
+    <title>E2 — Engine: Resolve matching work</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">E2 · Engine</text>
+    <text class="label" y="9">Resolve matching</text>
+    <text class="label" y="32">work</text>
+  </g>
+  <g id="N1" transform="translate(1130 758)" text-anchor="middle">
+    <title>N1 — Nodes: Wrap an invocation, open PR #504</title>
+    <rect class="active" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="active-id" y="-18">N1 · #504</text>
+    <text class="module" y="9">Nodes</text>
+    <text class="label" y="33">Wrap invocation</text>
+  </g>
+  <g id="P3" transform="translate(110 869)" text-anchor="middle">
+    <title>P3 — Variable Pool: Resolve nested scopes</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">P3 · Variable Pool</text>
+    <text class="label" y="9">Resolve nested</text>
+    <text class="label" y="32">scopes</text>
+  </g>
+  <g id="C2" transform="translate(314 869)" text-anchor="middle">
+    <title>C2 — DSL Converter: Convert explicit handles</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">C2 · Converter</text>
+    <text class="label" y="9">Convert explicit</text>
+    <text class="label" y="32">handles</text>
+  </g>
+  <g id="D3" transform="translate(518 869)" text-anchor="middle">
+    <title>D3 — DSL: Select one start</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">D3 · DSL</text>
+    <text class="label" y="9">Select one</text>
+    <text class="label" y="32">start</text>
+  </g>
+  <g id="G4.1" transform="translate(722 869)" text-anchor="middle">
+    <title>G4.1 — Graph: Assemble the Graph Package</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">G4.1 · Graph</text>
+    <text class="label" y="9">Assemble the</text>
+    <text class="label" y="32">Graph Package</text>
+  </g>
+  <g id="P4" transform="translate(110 1005)" text-anchor="middle">
+    <title>P4 — Variable Pool: Assign to the nearest owner</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">P4 · Variable Pool</text>
+    <text class="label" y="9">Assign to the</text>
+    <text class="label" y="32">nearest owner</text>
+  </g>
+  <g id="C3" transform="translate(314 1005)" text-anchor="middle">
+    <title>C3 — DSL Converter: Convert output declarations</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">C3 · Converter</text>
+    <text class="label" y="9">Convert output</text>
+    <text class="label" y="32">declarations</text>
+  </g>
+  <g id="G4.2" transform="translate(722 1005)" text-anchor="middle">
+    <title>G4.2 — Graph: Finalize the package</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">G4.2 · Graph</text>
+    <text class="label" y="9">Finalize the</text>
+    <text class="label" y="32">package</text>
+  </g>
+  <g id="E2.1" transform="translate(926 1005)" text-anchor="middle">
+    <title>E2.1 — Engine: Bind the package</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">E2.1 · Engine</text>
+    <text class="label" y="9">Bind the</text>
+    <text class="label" y="32">package</text>
+  </g>
+  <g id="C4" transform="translate(314 1141)" text-anchor="middle">
+    <title>C4 — DSL Converter: Convert legacy route bindings</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">C4 · Converter</text>
+    <text class="label" y="9">Convert legacy</text>
+    <text class="label" y="32">route bindings</text>
+  </g>
+  <g id="G5" transform="translate(722 1141)" text-anchor="middle">
+    <title>G5 — Graph: Declare inputs and outputs</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">G5 · Graph</text>
+    <text class="label" y="9">Declare inputs</text>
+    <text class="label" y="32">and outputs</text>
+  </g>
+  <g id="E3" transform="translate(926 1141)" text-anchor="middle">
+    <title>E3 — Engine: Dispatch after commit</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">E3 · Engine</text>
+    <text class="label" y="9">Dispatch</text>
+    <text class="label" y="32">after commit</text>
+  </g>
+  <g id="D4" transform="translate(518 1277)" text-anchor="middle">
+    <title>D4 — DSL: Load one graph as a package</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">D4 · DSL</text>
+    <text class="label" y="9">Load one graph</text>
+    <text class="label" y="32">as a package</text>
+  </g>
+  <g id="Host" transform="translate(887 1277)" text-anchor="middle">
+    <title>Downstream: Bind IF-ELSE outside core</title>
+    <rect class="host" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="host-id" y="-18">Downstream</text>
+    <text class="label" y="9">Bind IF-ELSE</text>
+    <text class="label" y="32">outside core</text>
+  </g>
+  <g id="N2" transform="translate(1130 1277)" text-anchor="middle">
+    <title>N2 — Nodes: Inject a handler</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">N2 · Nodes</text>
+    <text class="label" y="9">Inject a</text>
+    <text class="label" y="32">handler</text>
+  </g>
+  <g id="D5" transform="translate(518 1413)" text-anchor="middle">
+    <title>D5 — DSL: Partition nested scopes</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">D5 · DSL</text>
+    <text class="label" y="9">Partition nested</text>
+    <text class="label" y="32">scopes</text>
+  </g>
+  <g id="D6" transform="translate(722 1413)" text-anchor="middle">
+    <title>D6 — DSL: Load multiple graphs</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">D6 · DSL</text>
+    <text class="label" y="9">Load multiple</text>
+    <text class="label" y="32">graphs</text>
+  </g>
+  <g id="N3" transform="translate(926 1413)" text-anchor="middle">
+    <title>N3 — Nodes: Retire built-in IF-ELSE</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">N3 · Nodes</text>
+    <text class="label" y="9">Retire built-in</text>
+    <text class="label" y="32">IF-ELSE</text>
+  </g>
+  <g id="E4" transform="translate(1130 1413)" text-anchor="middle">
+    <title>E4 — Engine: Retire failure handles</title>
+    <rect class="step" x="-89" y="-45" width="178" height="90" rx="10"/>
+    <text class="id" y="-18">E4 · Engine</text>
+    <text class="label" y="9">Retire failure</text>
+    <text class="label" y="32">handles</text>
+  </g>
+</svg>

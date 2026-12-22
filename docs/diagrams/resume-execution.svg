@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="877" viewBox="0 0 1120 877"
+     role="group" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Resuming an interrupted Graph Execution</title>
+  <desc id="description">The Engine receives InputRequired while preparing a message. The host saves the open request and its resume point before notifying the editor. The editor submits revised text. The host loads the waiting execution, submits the response once and saves. Graph Execution assigns the declared text variable, marks the request Submitted and makes the original work ready together. The host restores the exact original Graph Package before constructing the Engine. A replacement Engine continues the same step, which reads the value from its frame. Delivery uses the edited message.</desc>
+  <defs>
+    <marker id="call" viewBox="0 0 10 10" markerWidth="9" markerHeight="9" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#425c6c"/>
+    </marker>
+    <marker id="return" viewBox="0 0 11 12" markerWidth="10" markerHeight="12" refX="9" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1 L9 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #20394a; text-anchor: middle; }
+    .name { font-size: 17px; font-weight: bold; }
+    .role { font-size: 13px; fill: #456171; }
+    .label { font-size: 15px; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round; }
+    .command { fill: #205f61; font-weight: bold; }
+    .note { fill: #f1f8f7; stroke: #66908d; stroke-width: 1.2; }
+    .note-text { font-size: 14px; }
+    .participant rect { fill: #f7fafb; stroke: #708896; stroke-width: 1.5; }
+    .aggregate rect { fill: #e4f3f0; stroke: #286e70; stroke-width: 2; }
+    .participant a:hover rect, .participant a:focus-visible rect { stroke: #12566a; stroke-width: 3; }
+    .actor { stroke: #425c6c; stroke-width: 1.8; fill: none; }
+    .lifeline { fill: none; stroke: #82959e; stroke-dasharray: 5 5; }
+    .message, .reply, .create { fill: none; stroke: #425c6c; stroke-width: 1.6; }
+    .message { marker-end: url(#call); }
+    .reply, .create { stroke-dasharray: 6 4; marker-end: url(#return); }
+  </style>
+  <rect width="1120" height="877" fill="white"/>
+
+  <g id="editor">
+    <circle class="actor" cx="57" cy="24" r="7"/>
+    <path class="actor" d="M57 31 V48 M43 36 H71 M57 48 l-10 12 M57 48 l10 12"/>
+    <text class="name" x="57" y="81">Editor</text>
+  </g>
+  <g id="host">
+    <circle class="actor" cx="265" cy="24" r="7"/>
+    <path class="actor" d="M265 31 V48 M251 36 H279 M265 48 l-10 12 M265 48 l10 12"/>
+    <text class="name" x="265" y="81">Host</text>
+  </g>
+  <g id="original-engine" class="participant">
+    <a href="../../src/graphon/engine/README.md#engine" aria-label="Original Engine design">
+      <rect x="375" y="19" width="184" height="58" rx="3"/>
+      <text class="role" x="467" y="41">«Application Service»</text>
+      <text class="name" x="467" y="64">Original Engine</text>
+    </a>
+  </g>
+  <g id="graph-execution" class="participant aggregate">
+    <a href="../../src/graphon/engine/README.md#graph-execution" aria-label="Graph Execution design">
+      <rect x="593" y="19" width="184" height="58" rx="3"/>
+      <text class="role" x="685" y="41">«Entity, Aggregate Root»</text>
+      <text class="name" x="685" y="64">Graph Execution</text>
+    </a>
+  </g>
+  <g id="host-storage" class="participant">
+    <a href="../../src/graphon/runtime/README.md#saving-a-graph-execution" aria-label="Host storage contract">
+      <rect x="810" y="19" width="152" height="58" rx="3"/>
+      <text class="role" x="886" y="41">«Infrastructure»</text>
+      <text class="name" x="886" y="64">Host storage</text>
+    </a>
+  </g>
+  <g class="lifeline">
+    <path d="M57 88 V281 M265 88 V861 M467 78 V241 M685 78 V861 M886 78 V861 M1010 572 V861"/>
+  </g>
+  <g>
+    <text class="label" x="576" y="106">Declare [compose, text] and open the request</text>
+    <path class="message" d="M467 114 H685"/>
+    <text class="label" x="575" y="138">Save the execution before asking for input</text>
+    <path class="message" d="M265 146 H886"/>
+    <text class="label" x="366" y="171">InputRequested</text>
+    <path class="reply" d="M467 179 H265"/>
+    <text class="label" x="161" y="203">Ask for the final text</text>
+    <path class="message" d="M265 211 H57"/>
+    <text class="label" x="366" y="232">run() returns Waiting</text>
+    <path class="reply" d="M467 241 H265"/>
+    <text class="label" x="572" y="246">All remaining paths wait</text>
+  </g>
+  <g class="uml-note">
+    <path d="M467 179 H710" fill="none" stroke="#82959e" stroke-dasharray="4 4"/>
+    <path class="note note-paper" d="M710 159 H1027 L1041 173 V215 H710 Z M1027 159 V173 H1041"/>
+    <text class="note-text" x="875" y="182">Execution ID, request ID, fields and context.</text>
+    <text class="note-text" x="875" y="202">The same IDs survive restart.</text>
+  </g>
+  <g>
+    <text class="label" x="161" y="269">Submit revised text</text>
+    <path class="message" d="M57 277 H265"/>
+    <text class="label" x="575" y="303">load(executionId)</text>
+    <path class="message" d="M265 311 H886"/>
+    <text class="label" x="575" y="337">Open request, resume point and text declared with None</text>
+    <path class="reply" d="M886 345 H265"/>
+    <text class="label command" x="475" y="374">submitInput(inputRequestId, {text: revisedText})</text>
+    <path class="message" d="M265 382 H685"/>
+    <text class="label" x="478" y="409">Assign Some(revisedText) and mark the request Submitted</text>
+    <path class="message" d="M685 396 h28 v17 h-28"/>
+    <text class="label" x="475" y="440">Only the interrupted work becomes ready</text>
+    <path class="reply" d="M685 448 H265"/>
+    <text class="label" x="575" y="474">save(updated execution)</text>
+    <path class="message" d="M265 482 H886"/>
+    <text class="label" x="575" y="504">Restore this execution’s original Graph Package</text>
+    <path class="message" d="M265 512 H886"/>
+    <text class="label" x="584" y="534">«create» Engine(package, execution)</text>
+    <path class="create" d="M265 542 H916"/>
+  </g>
+  <g id="replacement-engine" class="participant" transform="translate(0 23)">
+    <a href="../../src/graphon/engine/README.md#engine" aria-label="Replacement Engine design">
+      <rect x="916" y="490" width="188" height="59" rx="3"/>
+      <text class="role" x="1010" y="512">«Application Service»</text>
+      <text class="name" x="1010" y="535">Replacement Engine</text>
+    </a>
+  </g>
+  <g>
+    <text class="label" x="637" y="572">run()</text>
+    <path class="message" d="M265 580 H1010"/>
+    <text class="label" x="865" y="625">Check bindings and registered node types</text>
+    <path class="message" d="M1010 613 h28 v17 h-28"/>
+    <text class="label" x="847" y="651">Load the work ready to continue</text>
+    <path class="message" d="M1010 659 H685"/>
+    <text class="label" x="847" y="682">Saved resume point and original frame</text>
+    <path class="reply" d="M685 690 H1010"/>
+    <text class="label command" x="857" y="714">Resume and read [compose, text]</text>
+    <path class="message" d="M1010 702 h28 v17 h-28"/>
+    <text class="label" x="847" y="740">Commit the message and queue delivery</text>
+    <path class="message" d="M1010 748 H685"/>
+    <text class="label" x="921" y="773">Deliver the revised text</text>
+    <path class="message" d="M1010 761 h28 v17 h-28"/>
+    <text class="label" x="847" y="799">Commit delivery and finish the run</text>
+    <path class="message" d="M1010 807 H685"/>
+    <text class="label" x="637" y="841">Delivery result for the original execution ID</text>
+    <path class="reply" d="M1010 849 H265"/>
+  </g>
+</svg>

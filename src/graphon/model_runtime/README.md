@@ -1,61 +1,54 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-21T19:29:43Z"
 -->
 # Model Runtime
 
-This package defines provider schemas, credential validation, capability-specific
-runtime contracts, and model wrappers. Host applications supply concrete runtime
-adapters; any provider-selection or credential UI belongs to the host.
+## Target design
 
-For graph-facing nodes, use the
-[host integration guide](../../../docs/development.md#integrate-host-services).
+### Model capabilities
 
-## Choose a runtime surface
+A node depends on the capability it needs, not the provider that supplies
+it. The host can change providers or credentials without changing a graph.
+Model Runtime stays usable outside the executor because it neither resolves
+graph variables nor decides what a model response means for the run.
 
-Use [ModelProviderFactory](model_providers/model_provider_factory.py) with an
-adapter that implements [ModelProviderRuntime](protocols/provider_runtime.py)
-to discover providers, validate credentials, and look up model schemas. To
-invoke a model, use its [model wrapper](model_providers/) and implement its
-[capability protocol](protocols/) in your adapter. Each capability protocol
-extends `ModelProviderRuntime`. [ModelRuntime](protocols/runtime.py) combines
-all model capability protocols.
-[Entities](entities/) describe model parameters and credential forms for host UIs. The
-[model dispatch tests](../../../tests/model_runtime/test_model_dispatch.py)
-verify that provider discovery and individual capabilities remain independent.
+```mermaid
+classDiagram
+    direction LR
+    accTitle: A model capability separates the caller from the provider
+    class Caller["Node implementation"] {
+        <<Domain Service>>
+    }
+    class Capability["Model capability"] {
+        <<Port>>
+    }
+    class Adapter["Provider adapter"] {
+        <<Host Adapter>>
+    }
+    class Result["Model result"] {
+        <<Value Object>>
+    }
+    Caller ..> Capability : requests
+    Adapter ..|> Capability
+    Capability ..> Result : returns
+```
 
-## Preserve provider message state
+### Language model
 
-Use `opaque_body` on [assistant messages and content items](entities/message_entities.py)
-for JSON-serializable provider state, such as signatures or encrypted reasoning.
-The adapter owns its meaning; `None` means no state, and any other value keeps
-an assistant message nonempty. See the
-[message tests](../../../tests/model_runtime/test_message_entities.py).
+Streaming changes when content becomes available, not the meaning of a
+model turn. Preserve content order, tool calls, usage and [provider state](../../../docs/development.md#model-adapters)
+in both modes. Even a turn with no visible text can carry state the
+provider needs on the next turn.
 
-Emit the complete message-level `opaque_body` when it changes. The assembled
-result uses the latest non-`None` value and preserves content block order.
-See the [model dispatch tests](../../../tests/model_runtime/test_model_dispatch.py)
-and [SlimLLM tests](../../../tests/dsl/test_slim_llm.py).
-
-In [`LLMResultChunkDelta`](entities/llm_entities.py), `message.tool_calls` carries
-argument snapshots and fragments. A nonempty function name marks a snapshot
-that replaces that call's arguments. An empty function name marks a fragment to
-append. A fragment with an empty `id` goes to the most recently created call.
-Include the call ID on each fragment when calls are interleaved. See the
-[tool call merging tests](../../../tests/model_runtime/test_large_language_model_tool_calls.py)
-for normalization and ordering.
-
-When using callbacks with `LargeLanguageModel.invoke()`, consume the stream to
-completion so `on_after_invoke` receives the assembled result. If iteration
-fails, `on_invoke_error` receives the original exception. See the
-[callback tests](../../../tests/model_runtime/test_model_dispatch.py).
-
-To display chunks and retain a result, create one
-[`LLMResultAccumulator`](model_providers/base/large_language_model.py) per
-invocation and call `consume(chunk)` as chunks arrive. After consuming the stream,
-call `to_result(model=..., prompt_messages=...)` and use the returned `message`
-for replay or persistence. See the
-[assistant message JSON round-trip test](../../../tests/model_runtime/test_llm_result_accumulator.py).
-
-[Prompt filtering](../nodes/llm/llm_utils.py) preserves state on supported blocks
-and assistant messages with state but no content; see the
-[prompt tests](../../../tests/nodes/llm/test_llm_utils.py).
+```mermaid
+classDiagram
+    direction LR
+    accTitle: Two delivery modes represent the same turn
+    class Turn["Model turn"] {
+        <<Value Object>>
+    }
+    class Complete["Complete response"]
+    class Stream["Ordered chunks"]
+    Complete ..> Turn : represents
+    Stream ..> Turn : assembles into
+```

@@ -1,12 +1,11 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-18T13:01:12Z"
 -->
 # Technical debt
 
-Unresolved work only. These proposals are not accepted architecture policy or
-assigned tasks. Current behavior and boundaries live in
-[Architecture](../ARCHITECTURE.md); contributor workflow lives in
-[CONTRIBUTING.md](../CONTRIBUTING.md). Follow the
+These proposals track unresolved work. See the [domain map](architecture.md)
+for the target design, the [development guide](development.md) for current
+behavior and [CONTRIBUTING.md](../CONTRIBUTING.md) for the contributor workflow. Follow the
 [completion and archive rules](maintenance.md#archive-completed-work) when an
 item is resolved.
 
