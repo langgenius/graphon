@@ -16,15 +16,19 @@ for both normal choices and handled exceptions.
 
 ## Review and merge order
 
-[![Review and merge order. V3 Variables #496, D2 DSL #497, G3 Graph #495, B1 Node Events #498 and R1 Graph Execution #499 have no outstanding prerequisites.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
+[![Review order. Graph #495, Variables #496 and Node Events #498 can proceed independently. DSL #497 and Graph Execution #499 must wait for #495 to merge into main.](../diagrams/module-rollout.svg)](../diagrams/module-rollout.svg)
 
-Only green changes have merged. The five blue PRs are open for
-independent review, not necessarily approved. Solid arrows show
-prerequisites, including the downstream IF-ELSE binding in amber.
-Dashed arrows order reviews within a module, not technical dependencies.
+**Independent open PRs:** [G3 · Graph #495](https://github.com/langgenius/graphon/pull/495),
+[V3 · Variables #496](https://github.com/langgenius/graphon/pull/496) and
+[B1 · Node Events #498](https://github.com/langgenius/graphon/pull/498).
 
-Open PRs: [V3 · Variables](https://github.com/langgenius/graphon/pull/496) · [D2 · DSL](https://github.com/langgenius/graphon/pull/497) · [G3 · Graph](https://github.com/langgenius/graphon/pull/495) · [B1 · Node Events](https://github.com/langgenius/graphon/pull/498) · [R1 · Graph Execution](https://github.com/langgenius/graphon/pull/499).
-Unchecked items describe intended scope, not landed behavior.
+**Wait for #495 to merge into `main`:** [D2 · DSL #497](https://github.com/langgenius/graphon/pull/497)
+and [R1 · Graph Execution #499](https://github.com/langgenius/graphon/pull/499).
+After the merge, rebase each branch onto the updated `origin/main` before
+changing `point.exit_id` to `point.id`. Neither PR needs the other or G3.1.
+
+Green marks merged changes. Solid arrows show prerequisites. Dashed arrows
+order reviews within a module. Unchecked items describe intended scope.
 
 ## How to take the next change
 
@@ -75,15 +79,18 @@ its types.
 - [x] **G2 — Connect points with edges.** [#489](https://github.com/langgenius/graphon/pull/489)
   added [structural edges](../../src/graphon/graph/README.md#edges-between-points)
   and checks for graph-local edge IDs and shared points.
-- [ ] **G3 — Give a Node an identity.** Use a stable UUIDv4 `Node.id`
-  and an open `Node.type`. Compare only IDs. Allow build-time edits to
-  configuration, type, `version` and `ref_graph_id`. The last two default
-  to `""`. Do not add a temporary undifferentiated collection of points.
-- [ ] **G3.1 — Declare point roles.** Use the same [Point](../../src/graphon/nodes/README.md#edges-and-points)
+- [ ] **G3 — Define Node and Point identity.** Compare Nodes by their
+  stable UUIDv4 `Node.id` alone. Allow build-time edits to the open
+  `Node.type`, configuration, `version` and `ref_graph_id`. The last two
+  default to `""`. Leave point declarations to G3.1.
+  **Breaking change in #495:** rename `Point.exit_id` to `Point.id` and
+  the constructor keyword from `exit_id` to `id`, with no alias. A Point
+  can be an input or an output, so its identifier must not imply direction.
+  Keep `Point.node_id` as the owner, the positional argument order,
+  equality by `(node_id, id)` and the `[node_id, point_id]` wire format.
+- [ ] **G3.1 — Declare point roles.** After G3, use the same [Point](../../src/graphon/nodes/README.md#edges-and-points)
   for `Node.input` (at most one) and `Node.outputs` (zero or more).
-  Rename the point's own identifier to `Point.id`. Keep `Point.node_id`
-  and the two-element wire format. Preserve existing readers during the
-  transition. Reject foreign and duplicate declarations across both roles.
+  Reject foreign and duplicate declarations across both roles.
 - [ ] **G4 — Build one Graph aggregate.** Compare by `Graph.id` alone.
   Validate G2 edges against G3.1 declarations. Reject duplicate Node IDs,
   unknown or reversed endpoints, cross-graph edges and cycles. Require
@@ -106,11 +113,11 @@ its types.
 - [x] **D1 — Read explicit points.** [#490](https://github.com/langgenius/graphon/pull/490)
   added [`read_edge_points`](../../src/graphon/dsl/README.md#edge-points)
   for explicit pairs and legacy node IDs with handles.
-- [ ] **D2 — Read graph edges.** Build `graphon.dsl.read_edges` on D1 and G2.
-  Require two `[node_id, point_id]` pairs with UUIDv4 Node IDs. Reject
-  handles, even matching ones. Preserve shared points and default only
-  a missing edge ID. Keep the existing dual-format reader separate.
-  No dependency on G3.
+- [ ] **D2 — Read graph edges.** Build `graphon.dsl.read_edges` on D1,
+  G2 and G3. Reserve `Point.id` from both ends before defaulting a missing
+  edge ID. Require two `[node_id, point_id]` pairs with UUIDv4 Node IDs.
+  Reject handles, even matching ones. Preserve shared points and keep
+  the existing dual-format reader separate.
 - [ ] **D3 — Select one start.** Keep the reachable subgraph of one
   [local start](../../src/graphon/engine/README.md#entry-selection).
   Retain shared successors and reject dangling bindings.
@@ -159,9 +166,12 @@ the package binding (E2.1) and recovery of committed work (R2).
 
 #### Graph Execution
 
-- [ ] **R1 — Commit the choice.** Record a [Branch Decision](../../src/graphon/engine/README.md#branch-decision)
+- [ ] **R1 — Commit the choice.** After G3, record a [Branch Decision](../../src/graphon/engine/README.md#branch-decision)
   on one attempt with its pending work, including an empty work set.
-  Store the resolved G1 Point, not a B1 event or a package.
+  For a selected output, record `(node_id, exit_id)` on the attempt.
+  Pass `source.id` as the runtime `exit_id` parameter. Keep
+  `NodeAttempt.exit_id` and `BranchSelectedEvent.exit_id` unchanged.
+  R1 does not import the B1 event or store a package.
 - [ ] **R2 — Restore pending work.** Save and reload that outcome. A
   committed choice cannot be evaluated again on resume.
 
