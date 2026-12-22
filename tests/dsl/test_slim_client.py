@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+import json
 from collections.abc import Generator, Mapping
 from pathlib import Path
 from typing import Any
@@ -235,6 +237,54 @@ def test_slim_extract_preserves_unstructured_process_errors(
     assert exc_info.value.code is None
     assert exc_info.value.stage is None
     assert exc_info.value.return_code == 1
+
+
+def test_remote_slim_invoke_sends_run_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    written: list[str] = []
+
+    class _Stdin(io.StringIO):
+        def close(self) -> None:
+            written.append(self.getvalue())
+            super().close()
+
+    class _Process:
+        stdin = _Stdin()
+        stdout = iter(['{"event":"done"}\n'])
+
+        def wait(self) -> int:
+            return 0
+
+    def popen_stub(*args: Any, **kwargs: Any) -> _Process:
+        _ = args, kwargs
+        return _Process()
+
+    monkeypatch.setattr(slim_client_module.subprocess, "Popen", popen_stub)
+    client = SlimClient(
+        config=SlimClientConfig(
+            folder=tmp_path,
+            mode="remote",
+            daemon_addr="http://daemon.test",
+            daemon_key="secret",
+            tenant_id="11111111-1111-4111-8111-111111111111",
+            user_id="synthetic-session-a",
+        ),
+        binary_path="slim",
+    )
+
+    list(
+        client.invoke_chunks(
+            plugin_id="plugin", action="invoke_tool", data={"tool": "t"}
+        )
+    )
+
+    assert json.loads(written[0]) == {
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "user_id": "synthetic-session-a",
+        "data": {"tool": "t"},
+    }
 
 
 def test_local_slim_client_keeps_raw_payloads(tmp_path: Path) -> None:
