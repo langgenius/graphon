@@ -147,6 +147,13 @@ execution ID, selector, and `is_final` value. See the
 [response filter tests](tests/engine/test_response_stream_filter.py) for stream
 references and template completion.
 
+[`NodeRunStreamChunkEvent`](src/graphon/engine_events/node.py) fields are frozen
+at construction. The [stream buffer](src/graphon/engine/filter/builtin/response_stream/template_stream.py)
+can retain forwarded chunks for checkpoints and repeated template references.
+To change display text in a downstream filter, yield
+`event.model_copy(update={"chunk": text})`. Treat nested values such as
+`selector` as read-only because the copy shares them with the source.
+
 Answer renders missing references as empty text and preserves surrounding text.
 See the [skipped branch workflow test](tests/workflows/test_full_engine_events.py).
 

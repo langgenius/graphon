@@ -1,5 +1,6 @@
 import pytest
 
+from graphon.engine_events.node import NodeRunStreamChunkEvent
 from graphon.entities.base_node_data import BaseNodeData
 from graphon.enums import BuiltinNodeTypes, WorkflowNodeExecutionStatus
 from graphon.node_events.base import NodeRunResult
@@ -19,8 +20,9 @@ class _RunnableNode(Node[BaseNodeData]):
         return NodeRunResult(status=WorkflowNodeExecutionStatus.SUCCEEDED)
 
 
-def test_node_run_requires_bound_execution_id() -> None:
-    node = _RunnableNode(
+@pytest.fixture
+def node() -> _RunnableNode:
+    return _RunnableNode(
         node_id="node",
         data=BaseNodeData(type=BuiltinNodeTypes.CODE),
         init_params=build_init_params(),
@@ -31,5 +33,28 @@ def test_node_run_requires_bound_execution_id() -> None:
         ),
     )
 
+
+def test_node_run_requires_bound_execution_id(node: _RunnableNode) -> None:
     with pytest.raises(RuntimeError, match="execution_id must be bound"):
         list(node.run())
+
+
+def test_node_binds_the_execution_id_without_changing_the_source_chunk(
+    node: _RunnableNode, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_chunk = NodeRunStreamChunkEvent(
+        id="source-run",
+        node_id="node",
+        node_type=BuiltinNodeTypes.CODE,
+        selector=["node", "text"],
+        chunk="hello",
+    )
+    monkeypatch.setattr(node, "_run", lambda: iter([source_chunk]))
+    node.bind_execution_id("bound-run")
+
+    chunks = [
+        event for event in node.run() if isinstance(event, NodeRunStreamChunkEvent)
+    ]
+
+    assert [chunk.id for chunk in chunks] == ["bound-run"]
+    assert source_chunk.id == "source-run"
