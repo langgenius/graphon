@@ -24,7 +24,7 @@ def test_branch_commit_keeps_the_source_and_all_its_work_together() -> None:
         node_id=source.node_id,
         retry_index=0,
         status=WorkflowNodeExecutionStatus.SUCCEEDED,
-        exit_id=source.exit_id,
+        exit_id=source.id,
         pending_work=tasks,
     )
     tasks.clear()
@@ -101,7 +101,7 @@ def test_retry_while_collecting_work_invalidates_the_attempt() -> None:
         node_id=source.node_id,
         retry_index=0,
         status=WorkflowNodeExecutionStatus.SUCCEEDED,
-        exit_id=source.exit_id,
+        exit_id=source.id,
         pending_work=[first_task],
     )
     (committed,) = execution.node_attempts
@@ -116,7 +116,7 @@ def test_retry_while_collecting_work_invalidates_the_attempt() -> None:
             node_id=source.node_id,
             retry_index=0,
             status=WorkflowNodeExecutionStatus.SUCCEEDED,
-            exit_id=source.exit_id,
+            exit_id=source.id,
             pending_work=yield_task_then_increment_retry(),
         )
     assert execution.node_attempts == (committed,)
@@ -126,12 +126,12 @@ def test_retry_while_collecting_work_invalidates_the_attempt() -> None:
         node_id=source.node_id,
         retry_index=1,
         status=WorkflowNodeExecutionStatus.SUCCEEDED,
-        exit_id=source.exit_id,
+        exit_id=source.id,
         pending_work=[second_task],
     )
     first_attempt, second_attempt = execution.node_attempts
     assert first_attempt.node_id == second_attempt.node_id == source.node_id
-    assert first_attempt.exit_id == second_attempt.exit_id == source.exit_id
+    assert first_attempt.exit_id == second_attempt.exit_id == source.id
     assert first_attempt.execution_id == first_execution.execution_id
     assert second_attempt.execution_id == second_execution.execution_id
     assert (first_attempt.frame_id, first_attempt.retry_index) == ("A", 0)
