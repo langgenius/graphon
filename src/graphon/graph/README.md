@@ -18,8 +18,8 @@ classDiagram
     Point "1" <-- "0..*" Edge : target
 ```
 
-Pairing a point ID with its owner's ID lets different nodes reuse the
-same point names without ambiguity.
+The pair `(Point.node_id, Point.id)` identifies a point, so different nodes
+can reuse a point ID without ambiguity.
 
 ## Node identity
 

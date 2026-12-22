@@ -5,17 +5,26 @@ import pytest
 from graphon import graph
 
 
-def test_point_equality_uses_both_local_ids() -> None:
-    point = graph.Point("review", "route/approve")
+def test_point_equality_uses_node_and_point_ids() -> None:
+    point = graph.Point(node_id="review", id=" Route/approve ")
 
     assert point.node_id == "review"
-    assert point.exit_id == "route/approve"
-    assert point == graph.Point(node_id="review", exit_id="route/approve")
-    assert point != graph.Point("publish", "route/approve")
+    assert point.id == " Route/approve "
+    assert point == graph.Point("review", " Route/approve ")
+    assert point != graph.Point("publish", " Route/approve ")
     assert point != graph.Point("review", "reject")
 
 
-@pytest.mark.parametrize("field", ["node_id", "exit_id"])
+def test_point_has_no_exit_id_alias() -> None:
+    point = graph.Point("review", "approve")
+    assert not hasattr(point, "exit_id")
+
+    old_keywords = {"node_id": "review", "exit_id": "approve"}
+    with pytest.raises(TypeError, match="exit_id"):
+        graph.Point(**old_keywords)
+
+
+@pytest.mark.parametrize("field", ["node_id", "id"])
 def test_point_is_immutable(field: str) -> None:
     point = graph.Point("review", "approve")
 
@@ -23,7 +32,7 @@ def test_point_is_immutable(field: str) -> None:
         setattr(point, field, "other")
 
 
-@pytest.mark.parametrize("ids", [{"node_id": "review"}, {"exit_id": "approve"}])
+@pytest.mark.parametrize("ids", [{"node_id": "review"}, {"id": "approve"}])
 def test_point_requires_both_ids(ids: dict[str, str]) -> None:
     with pytest.raises(TypeError):
         graph.Point(**ids)
@@ -33,7 +42,7 @@ def test_point_requires_both_ids(ids: dict[str, str]) -> None:
 def test_point_rejects_empty_or_non_string_ids(invalid_id: Any) -> None:
     with pytest.raises(ValueError, match="node_id"):
         graph.Point(invalid_id, "approve")
-    with pytest.raises(ValueError, match="exit_id"):
+    with pytest.raises(ValueError, match=r"\bid\b"):
         graph.Point("review", invalid_id)
 
 

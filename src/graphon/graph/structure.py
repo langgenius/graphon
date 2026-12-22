@@ -58,7 +58,7 @@ class Edge:
             if not isinstance(point, Point):
                 msg = f"Edge {name} must be a Point"
                 raise TypeError(msg)
-            if self.id == point.exit_id:
+            if self.id == point.id:
                 msg = f"Edge ID {self.id!r} matches its {name} point ID"
                 raise ValueError(msg)
 
@@ -74,7 +74,7 @@ def validate_edges(edges: Iterable[Edge]) -> None:
             msg = f"Duplicate edge ID {edge.id!r}"
             raise ValueError(msg)
         edge_ids.add(edge.id)
-        point_ids.update((edge.source.exit_id, edge.target.exit_id))
+        point_ids.update((edge.source.id, edge.target.id))
 
         target = edge.target
         if targets.setdefault(target.node_id, target) != target:
