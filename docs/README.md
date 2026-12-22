@@ -30,6 +30,7 @@ Keep detailed component knowledge next to its implementation and link it here.
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
 | Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
 | Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
+| Local variable selectors | [Variable Pool](../src/graphon/variable_pool/README.md#local-selectors) |
 | Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
 | Response activation and reply ordering | [Response sessions](../ARCHITECTURE.md#response-sessions) |
 | Pause and resume with streamed replies | [Runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies) |

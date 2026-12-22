@@ -43,7 +43,13 @@ def source_directory(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(
     ("lower_package", "higher_package"),
-    [("file", "runtime"), ("runtime", "engine")],
+    [
+        ("file", "runtime"),
+        ("runtime", "engine"),
+        ("variable_pool", "engine_events"),
+        ("variable_pool", "node_events"),
+        ("variables", "variable_pool"),
+    ],
 )
 def test_layers_reject_upward_type_checking_imports(
     source_directory: Path, lower_package: str, higher_package: str
