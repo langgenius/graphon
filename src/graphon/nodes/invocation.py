@@ -43,16 +43,19 @@ def invoke_with_recovery(
 
         if isinstance(event, NodeRunResult):
             event = StreamCompletedEvent(node_run_result=event)
-        if isinstance(event, BranchSelectedEvent):
+        if isinstance(event, (StreamCompletedEvent, NodeRunSucceededEvent)):
+            result = event.node_run_result
+            # A default handle is present even on plain results.
+            selects_exit = "edge_source_handle" in result.model_fields_set
+            succeeded = result.status == WorkflowNodeExecutionStatus.SUCCEEDED
+        else:
+            selects_exit = isinstance(event, BranchSelectedEvent)
+
+        if selects_exit:
             if selected:
                 msg = "A node invocation cannot make a second branch selection"
                 raise ValueError(msg)
             selected = True
-        elif isinstance(event, (StreamCompletedEvent, NodeRunSucceededEvent)):
-            result = event.node_run_result
-            # A default handle is present even on plain results.
-            selected = selected or "edge_source_handle" in result.model_fields_set
-            succeeded = result.status == WorkflowNodeExecutionStatus.SUCCEEDED
         yield event
 
     if success_exit_id and succeeded and not selected:

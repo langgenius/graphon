@@ -218,3 +218,35 @@ def test_human_input_keeps_its_selected_handle_without_a_second_choice() -> None
     assert [event for event in events if isinstance(event, BranchSelectedEvent)] == []
     [completed] = [event for event in events if isinstance(event, StreamCompletedEvent)]
     assert completed.node_run_result.edge_source_handle == "approve"
+
+
+@pytest.mark.parametrize("branch_event_first", [True, False])
+def test_branch_event_and_selected_handle_cannot_both_choose_an_exit(
+    *, branch_event_first: bool
+) -> None:
+    node = _build_human_input_node(
+        Completed(selected_handle="inventory", inputs={}, outputs={})
+    )
+    branch_event = BranchSelectedEvent(exit_id="sales")
+
+    def run() -> Generator[NodeEventPayload]:
+        if branch_event_first:
+            yield branch_event
+        yield from node._run()
+        if not branch_event_first:
+            yield branch_event
+
+    events = nodes.invoke_with_recovery(
+        run,
+        exception_type=ValueError,
+        recovery_exit_id="recover",
+        success_exit_id="success",
+    )
+    first = next(events)
+    if branch_event_first:
+        assert first == branch_event
+    else:
+        assert isinstance(first, StreamCompletedEvent)
+        assert first.node_run_result.edge_source_handle == "inventory"
+    with pytest.raises(ValueError, match="second branch selection"):
+        next(events)

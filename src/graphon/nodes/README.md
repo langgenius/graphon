@@ -11,7 +11,10 @@ The wrapper can [select a recovery exit](../node_events/README.md#branch-selecti
 for a configured exception even after the node has yielded output.
 Validation and consumer errors propagate.
 
-The node's own choice takes precedence, even if a matching exception follows.
+A node can choose once, through a `BranchSelectedEvent` or an explicit
+`edge_source_handle` on its result. The wrapper rejects a second choice
+in either order. After the first choice, even a matching exception propagates.
+
 A stream can end on a pause or failure, so the wrapper
 [selects an explicitly bound success exit](../../../tests/nodes/test_invocation.py)
 only after successful completion with no choice from the node.
