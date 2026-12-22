@@ -6,7 +6,7 @@ from graphon import node_events
 
 @pytest.mark.parametrize("exit_id", ["false", "fail-branch", " Next/1 "])
 def test_branch_selection_carries_only_the_exact_exit_id(exit_id: str) -> None:
-    event = node_events.BranchSelected(exit_id=exit_id)
+    event = node_events.BranchSelectedEvent(exit_id=exit_id)
 
     assert isinstance(event, node_events.NodeEventPayload)
     assert event.exit_id == exit_id
@@ -21,12 +21,12 @@ def test_branch_selection_requires_a_nonempty_string(
     payload: dict[str, object],
 ) -> None:
     with pytest.raises(ValidationError, match="exit_id"):
-        node_events.BranchSelected.model_validate(payload)
+        node_events.BranchSelectedEvent.model_validate(payload)
 
 
 def test_branch_selection_cannot_name_a_destination() -> None:
     with pytest.raises(ValidationError, match="target_node_id"):
-        node_events.BranchSelected.model_validate({
+        node_events.BranchSelectedEvent.model_validate({
             "exit_id": "next",
             "target_node_id": "publish",
         })

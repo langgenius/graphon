@@ -14,7 +14,7 @@ from graphon.variables.variables import Variable
 from .base import NodeEventPayload
 
 
-class BranchSelected(NodeEventPayload):
+class BranchSelectedEvent(NodeEventPayload):
     """Select one exit local to the invoking node."""
 
     model_config = ConfigDict(extra="forbid")
