@@ -170,10 +170,11 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
         self,
         variable: _SUPPORTED_TYPES_ALIAS,
     ) -> _SUPPORTED_TYPES_ALIAS:
+        # Selection operates on the filtered and sorted array.
         operations = (
             (self.node_data.filter_by.enabled, self._apply_filter),
-            (self.node_data.extract_by.enabled, self._extract_slice),
             (self.node_data.order_by.enabled, self._apply_order),
+            (self.node_data.extract_by.enabled, self._extract_slice),
             (self.node_data.limit.enabled, self._apply_slice),
         )
         for enabled, operation in operations:
