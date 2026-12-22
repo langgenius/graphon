@@ -113,6 +113,7 @@ layers = [
     'protocols : errors',
     'graph : nodes : runtime : utils : variable_loader',
     'engine_events : node_events',
+    'variable_pool',
     'entities : variables : file : http : model_runtime : enums : prompt_entities : template_rendering : workflow_type_encoder',
 ]
 broken_contract_guidance = 'Depend on the same or a lower architectural layer. Inject dependencies from the composition layer, and classify every new top-level module in this contract. See ARCHITECTURE.md#import-boundaries.'
