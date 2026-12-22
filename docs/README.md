@@ -97,7 +97,7 @@ during a call.
 
 [Edges](../src/graphon/nodes/README.md#edges-and-points) express sequence.
 Any node implementation can select a declared exit with
-[`BranchSelected(exit_id)`](../src/graphon/nodes/README.md#branch).
+[`BranchSelectedEvent(exit_id)`](../src/graphon/nodes/README.md#branch).
 The Engine follows **all** edges from that point. No edges means that path
 finishes successfully. Other paths continue. An ID has no special meaning,
 so adding a policy never requires a new Engine rule.

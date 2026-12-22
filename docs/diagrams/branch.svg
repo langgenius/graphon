@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="625" viewBox="0 0 1180 625"
      role="group" aria-labelledby="title" aria-describedby="description">
   <title id="title">Branch selection and committed decisions</title>
-  <desc id="description">A node or an injected exception handler returns BranchSelected. The Engine matches the exit ID to a declared output of the current Node. Graph Execution records the decision with all matching work. An unconnected exit ends only that path. An unknown exit fails the attempt.</desc>
+  <desc id="description">A node or an injected exception handler returns BranchSelectedEvent. The Engine matches the exit ID to a declared output of the current Node. Graph Execution records the decision with all matching work. An unconnected exit ends only that path. An unknown exit fails the attempt.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#425c6c" stroke-width="1.6"/>
@@ -31,17 +31,17 @@
     .fold { stroke: #bcae86; fill: none; }
   </style>
   <rect width="1180" height="625" fill="white"/>
-  <g class="relation dependency" data-source="node-implementation" data-target="branch-selected">
+  <g class="relation dependency" data-source="node-implementation" data-target="branch-selected-event">
     <title>Any node implementation can select an exit on completion.</title>
     <path d="M302 89 H435"/>
     <text class="verb" x="367" y="77">may return</text>
   </g>
-  <g class="relation dependency" data-source="exception-handler" data-target="branch-selected">
+  <g class="relation dependency" data-source="exception-handler" data-target="branch-selected-event">
     <title>The injected handler returns the same event for a configured exception.</title>
     <path d="M874 89 H745"/>
     <text class="verb" x="809" y="77">on a match</text>
   </g>
-  <g class="relation dependency" data-source="engine" data-target="branch-selected">
+  <g class="relation dependency" data-source="engine" data-target="branch-selected-event">
     <title>The event belongs to one node attempt. The Engine resolves its local exit ID.</title>
     <path d="M590 243 V139"/>
     <text class="verb" x="647" y="197">validates</text>
@@ -76,12 +76,12 @@
       <text class="member" x="12" y="96">e.g. a downstream IF-ELSE node</text>
     </a>
   </g>
-  <g id="branch-selected" class="classifier port" transform="translate(435 31)">
-    <title>BranchSelected — «Node Event»</title>
-    <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelected node event">
+  <g id="branch-selected-event" class="classifier port" transform="translate(435 31)">
+    <title>BranchSelectedEvent — «Node Event»</title>
+    <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelectedEvent">
       <rect width="310" height="108"/>
       <text class="role" x="155" y="20">«Node Event»</text>
-      <text class="name" x="155" y="43">BranchSelected</text>
+      <text class="name" x="155" y="43">BranchSelectedEvent</text>
       <path class="divider" d="M0 55 H310"/>
       <text class="member" x="12" y="77">exit_id : opaque output ID</text>
       <text class="member" x="12" y="96">one choice for this attempt</text>

@@ -53,11 +53,11 @@ sequenceDiagram
     Host->>E: Register the priority node and run the package
     E->>N: Run with [start, priority]
     alt High priority
-        N-->>E: BranchSelected("p7")
+        N-->>E: BranchSelectedEvent("p7")
         E->>E: Follow the edge to expedite
         E-->>Host: route = "expedited"
     else Downstream fallback
-        N-->>E: BranchSelected("q2")
+        N-->>E: BranchSelectedEvent("q2")
         E->>E: Follow the edge to queue
         E-->>Host: route = "standard"
     end

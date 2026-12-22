@@ -133,11 +133,11 @@
     <text class="label" y="40">Declare a variable</text>
   </g>
   <g id="D2" transform="translate(376 405)" text-anchor="middle">
-    <title>D2 — DSL: Read current edges, open PR #497</title>
+    <title>D2 — DSL: Read graph edges, open PR #497</title>
     <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
     <text class="active-id" y="-21">D2 · #497</text>
     <text class="module" y="12">DSL</text>
-    <text class="label" y="40">Read current edges</text>
+    <text class="label" y="40">Read graph edges</text>
   </g>
   <g id="G3" transform="translate(620 405)" text-anchor="middle">
     <title>G3 — Graph: Node identity, open PR #495</title>
@@ -147,11 +147,11 @@
     <text class="label" y="40">Node identity</text>
   </g>
   <g id="B1" transform="translate(864 405)" text-anchor="middle">
-    <title>B1 — Node Events: BranchSelected, open PR #498</title>
+    <title>B1 — Node Events: BranchSelectedEvent, open PR #498</title>
     <rect class="active" x="-107" y="-59" width="214" height="118" rx="12"/>
     <text class="active-id" y="-21">B1 · #498</text>
     <text class="module" y="12">Node Events</text>
-    <text class="label" y="40">BranchSelected</text>
+    <text class="label" y="40">BranchSelectedEvent</text>
   </g>
   <g id="R1" transform="translate(1108 405)" text-anchor="middle">
     <title>R1 — Graph Execution: Record exit and work, open PR #499</title>

@@ -200,7 +200,7 @@ determines where an assignment belongs.
 
 ### Branch Decision
 
-The Engine resolves [`BranchSelected(exit_id)`](../nodes/README.md#branch)
+The Engine resolves [`BranchSelectedEvent(exit_id)`](../nodes/README.md#branch)
 against the invoking Node’s outputs in its frame, whether the node or an
 [injected handler](../protocols/README.md#exception-routing) returned it.
 The event supplies only the output's `Point.id`. It cannot name a

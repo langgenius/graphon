@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="714" viewBox="0 0 1180 714"
      role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">Routing a batch of requests</title>
-  <desc id="description">Intake invokes the Route Batch Loop. Each pass calls the Route Request graph. A node returns BranchSelected. Graph Execution commits the chosen exit and all work enabled by it. The review branch flags the request and alerts the team. The two paths join before returning a disposition. The other exit marks the request routine. An invalid selection fails the call. An empty batch returns an empty list.</desc>
+  <desc id="description">Intake invokes the Route Batch Loop. Each pass calls the Route Request graph. A node returns BranchSelectedEvent. Graph Execution commits the chosen exit and all work enabled by it. The review branch flags the request and alerts the team. The two paths join before returning a disposition. The other exit marks the request routine. An invalid selection fails the call. An empty batch returns an empty list.</desc>
   <defs>
     <marker id="open-arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10.5" refY="6" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1 L10.5 6 L1 11" fill="none" stroke="#446073" stroke-width="1.7" stroke-linejoin="round"/>
@@ -131,7 +131,7 @@
     </g>
     <g id="request-propose" class="action">
       <rect x="801" y="151" width="262" height="48" rx="12"/>
-      <text class="action-name" x="932.0" y="172">Node returns BranchSelected</text>
+      <text class="action-name" x="932.0" y="172">Return BranchSelectedEvent</text>
       <text class="argument" x="932.0" y="190">The exit ID is local to this node</text>
     </g>
     <path id="request-valid" class="control decision" d="M932 229 L958 243 L932 257 L906 243 Z"/>

@@ -3,7 +3,7 @@ last_checked: "2026-12-21T05:17:19Z"
 -->
 # Incremental rollout of Graph Package and execution contracts
 
-**Status:** Active · **Last update:** 2026-12-21 · [Issue #475](https://github.com/langgenius/graphon/issues/475)
+**Status:** Active · **Last update:** 2026-12-22 · [Issue #475](https://github.com/langgenius/graphon/issues/475)
 
 ## Objective
 
@@ -106,10 +106,11 @@ its types.
 - [x] **D1 — Read explicit points.** [#490](https://github.com/langgenius/graphon/pull/490)
   added [`read_edge_points`](../../src/graphon/dsl/README.md#edge-points)
   for explicit pairs and legacy node IDs with handles.
-- [ ] **D2 — Read current edges.** Build on D1 and G2. Require two
-  `[node_id, point_id]` pairs with UUIDv4 Node IDs. Reject handles, even
-  matching ones. Preserve shared points and default only a missing edge
-  ID. Keep the existing dual-format reader separate. No dependency on G3.
+- [ ] **D2 — Read graph edges.** Build `graphon.dsl.read_edges` on D1 and G2.
+  Require two `[node_id, point_id]` pairs with UUIDv4 Node IDs. Reject
+  handles, even matching ones. Preserve shared points and default only
+  a missing edge ID. Keep the existing dual-format reader separate.
+  No dependency on G3.
 - [ ] **D3 — Select one start.** Keep the reachable subgraph of one
   [local start](../../src/graphon/engine/README.md#entry-selection).
   Retain shared successors and reject dangling bindings.
@@ -153,7 +154,7 @@ the package binding (E2.1) and recovery of committed work (R2).
 
 #### Node Events
 
-- [ ] **B1 — Define the selection event.** [`BranchSelected(exit_id)`](../../src/graphon/nodes/README.md#branch)
+- [ ] **B1 — Define the selection event.** [`BranchSelectedEvent(exit_id)`](../../src/graphon/nodes/README.md#branch)
   carries only an opaque ID. No scheduler or condition logic.
 
 #### Graph Execution

@@ -127,7 +127,7 @@ resumption cannot accidentally start a second invocation.
 ### Branch
 
 Branching is an outcome of a node invocation, not a fourth node role.
-Any implementation can return `BranchSelected(exit_id)`. It names one
+Any implementation can return `BranchSelectedEvent(exit_id)`. It names one
 declared output by its `Point.id`, never an edge or a successor. This lets graph
 authors connect, fan out or leave an exit open without changing the node.
 
@@ -135,7 +135,7 @@ Exit IDs are opaque. A downstream IF-ELSE node binds conditions and any
 fallback to IDs. Even `"false"` can identify an ordinary case. A fallback
 is a choice made by that node, never a response to an unconnected exit.
 
-[![UML class diagram. A downstream condition or an injected exception handler produces the same BranchSelected event. The Engine validates a local exit and commits a Branch Decision with its work.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
+[![UML class diagram. A downstream condition or an injected exception handler produces the same BranchSelectedEvent. The Engine validates a local exit and commits a Branch Decision with its work.](../../../docs/diagrams/branch.svg)](../../../docs/diagrams/branch.svg)
 
 [Exception routing](../protocols/README.md#exception-routing) · [Branch Decision](../engine/README.md#branch-decision) · [Downstream example](../../../examples/graphs/README.md#branch-selection) · [Branch scenarios](../../../docs/acceptance.md#branch-selection)
 

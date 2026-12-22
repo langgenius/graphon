@@ -31,14 +31,14 @@ sequenceDiagram
     Engine->>Handler: Invoke one attempt
     Handler->>Implementation: Run the node
     alt Node selects its own exit
-        Implementation-->>Handler: Result including BranchSelected("p7")
+        Implementation-->>Handler: Result including BranchSelectedEvent("p7")
         Handler-->>Engine: Forward the result unchanged
     else Ordinary step with a bound success exit
         Implementation-->>Handler: Normal result
-        Handler-->>Engine: Preserve the result and return BranchSelected("p7")
+        Handler-->>Engine: Preserve the result and return BranchSelectedEvent("p7")
     else Configured timeout
         Implementation-->>Handler: Raise Timeout
-        Handler-->>Engine: Return BranchSelected("q2") instead of a failure
+        Handler-->>Engine: Return BranchSelectedEvent("q2") instead of a failure
     else Any other exception
         Implementation-->>Handler: Raise an unmatched exception
         Handler-->>Engine: Propagate the exception

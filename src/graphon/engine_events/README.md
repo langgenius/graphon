@@ -7,7 +7,7 @@ last_checked: "2026-12-21T19:29:43Z"
 
 ### Execution event
 
-A [`BranchSelected` node event](../nodes/README.md#branch) is an input to
+[`BranchSelectedEvent`](../nodes/README.md#branch) is a node event consumed by
 the Engine. Only an accepted decision can become an observation. This
 distinction prevents an invalid choice from looking like committed work.
 

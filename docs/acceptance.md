@@ -30,7 +30,7 @@ sequenceDiagram
     Note over CI,Check: Reject Engine dependencies on concrete nodes for variable access.<br/>Frames supply scopes. Reject per-frame pools, copying changes back<br/>and special permissions for assigning to an ancestor.
     Note over CI,Check: Resolve every nonempty ref_graph_id in the package before dispatch.<br/>Reject graph loading during a call and process-wide identity stores.<br/>Only the host tracks graph revisions. Node.version selects an implementation.
     Note over CI,Check: The loader, Graph Language and Engine must not depend on conversion.<br/>The converter handles documents only. Reject construction of Graphs,<br/>packages or executions, persistence and loader calls even through helpers.<br/>Neither Engine nor reply filters interpret End or Answer.
-    Note over CI,Check: Allow the Engine to consume BranchSelected.<br/>Reject dependencies on IF-ELSE, condition evaluators, catch policies<br/>and reserved handles in the loader, Graph, Engine and Scheduler.
+    Note over CI,Check: Allow the Engine to consume BranchSelectedEvent.<br/>Reject dependencies on IF-ELSE, condition evaluators, catch policies<br/>and reserved handles in the loader, Graph, Engine and Scheduler.
     Note over CI,Check: Permit Graph Execution to assign declared inputs through the requesting<br/>frame. Reject direct pool writes or request status changes by a host<br/>adapter, even if the adapter also calls submitInput.
     Note over CI,Check: Graph Execution owns all run state. Allow dispatch queues derived<br/>from its pending work. Reject independent progress in Engine, Scheduler,<br/>Graph or reply filters. Node and host contracts must not require<br/>a separate record of run state.
     Check->>Check: Import public contracts in a fresh process
@@ -222,7 +222,7 @@ sequenceDiagram
     Test->>E: Run route with declared exits "false" and "q2"
     Note over Test,N: Connect "false" to price and tax, both feeding total.<br/>Connect "q2" to skip. Keep an independent path running.
     E->>N: Run the current attempt
-    N-->>E: BranchSelected("false")
+    N-->>E: BranchSelectedEvent("false")
     E-->>Test: Price and tax run once. In either order, total waits for both<br/>and runs once. Skip stays inactive.
     Test->>E: Run again with a result selecting "q2"
     E-->>Test: Only skip runs on this path
@@ -523,7 +523,7 @@ sequenceDiagram
     Note over Test,A: Construct a fresh Engine A for each package and registration.
     Test->>A: Register an implementation bound to just the shared output
     A-->>Test: A single selected point enables both successors
-    Test->>A: Bind both declared outputs and return BranchSelected for one
+    Test->>A: Bind both declared outputs and return BranchSelectedEvent for one
     A-->>Test: Follow only the selected output
     Test->>A: Bind an input or a point absent from Node.outputs as a selectable exit
     A-->>Test: Reject before dispatch even if no selection would reach it
@@ -767,7 +767,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     accTitle: Each request follows its committed exit once
-    accDescr: A registered node returns one BranchSelected event per item. A replacement Engine resumes only unfinished work from that exit without repeating the decision.
+    accDescr: A registered node returns one BranchSelectedEvent per item. A replacement Engine resumes only unfinished work from that exit without repeating the decision.
     actor Test as Feature test
     participant E as First Engine
     participant R as Graph Execution

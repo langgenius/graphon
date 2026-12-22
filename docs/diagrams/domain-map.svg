@@ -271,13 +271,13 @@
         <text class="member" x="12" y="76">status, fields, resume point</text>
       </a>
     </g>
-    <g id="branch-selected" class="classifier port" transform="translate(48 923)">
-      <title>BranchSelected — «Node Event»</title>
-      <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelected design">
-        <rect width="165" height="86"/>
-        <text class="role" x="82.5" y="20">«Node Event»</text>
-        <text class="name" x="82.5" y="43">BranchSelected</text>
-        <path class="divider" d="M0 55 H165"/>
+    <g id="branch-selected-event" class="classifier port" transform="translate(32 923)">
+      <title>BranchSelectedEvent — «Node Event»</title>
+      <a href="../../src/graphon/nodes/README.md#branch" aria-label="BranchSelectedEvent design">
+        <rect width="216" height="86"/>
+        <text class="role" x="108" y="20">«Node Event»</text>
+        <text class="name" x="108" y="43">BranchSelectedEvent</text>
+        <path class="divider" d="M0 55 H216"/>
         <text class="member" x="12" y="76">exit_id : output ID</text>
       </a>
     </g>
@@ -520,9 +520,9 @@
     <title>A container invocation calls another graph through the Container port.</title>
     <path d="M509 768 V727 H382 V688"/>
   </g>
-  <g class="relation dependency" data-source="node-implementation" data-target="branch-selected">
+  <g class="relation dependency" data-source="node-implementation" data-target="branch-selected-event">
     <title>Any implementation or its injected handler can return a selection. The Engine validates the exit on the invoking node.</title>
-    <path d="M173 639 H32 V892 H116 V923"/>
+    <path d="M173 639 H32 V892 H140 V923"/>
     <text class="verb" x="108" y="869">any role or handler</text>
     <text class="verb" x="108" y="885">may return</text>
   </g>
