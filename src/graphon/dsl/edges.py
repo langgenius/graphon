@@ -21,7 +21,7 @@ def read_edges(edges: object, *, path: str = "") -> tuple[Edge, ...]:
         _read_edge_fields(edge, f"{path}/{index}") for index, edge in enumerate(edges)
     ]
     point_ids = {
-        point.exit_id for _, source, target in edge_fields for point in (source, target)
+        point.id for _, source, target in edge_fields for point in (source, target)
     }
     free_ids = _generate_edge_ids(
         point_ids | {edge_id for edge_id, _, _ in edge_fields}

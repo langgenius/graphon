@@ -22,13 +22,13 @@ def test_edges_preserve_shared_points_and_opaque_ids() -> None:
         {"id": " d ", "source": [ROUTE_ID, "fail-branch"], "target": [LOG_ID, "in"]},
     ]
     original = deepcopy(edges)
-    shared_exit = Point(ROUTE_ID, "false")
-    shared_input = Point(PROCESS_ID, "in")
+    shared_source = Point(node_id=ROUTE_ID, id="false")
+    shared_target = Point(node_id=PROCESS_ID, id="in")
 
     assert list(dsl.read_edges(edges)) == [
-        Edge("a", shared_exit, shared_input),
-        Edge("b", Point(ROUTE_ID, "true"), shared_input),
-        Edge("c", shared_exit, Point(AUDIT_ID, " IN/1 ")),
+        Edge("a", shared_source, shared_target),
+        Edge("b", Point(ROUTE_ID, "true"), shared_target),
+        Edge("c", shared_source, Point(AUDIT_ID, " IN/1 ")),
         Edge(" d ", Point(ROUTE_ID, "fail-branch"), Point(LOG_ID, "in")),
     ]
     assert edges == original
