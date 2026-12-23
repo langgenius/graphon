@@ -27,15 +27,18 @@ on decision context rather than implementation walkthroughs.
    reversal cost** that shape:
    - Execution, concurrency, or durability/persistence models
    - Cross-boundary ownership (e.g., Engine ↔ Host, Service ↔ Client, public API contracts)
-   - Persisted or cross-release wire/state schemas
+   - Cross-boundary persisted or wire contracts shared with external callers or hosts
    - System-wide invariants constraining multiple subsystems or external callers
 
-   **Explicitly reject** (these belong in PR descriptions, module docs, release
-   notes, or test guides—not ADRs):
+   **Explicitly reject** (exclusion rules take precedence when external callers'
+   interaction model does not change; these belong in PR descriptions, module
+   docs, release notes, or test guides—not ADRs):
    - Local bug fixes and compatibility patches
    - Internal refactors or moving functions/classes within existing layering
    - Routine removal of expired deprecation shims
-   - Internal algorithm/performance optimizations whose external semantics do not change
+   - Internal algorithm, data-structure, or component-private state/snapshot
+     optimizations whose external semantics do not change (even if they bump a
+     component-internal serialization version)
    - Test-fixture conventions, validation micro-rules, or release/chore PRs
 
 Report any inaccessible sources or blind spots explicitly rather than implying
