@@ -33,8 +33,3 @@ Reusing Graphon's workflow-level pause/resume mechanism to poll across workflow 
 - **Positive:** Long-running model generation works across hosts with no external scheduler or durable-timer dependency, while preserving responsive abort/pause handling and a clean model-runtime boundary.
 - **Trade-off / Upper Bound:** Because the worker thread remains occupied for the duration of polling (bounded by configured wait limits and attempt caps), this model only applies to jobs that fit within a single host workflow execution window (roughly up to ~1 hour).
 - **Boundary:** Workloads that must wait for hours or days without holding a worker process are outside this model and should use Graphon's workflow pause/resume mechanism instead.
-
-## References
-
-- [src/graphon/nodes/llm/runtime_protocols.py](../../src/graphon/nodes/llm/runtime_protocols.py)
-- [src/graphon/model_runtime/entities/llm_entities.py](../../src/graphon/model_runtime/entities/llm_entities.py)

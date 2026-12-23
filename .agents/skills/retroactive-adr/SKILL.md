@@ -3,8 +3,9 @@ name: retroactive-adr
 description: >-
   Mine, verify, filter, and draft Architecture Decision Records (ADRs) from
   historical AI sessions (Codex/T3/Claude/Gemini), git/PR discussions, and team
-  docs/IM (e.g., Feishu/Slack/Wiki). Use when the user asks to extract ADRs
-  from past conversations, PR history, or project records.
+  docs/IM (e.g., Feishu/Slack/Wiki). Manual-trigger only for retroactive
+  historical decision extraction—not for authoring new forward-looking ADRs.
+disable-model-invocation: true
 ---
 
 # Retroactive ADR Extraction
@@ -75,8 +76,8 @@ complete coverage.
        (`> **Updates:** [...]` on the newer, `> **Updated by:** [...]` on the older).
      - **Never** append "Subsequent Update" or later-timeline prose to an
        accepted ADR's body.
-   - **Exact 4-section skeleton** (plus optional minimal `## References` listing
-     verified `src/...` paths):
+   - **Exact 4-section skeleton** (plus optional `## References` for external
+     articles, RFCs, or papers—do not list repository source files there):
      1. `## Motivation` — **Paragraph 1 (mandatory):** state the concrete
         problem and what breaks without the change directly (no history
         preamble). Follow only with external constraints invisible in code.
@@ -98,8 +99,8 @@ complete coverage.
 4. **Automated Verification & Repo Landing:**
    - Validate YAML schema (quoted `id`/`date`, int `prs`), chronological dates,
      one-directional frontmatter + clickable header banners, relative links,
-     verified repo paths on upstream `HEAD`, zero prose leakage/noise, and RFC
-     prose immutability.
+     referenced public symbols on upstream `HEAD`, zero prose leakage/noise,
+     and RFC prose immutability.
    - Before committing, check existing repo doc linters (e.g., top-of-file
      freshness comments or rolling staleness checks). ADRs are immutable records
      and must be excluded from staleness checks while kept under link checks.

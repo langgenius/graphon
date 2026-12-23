@@ -35,9 +35,3 @@ Graphon is a pure workflow execution library with no database, user directory, n
 - **Positive:** Host applications can iterate freely on HITL forms, channels, approval workflows, and persistence without changing Graphon.
 - **Positive:** Legacy persisted snapshots deserialize safely while Graphon's runtime pause-reason contract stays minimal and host-agnostic.
 - **Host Responsibility:** Because Graphon discards legacy form metadata on decode and stores only `session_id` on `HitlRequired`, the host must be able to resolve full form state from `session_id` (matching legacy `form_id`) in its own storage and must own submission idempotency, leasing, and crash recovery.
-
-## References
-
-- [src/graphon/nodes/human_input/entities.py](../../src/graphon/nodes/human_input/entities.py)
-- [src/graphon/nodes/human_input/human_input_node.py](../../src/graphon/nodes/human_input/human_input_node.py)
-- [src/graphon/entities/pause_reason.py](../../src/graphon/entities/pause_reason.py)

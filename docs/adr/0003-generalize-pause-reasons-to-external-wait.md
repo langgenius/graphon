@@ -37,7 +37,3 @@ Without a generic host-wait primitive in upstream Graphon, hosts faced two damag
 - **Positive:** Frame-scoped execution identity aligns persisted pause reasons with Graphon's multi-frame execution model.
 - **Host Responsibility:** Unchanged from [ADR-0002](0002-hitl-decision-callback-boundary.md), Graphon never interprets or persists host wait payloads; the host remains solely responsible for resolving wait state from `(wait_type, wait_id)`, enforcing timeouts/expiry, and guaranteeing resume idempotency and locking.
 - **Boundary:** Existing `HumanInputNode` integrations continue emitting `HitlRequired` for backward compatibility; all new custom host wait nodes should emit `ExternalWait` directly.
-
-## References
-
-- [src/graphon/entities/pause_reason.py](../../src/graphon/entities/pause_reason.py)
