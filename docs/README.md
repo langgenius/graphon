@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-21T19:51:59Z"
+last_checked: "2026-12-23T09:16:24Z"
 -->
 # Repository knowledge
 
@@ -13,6 +13,7 @@ implementation or establish new public contracts.
 | --- | --- |
 | What is Graphon and how do I run it from DSL or Python? | [Project README](../README.md), [Slim example](../examples/slim_llm/README.md) |
 | Where does execution happen, and who owns state? | [Architecture](../ARCHITECTURE.md) |
+| Why were major boundaries or execution models chosen? | [Architecture decision records](adr/README.md) |
 | How should runtime dependencies and mutable state be owned? | [Explicit state ownership](../CONTRIBUTING.md#explicit-state-ownership) |
 | Which files and tests should I change? | [Development guide](development.md) |
 | How do I set up, check, and contribute changes? | [Contributing](../CONTRIBUTING.md) |
