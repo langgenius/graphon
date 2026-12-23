@@ -15,12 +15,12 @@ reader familiar with the codebase can understand the problem, external
 constraints, chosen contract, rejected alternatives, and consequences without
 consulting external discussions, issue trackers, or host repositories.
 
-Metadata is stored in YAML frontmatter using RFC-style relationship keys
-(`updates` / `updated_by`, and when applicable `supersedes` / `superseded_by`).
-Accepted ADRs remain immutable in prose; when a later decision updates or
-supersedes an earlier one, both documents carry a clickable Markdown banner
-immediately below the title. Frontmatter schema and relationship symmetry are
-checked by [tests/test_repository_docs.py](../../tests/test_repository_docs.py).
+Metadata is stored in YAML frontmatter using one-directional RFC-style
+relationship keys on the newer record (`updates`, and when applicable
+`supersedes`). Accepted ADRs remain immutable in prose; when a later decision
+updates or supersedes an earlier one, both documents carry a clickable Markdown
+banner immediately below the title. Frontmatter schema and relationship links
+are checked by [tests/test_repository_docs.py](../../tests/test_repository_docs.py).
 
 | ID | Date | Title | Status | Relationships | PRs |
 | --- | --- | --- | --- | --- | --- |

@@ -19,10 +19,8 @@ import pytest
 import yaml
 
 ADR_STATUSES = frozenset({"Proposed", "Accepted", "Deprecated", "Superseded"})
-ADR_RELATIONSHIP_PAIRS = (
-    ("updates", "updated_by"),
-    ("supersedes", "superseded_by"),
-)
+ADR_RELATIONSHIP_KEYS = ("updates", "supersedes")
+ADR_DISALLOWED_RELATIONSHIP_KEYS = ("updated_by", "superseded_by")
 
 
 def find_repository_documents(root: Path) -> set[Path]:
@@ -376,7 +374,7 @@ def parse_adr_record(document: Path, root: Path) -> tuple[str, dict[str, object]
 
 
 def check_adr_metadata(root: Path) -> None:
-    """Validate YAML frontmatter and symmetric cross-references for ADR records."""
+    """Validate YAML frontmatter and one-directional ADR relationship links."""
     records: dict[str, tuple[Path, dict[str, object], str]] = {}
     for document in sorted(find_adr_documents(root)):
         adr_id, metadata, body = parse_adr_record(document, root)
@@ -387,39 +385,38 @@ def check_adr_metadata(root: Path) -> None:
 
     for adr_id, (document, metadata, body) in records.items():
         path = document.relative_to(root)
-        for forward_key, reverse_key in ADR_RELATIONSHIP_PAIRS:
-            for key, counterpart_key in (
-                (forward_key, reverse_key),
-                (reverse_key, forward_key),
-            ):
-                if key not in metadata:
-                    continue
-                targets = metadata[key]
-                targets_error = f"{path}: {key} must be a list of ADR id strings"
-                assert isinstance(targets, list), targets_error
-                assert all(isinstance(target, str) for target in targets), targets_error
-                for target_id in targets:
-                    assert target_id in records, (
-                        f"{path}: {key} references unknown ADR {target_id}"
-                    )
-                    target_doc, target_meta, _ = records[target_id]
-                    reverse_targets = target_meta.get(counterpart_key, [])
-                    symmetry_error = (
-                        f"{target_doc.relative_to(root)}: missing symmetric "
-                        f"{counterpart_key} entry for {adr_id}"
-                    )
-                    assert isinstance(reverse_targets, list), symmetry_error
-                    assert adr_id in reverse_targets, symmetry_error
-                    assert f"({target_doc.name})" in body, (
-                        f"{path}: missing clickable link to {target_doc.name}"
-                    )
+        for disallowed_key in ADR_DISALLOWED_RELATIONSHIP_KEYS:
+            assert disallowed_key not in metadata, (
+                f"{path}: do not set {disallowed_key} in frontmatter; "
+                "declare relationships only on the newer ADR"
+            )
+        for key in ADR_RELATIONSHIP_KEYS:
+            if key not in metadata:
+                continue
+            targets = metadata[key]
+            targets_error = f"{path}: {key} must be a list of ADR id strings"
+            assert isinstance(targets, list), targets_error
+            assert all(isinstance(target, str) for target in targets), targets_error
+            for target_id in targets:
+                assert target_id != adr_id, f"{path}: {key} cannot reference itself"
+                assert target_id in records, (
+                    f"{path}: {key} references unknown ADR {target_id}"
+                )
+                target_doc, _, target_body = records[target_id]
+                assert f"({target_doc.name})" in body, (
+                    f"{path}: missing clickable link to {target_doc.name}"
+                )
+                assert f"({document.name})" in target_body, (
+                    f"{target_doc.relative_to(root)}: missing clickable link to "
+                    f"{document.name}"
+                )
 
 
 def test_repository_adr_metadata() -> None:
     check_adr_metadata(Path(__file__).resolve().parents[1])
 
 
-def test_adr_records_are_exempt_from_review_deadline_but_checked_for_symmetry(
+def test_adr_records_are_exempt_from_review_deadline_and_use_one_way_frontmatter(
     tmp_path: Path,
 ) -> None:
     metadata = '<!-- knowledge\nlast_checked: "2026-09-09T00:00:00Z"\n-->\n'
@@ -439,12 +436,13 @@ def test_adr_records_are_exempt_from_review_deadline_but_checked_for_symmetry(
     )
     (adr_dir / "0001-first.md").write_text(
         '---\nid: "0001"\nstatus: Accepted\ndate: "2026-01-01"\nprs: [1]\n'
-        'updated_by: ["0002"]\n---\n# ADR-0001\n[ADR-0002](0002-second.md)\n',
+        "---\n# ADR-0001\n> **Updated by:** [ADR-0002](0002-second.md)\n",
         encoding="utf-8",
     )
     (adr_dir / "0002-second.md").write_text(
         '---\nid: "0002"\nstatus: Accepted\ndate: "2026-02-01"\nprs: [2]\n'
-        'updates: ["0001"]\n---\n# ADR-0002\n[ADR-0001](0001-first.md)\n',
+        'updates: ["0001"]\n---\n# ADR-0002\n'
+        "> **Updates:** [ADR-0001](0001-first.md)\n",
         encoding="utf-8",
     )
 
@@ -454,8 +452,18 @@ def test_adr_records_are_exempt_from_review_deadline_but_checked_for_symmetry(
 
     (adr_dir / "0001-first.md").write_text(
         '---\nid: "0001"\nstatus: Accepted\ndate: "2026-01-01"\nprs: [1]\n'
+        'updated_by: ["0002"]\n---\n# ADR-0001\n[ADR-0002](0002-second.md)\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match=r"do not set updated_by in frontmatter"):
+        check_adr_metadata(tmp_path)
+
+    (adr_dir / "0001-first.md").write_text(
+        '---\nid: "0001"\nstatus: Accepted\ndate: "2026-01-01"\nprs: [1]\n'
         "---\n# ADR-0001\n",
         encoding="utf-8",
     )
-    with pytest.raises(AssertionError, match=r"missing symmetric updated_by"):
+    with pytest.raises(
+        AssertionError, match=r"missing clickable link to 0002-second.md"
+    ):
         check_adr_metadata(tmp_path)

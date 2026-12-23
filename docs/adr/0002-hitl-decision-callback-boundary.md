@@ -3,7 +3,6 @@ id: "0002"
 status: Accepted
 date: "2026-06-23"
 prs: [185]
-updated_by: ["0003"]
 ---
 
 # ADR-0002: Define the HITL Decision Callback Boundary
