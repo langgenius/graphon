@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-21T19:51:59Z"
+last_checked: "2026-12-23T09:16:24Z"
 -->
 # Repository knowledge
 
