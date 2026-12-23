@@ -15,6 +15,9 @@ reference to the same node gets the same ID.
 
 [Point IDs](../graph/README.md#connection-points) are opaque and local to a
 node. One choice can start several steps, and several paths can share a
-node's single input. Generating a point ID could split those connections,
-so only an omitted edge ID may default. Supplied edge IDs and referenced
-point IDs take precedence even when they appear later in the collection.
+node's single input. Point IDs must be explicit because they determine
+which edges share a connection point. Generating them could change the
+graph's execution semantics. Edge IDs may be generated when omitted
+because they identify individual connections without affecting routing.
+Supplied edge IDs and referenced point IDs take precedence even when they
+appear later in the collection.
