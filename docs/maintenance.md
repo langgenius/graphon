@@ -71,7 +71,8 @@ normal change's [knowledge review](#review-for-drift):
 | Information | Home |
 | --- | --- |
 | Setup, commands, CI, contribution policy | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| Package boundaries and execution flow | [ARCHITECTURE.md](../ARCHITECTURE.md) |
+| Package boundaries and execution flow | [Architecture](../ARCHITECTURE.md) |
+| Architecturally significant decisions and rationale | [Architecture decision records](adr/README.md), using YAML frontmatter and excluded from the review deadline |
 | How to locate code, extend it, and exercise it | [Development guide](development.md) |
 | Component-specific details | The component's existing README, linked from the index |
 | Unresolved technical debt | [Technical debt](technical-debt.md) |
