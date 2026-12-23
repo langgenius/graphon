@@ -56,7 +56,7 @@ def test_edges_can_share_a_point_with_its_exact_id() -> None:
     [
         None,
         1,
-        {"node_id": "route", "exit_id": "fast"},
+        {"node_id": "route", "point_id": "fast"},
         ["route"],
         ["route", "fast", "extra"],
         ["parent/route", "fast"],

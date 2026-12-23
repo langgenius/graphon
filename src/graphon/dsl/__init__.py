@@ -1,5 +1,6 @@
 from .code_runtime import SandboxCodeExecutionError, SandboxCodeExecutor
 from .edge_points import read_edge_points
+from .edges import read_edges
 from .entities import (
     DslCodeSettings,
     DslDependency,
@@ -35,4 +36,5 @@ __all__ = [
     "inspect",
     "loads",
     "read_edge_points",
+    "read_edges",
 ]

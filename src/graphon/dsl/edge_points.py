@@ -20,21 +20,21 @@ def read_edge_points(
 def _read_point(edge: Mapping[str, object], field: str, path: str) -> Point:
     handle_field = f"{field}Handle"
     match edge.get(field):
-        case list([node_id, exit_id]):
-            if handle_field in edge and edge[handle_field] != exit_id:
+        case list([node_id, point_id]):
+            if handle_field in edge and edge[handle_field] != point_id:
                 msg = f"Edge {handle_field} conflicts with the {field} point ID."
                 raise _endpoint_error(msg, path=f"{path}/{handle_field}")
         case str() as node_id:
-            exit_id = edge.get(handle_field)
-            if not isinstance(exit_id, str) or not exit_id:
+            point_id = edge.get(handle_field)
+            if not isinstance(point_id, str) or not point_id:
                 msg = f"Edge {handle_field} must be a non-empty string."
                 raise _endpoint_error(msg, path=f"{path}/{handle_field}")
         case _:
-            msg = f"Edge {field} must be a [node_id, exit_id] pair or a node ID."
+            msg = f"Edge {field} must be a [node_id, point_id] pair or a node ID."
             raise _endpoint_error(msg, path=f"{path}/{field}")
 
     try:
-        return Point(node_id, exit_id)
+        return Point(node_id, point_id)
     except ValueError as error:
         msg = f"Edge {field} {error}."
         raise _endpoint_error(msg, path=f"{path}/{field}") from error
