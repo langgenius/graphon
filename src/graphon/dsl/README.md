@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-18T13:03:54Z"
+last_checked: "2026-12-24T01:10:27Z"
 -->
 # DSL
 
@@ -7,8 +7,8 @@ last_checked: "2026-12-18T13:03:54Z"
 
 [`read_edge_points`](edge_points.py) reads one edge mapping and returns its
 source and target [points](../graph/README.md#connection-points) in order.
-Use either two `[node_id, exit_id]` lists or two node IDs with both handles.
-Any handle supplied alongside a list must match that list's `exit_id` exactly.
+Use either two `[node_id, point_id]` lists or two node IDs with both handles.
+Any handle supplied alongside a list must match that list's point ID exactly.
 
 ```python
 from graphon.dsl import read_edge_points
@@ -25,14 +25,14 @@ assert read_edge_points(edge) == read_edge_points(legacy)
 assert read_edge_points(edge) == (Point("route", "fast"), Point("process", "in"))
 ```
 
-When migrating legacy edges, editors must use the saved connections to fill
-in missing handles and resolve conflicts. Reuse the same ID for edges sharing
-a point and keep distinct routes separate. Persist both points before calling
-the reader. An edge ID alone cannot identify either point.
+When migrating legacy edges, resolve missing or conflicting handles from
+saved connections and preserve shared point identities. An edge ID alone
+cannot identify either point.
 
-Read every edge before selecting paths, including edges that may later be
-excluded. Pass `path="/workflow/graph/edges/3"` to locate an invalid field
-in [`DslError.path`](errors.py). The reader
-[preserves IDs and the input mapping](../../../tests/dsl/test_edge_points.py).
-The existing
-[`inspect()` and `loads()`](importer.py) do not call it.
+Read every edge before selecting paths so excluded edges are validated as well.
+Pass `path="/workflow/graph/edges/3"` to locate an invalid field in
+[`DslError.path`](errors.py). The [reader tests](../../../tests/dsl/test_edge_points.py)
+cover validation and exact ID preservation.
+
+For executable DSL import, [`inspect()` and `loads()`](importer.py) use
+node-ID endpoints and their own edge normalization.

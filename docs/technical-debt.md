@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-24T01:10:27Z"
 -->
 # Technical debt
 
@@ -98,8 +98,9 @@ existing benchmarks, and
 ## TD-10 — Decision records
 
 Continue the [decision-record proposal](https://github.com/langgenius/graphon/issues/199)
-for design decisions such as HITL and model polling boundaries. Reconcile any
-accepted convention with [maintenance guidance](maintenance.md).
+through [draft PR #507](https://github.com/langgenius/graphon/pull/507) for design
+decisions such as HITL and model polling boundaries. Reconcile any accepted
+convention with [maintenance guidance](maintenance.md).
 Promote approved lasting rules to stable guides and executable checks.
 
 **Completion:** accepted decisions have repository-local links and explicit

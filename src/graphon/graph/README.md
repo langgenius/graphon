@@ -1,7 +1,11 @@
 <!-- knowledge
-last_checked: "2026-12-21T05:26:17Z"
+last_checked: "2026-12-24T01:10:27Z"
 -->
 # Graph
+
+[`graphon.graph.structure`](structure.py) defines editable nodes and edges.
+For workflow execution, [Graph](graph.py) assembles executable nodes and
+[`graphon.graph.Edge`](edge.py) instances.
 
 ## Connection points
 
@@ -18,8 +22,9 @@ classDiagram
     Point "1" <-- "0..*" Edge : target
 ```
 
-The pair `(Point.node_id, Point.id)` identifies a point, so different nodes
-can reuse a point ID without ambiguity.
+Within one graph, the [point model](point.py) identifies a point by
+`(Point.node_id, Point.id)`, so different nodes can reuse a point ID without
+ambiguity.
 
 ## Node identity
 
@@ -28,12 +33,11 @@ rewiring its edges. The node keeps its UUIDv4, so its points still refer
 to the same owner. Equality compares only that ID, even when the node's
 configuration changes.
 
-A duplicate step needs a fresh ID even if every setting matches.
-Reconstructing a saved node requires its original ID in canonical form.
+Use `structure.Node.create()` to give a new or duplicated step its own ID.
+Reconstruct a saved node with its original ID.
 
-An open node type lets editors preserve custom nodes without loading their
-implementations. With `ref_graph_id`, several nodes can call the same graph
-without embedding its definition in each caller.
+Editors can retain custom node types and a reference to a shared graph
+(`ref_graph_id`) without loading the corresponding implementations.
 
 ## Edges between points
 
@@ -44,5 +48,8 @@ Direction belongs to the edge so a point keeps its identity in either role.
 - For fan-out, edges on the same route share a source point. One output
   can reach several nodes without a separate point for each.
 
-Each edge has its own ID, distinct from any point ID in the graph, so an
-editor can remove one connection without disturbing others that share a point.
+Each edge has its own ID so an editor can remove one connection without
+disturbing others that share a point. Use `structure.validate_edges()` on
+the whole collection to check relationships between edges.
+See the [structure tests](../../../tests/graph/test_structure.py) for node
+identity, joins, fan-out, and ID collisions.
