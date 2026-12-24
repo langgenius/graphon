@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-21T19:51:59Z"
+last_checked: "2026-12-24T01:10:27Z"
 -->
 # Repository knowledge
 
@@ -25,11 +25,11 @@ Keep detailed component knowledge next to its implementation and link it here.
 
 | Topic | Reference |
 | --- | --- |
-| Connection points on nodes | [Graph](../src/graphon/graph/README.md#connection-points) |
+| Editable node and edge definitions | [Graph](../src/graphon/graph/README.md) |
 | Reading edge points from DSL | [DSL](../src/graphon/dsl/README.md#edge-points) |
 | Engine lifecycle extensions | [Layers](../src/graphon/engine/layer/README.md) |
-| Branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
-| Variable type compatibility | [Variables](../src/graphon/variables/README.md#value-types) |
+| Node-local branch selection | [Node Events](../src/graphon/node_events/README.md#branch-selection) |
+| Value types, typed values, and declarations | [Variables](../src/graphon/variables/README.md) |
 | Raw frame lifecycle, variables, and execution identity | [Frame observations](../ARCHITECTURE.md#raw-frame-observations) |
 | Response activation and reply ordering | [Response sessions](../ARCHITECTURE.md#response-sessions) |
 | Pause and resume with streamed replies | [Runtime and response filter snapshots](../ARCHITECTURE.md#resume-a-paused-run-with-streamed-replies) |
@@ -40,7 +40,10 @@ Keep detailed component knowledge next to its implementation and link it here.
 ## Related work
 
 See [decision-record work](technical-debt.md#td-10--decision-records) before
-introducing decision conventions.
+introducing decision conventions. The
+[module-boundary proposal](https://github.com/langgenius/graphon/issues/475) and
+[draft rollout](https://github.com/langgenius/graphon/pull/477) track proposed
+changes to graph definitions, variables, and execution ownership.
 
 This layout applies the small entry point, linked repository knowledge, and
 mechanical upkeep described in OpenAI's
