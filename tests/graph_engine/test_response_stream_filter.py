@@ -1,3 +1,5 @@
+import json
+import random
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, ClassVar, cast
@@ -17,7 +19,7 @@ from graphon.graph_events.node import (
     NodeRunStartedEvent,
     NodeRunStreamChunkEvent,
 )
-from graphon.graph_events.traversal import GraphEdgeTakenEvent
+from graphon.graph_events.traversal import GraphEdgeSkippedEvent, GraphEdgeTakenEvent
 from graphon.nodes.base.template import (
     Template,
     TemplateSegmentUnion,
@@ -44,11 +46,13 @@ class _TestNode(NodeProtocol):
         *,
         execution_type: NodeExecutionType = NodeExecutionType.EXECUTABLE,
         template: Template | None = None,
+        assigned_selector: tuple[str, ...] | None = None,
     ) -> None:
         self.id = node_id
         self.execution_type = execution_type
         self.state = NodeState.UNKNOWN
         self._template = template or Template(segments=[])
+        self._assigned_selector = assigned_selector
 
     def get_streaming_template(self) -> Template:
         return self._template
@@ -60,6 +64,8 @@ class _TestNode(NodeProtocol):
         self,
         variable_selectors: set[tuple[str, ...]],
     ) -> bool:
+        if self._assigned_selector is not None:
+            return self._assigned_selector in variable_selectors
         return bool({(self.id, "answer")} & variable_selectors)
 
 
@@ -677,6 +683,579 @@ def test_response_stream_filter_keeps_pending_state_when_initialize_fails() -> N
     assert restored_filter.dumps() == snapshot
     with pytest.raises(RuntimeError, match="initialized"):
         list(restored_filter.on_event(GraphRunStartedEvent()))
+
+
+class _BudgetedGraph(_TestGraph):
+    def __init__(
+        self,
+        *,
+        nodes: dict[str, _TestNode],
+        edges: dict[str, _TestEdge],
+        root_node_id: str,
+        call_budget: int | None = None,
+    ) -> None:
+        super().__init__(nodes=nodes, edges=edges, root_node_id=root_node_id)
+        self._outgoing: dict[str, list[_TestEdge]] = {node_id: [] for node_id in nodes}
+        for edge in edges.values():
+            self._outgoing[edge.tail].append(edge)
+        self.adjacency_calls = 0
+        self.call_budget = call_budget
+
+    def get_outgoing_edges(self, node_id: str) -> Sequence[_TestEdge]:
+        self.adjacency_calls += 1
+        if self.call_budget is not None:
+            assert self.adjacency_calls <= self.call_budget, (
+                "Graph traversal exceeded its linear budget"
+            )
+        return self._outgoing[node_id]
+
+
+def _enumerate_blocking_paths(
+    graph: _BudgetedGraph,
+    response: _TestNode,
+) -> list[set[str]]:
+    """Small-graph oracle matching complete-path enumeration semantics."""
+    selectors = {
+        tuple(segment.selector[:2])
+        for segment in response.get_streaming_template().segments
+        if isinstance(segment, VariableSegment)
+    }
+    paths: list[set[str]] = []
+
+    def visit(
+        node_id: str,
+        visited: set[str],
+        blocking_edges: set[str],
+    ) -> None:
+        if node_id == response.id:
+            paths.append(blocking_edges)
+            return
+        node = graph.nodes[node_id]
+        blocks = node.execution_type in {
+            NodeExecutionType.BRANCH,
+            NodeExecutionType.CONTAINER,
+            NodeExecutionType.RESPONSE,
+        } or node.blocks_variable_output(selectors)
+        for edge in graph.get_outgoing_edges(node_id):
+            if edge.head not in visited:
+                visit(
+                    edge.head,
+                    visited | {edge.head},
+                    blocking_edges | ({edge.id} if blocks else set()),
+                )
+
+    visit(graph.root_node.id, {graph.root_node.id}, set())
+    return paths
+
+
+def _build_diamond_graph(stages: int) -> _BudgetedGraph:
+    nodes: dict[str, _TestNode] = {
+        "start": _TestNode("start", execution_type=NodeExecutionType.ROOT),
+        "answer": _TestNode(
+            "answer",
+            execution_type=NodeExecutionType.RESPONSE,
+            template=Template(segments=[TextSegment(text="done")]),
+        ),
+    }
+    edges: dict[str, _TestEdge] = {
+        "start-gate-0": _TestEdge("start-gate-0", "start", "gate-0"),
+    }
+    for index in range(stages):
+        node_id = f"gate-{index}"
+        nodes[node_id] = _TestNode(node_id, execution_type=NodeExecutionType.BRANCH)
+        target_id = f"gate-{index + 1}" if index + 1 < stages else "answer"
+        for handle in ("true", "false"):
+            edge_id = f"{node_id}-{handle}"
+            edge = _TestEdge(edge_id, node_id, target_id)
+            edge.source_handle = handle
+            edges[edge_id] = edge
+
+    return _BudgetedGraph(
+        nodes=nodes,
+        edges=edges,
+        root_node_id="start",
+        call_budget=2 * len(nodes),
+    )
+
+
+@pytest.mark.parametrize("stages", [12, 24, 41])
+def test_response_stream_filter_reconverging_branches_stay_bounded(
+    stages: int,
+) -> None:
+    """Reconverging branches create 2**stages paths; traversal and state stay O(V+E)."""
+    graph = _build_diamond_graph(stages)
+    snapshot_limit = 1024 * (len(graph.nodes) + len(graph.edges))
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph))
+    assert len(event_filter.dumps()) <= snapshot_limit
+
+    graph.adjacency_calls = 0
+    started = GraphRunStartedEvent()
+    assert list(event_filter.on_event(started)) == [started]
+
+    midpoint = stages // 2
+    for index in range(midpoint):
+        graph.adjacency_calls = 0
+        edge = graph.edges[f"gate-{index}-true"]
+        assert (
+            list(
+                event_filter.on_event(
+                    _edge_taken(
+                        edge_id=edge.id,
+                        source_id=edge.tail,
+                        answer_id=edge.head,
+                    )
+                )
+            )
+            == []
+        )
+
+    saved_state = event_filter.dumps()
+    assert len(saved_state) <= snapshot_limit
+    restored_filter = ResponseStreamFilter()
+    restored_filter.loads(saved_state)
+    restored_filter.initialize(_context(graph))
+
+    for index in range(midpoint, stages):
+        graph.adjacency_calls = 0
+        edge = graph.edges[f"gate-{index}-true"]
+        output = list(
+            restored_filter.on_event(
+                _edge_taken(
+                    edge_id=edge.id,
+                    source_id=edge.tail,
+                    answer_id=edge.head,
+                )
+            )
+        )
+        chunks = [e for e in output if isinstance(e, NodeRunStreamChunkEvent)]
+        expected = ["done"] if index == stages - 1 else []
+        assert [event.chunk for event in chunks] == expected
+        assert len(restored_filter.dumps()) <= snapshot_limit
+
+
+def _build_random_graph(rng: random.Random) -> _BudgetedGraph:
+    nodes = {
+        str(i): _TestNode(
+            str(i),
+            execution_type=rng.choice(list(NodeExecutionType)),
+            template=Template(segments=[TextSegment(text=f"answer-{i}")]),
+        )
+        for i in range(7)
+    }
+    nodes["6"].execution_type = NodeExecutionType.RESPONSE
+    edges = {
+        f"{tail_id}-{head_id}": _TestEdge(f"{tail_id}-{head_id}", tail_id, head_id)
+        for tail_id in nodes
+        for head_id in nodes
+        if tail_id != head_id and rng.random() < 0.25
+    }
+    return _BudgetedGraph(nodes=nodes, edges=edges, root_node_id="0")
+
+
+@pytest.mark.parametrize("seed", range(24))
+def test_response_stream_filter_activation_matches_complete_path_oracle(
+    seed: int,
+) -> None:
+    """Cover cycles, disconnected nodes, dead branches, and alternate routes."""
+    rng = random.Random(seed)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
+    graph = _build_random_graph(rng)
+    response_ids = sorted(
+        node_id
+        for node_id, node in graph.nodes.items()
+        if node.execution_type == NodeExecutionType.RESPONSE
+    )
+    oracle_paths = {
+        node_id: _enumerate_blocking_paths(graph, graph.nodes[node_id])
+        for node_id in response_ids
+    }
+
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph))
+
+    edge_list = list(graph.edges.values())
+    rng.shuffle(edge_list)
+    emitted = {
+        node_id
+        for node_id in response_ids
+        if any(not path for path in oracle_paths[node_id])
+    }
+    started_chunks = [
+        e.chunk
+        for e in event_filter.on_event(GraphRunStartedEvent())
+        if isinstance(e, NodeRunStreamChunkEvent)
+    ]
+    assert started_chunks == [f"answer-{nid}" for nid in response_ids if nid in emitted]
+
+    taken: set[str] = set()
+    sequence: list[tuple[str, str, str]] = [
+        ("unrelated", "0", "6"),
+        *((e.id, e.tail, e.head) for e in edge_list),
+        *((e.id, e.tail, e.head) for e in edge_list),
+    ]
+    for edge_id, tail_id, head_id in sequence:
+        taken.add(edge_id)
+        newly_ready = [
+            nid
+            for nid in response_ids
+            if nid not in emitted and any(path <= taken for path in oracle_paths[nid])
+        ]
+        output = event_filter.on_event(
+            _edge_taken(edge_id=edge_id, source_id=tail_id, answer_id=head_id)
+        )
+        chunks = [e.chunk for e in output if isinstance(e, NodeRunStreamChunkEvent)]
+        assert chunks == [f"answer-{nid}" for nid in newly_ready]
+        emitted.update(newly_ready)
+
+
+@pytest.mark.parametrize("execution_type", list(NodeExecutionType))
+@pytest.mark.parametrize("uses_assigned_variable", [False, True])
+def test_response_stream_filter_blocking_depends_on_node_type_and_selectors(
+    execution_type: NodeExecutionType,
+    uses_assigned_variable: bool,
+) -> None:
+    gate = _TestNode(
+        "gate",
+        execution_type=execution_type,
+        assigned_selector=("conversation", "value"),
+    )
+    answer_template = (
+        Template(segments=[VariableSegment(selector=["conversation", "value"])])
+        if uses_assigned_variable
+        else Template(segments=[TextSegment(text="answer")])
+    )
+    answer = _TestNode(
+        "answer",
+        execution_type=NodeExecutionType.RESPONSE,
+        template=answer_template,
+    )
+    graph = _TestGraph(
+        nodes={"start": _TestNode("start"), "gate": gate, "answer": answer},
+        edges={
+            "enter": _TestEdge("enter", "start", "gate"),
+            "leave": _TestEdge("leave", "gate", "answer"),
+        },
+        root_node_id="start",
+    )
+    pool = VariablePool()
+    pool.add(["conversation", "value"], StringSegment(value="answer"))
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph, pool))
+    blocks = (
+        execution_type
+        in {
+            NodeExecutionType.BRANCH,
+            NodeExecutionType.CONTAINER,
+            NodeExecutionType.RESPONSE,
+        }
+        or uses_assigned_variable
+    )
+
+    enter_output = list(
+        event_filter.on_event(
+            _edge_taken(edge_id="enter", source_id="start", answer_id="gate")
+        )
+    )
+    leave_output = list(
+        event_filter.on_event(
+            _edge_taken(edge_id="leave", source_id="gate", answer_id="answer")
+        )
+    )
+    assert [
+        e.chunk for e in enter_output if isinstance(e, NodeRunStreamChunkEvent)
+    ] == ([] if blocks else ["answer"])
+    assert [
+        e.chunk for e in leave_output if isinstance(e, NodeRunStreamChunkEvent)
+    ] == (["answer"] if blocks else [])
+
+
+@pytest.mark.parametrize("downstream_first", [False, True])
+def test_response_stream_filter_waits_for_every_blocking_edge_in_any_order(
+    downstream_first: bool,
+) -> None:
+    graph = _TestGraph(
+        nodes={
+            "start": _TestNode("start", execution_type=NodeExecutionType.BRANCH),
+            "branch": _TestNode("branch", execution_type=NodeExecutionType.BRANCH),
+            "answer": _TestNode(
+                "answer",
+                execution_type=NodeExecutionType.RESPONSE,
+                template=Template(segments=[TextSegment(text="ready")]),
+            ),
+        },
+        edges={
+            "upstream": _TestEdge("upstream", "start", "branch"),
+            "downstream": _TestEdge("downstream", "branch", "answer"),
+        },
+        root_node_id="start",
+    )
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph))
+    list(event_filter.on_event(GraphRunStartedEvent()))
+
+    edge_ids = (
+        ["downstream", "upstream"] if downstream_first else ["upstream", "downstream"]
+    )
+    first, second = (graph.edges[edge_id] for edge_id in edge_ids)
+    first_event = _edge_taken(
+        edge_id=first.id, source_id=first.tail, answer_id=first.head
+    )
+    second_event = _edge_taken(
+        edge_id=second.id, source_id=second.tail, answer_id=second.head
+    )
+
+    assert list(event_filter.on_event(first_event)) == []
+    assert list(event_filter.on_event(first_event)) == []
+    output = list(event_filter.on_event(second_event))
+    chunks = [e for e in output if isinstance(e, NodeRunStreamChunkEvent)]
+    assert [e.chunk for e in chunks] == ["ready"]
+    assert list(event_filter.on_event(second_event)) == []
+
+
+@pytest.mark.parametrize("edge_state", list(NodeState))
+def test_response_stream_filter_ignores_live_edge_state_and_skips(
+    edge_state: NodeState,
+) -> None:
+    graph = _variable_response_graph()
+    graph.edges["edge-1"].state = edge_state
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph))
+    chunk = _stream_chunk("buffered")
+
+    list(event_filter.on_event(GraphRunStartedEvent()))
+    assert list(event_filter.on_event(chunk)) == []
+
+    skipped = GraphEdgeSkippedEvent(
+        edge_id="edge-1",
+        source_node_id="source",
+        target_node_id="answer",
+    )
+    assert list(event_filter.on_event(skipped)) == []
+    assert list(event_filter.on_event(_edge_taken())) == [chunk]
+
+
+def test_response_stream_filter_root_and_sequential_responses() -> None:
+    first = _TestNode(
+        "first",
+        execution_type=NodeExecutionType.RESPONSE,
+        template=Template(segments=[TextSegment(text="one")]),
+    )
+    second = _TestNode(
+        "second",
+        execution_type=NodeExecutionType.RESPONSE,
+        template=Template(segments=[TextSegment(text="two")]),
+    )
+    graph = _TestGraph(
+        nodes={"first": first, "second": second},
+        edges={"next": _TestEdge("next", "first", "second")},
+        root_node_id="first",
+    )
+    event_filter = ResponseStreamFilter()
+    event_filter.initialize(_context(graph))
+
+    started_output = list(event_filter.on_event(GraphRunStartedEvent()))
+    started_chunks = [
+        e for e in started_output if isinstance(e, NodeRunStreamChunkEvent)
+    ]
+    assert [(e.node_id, e.chunk) for e in started_chunks] == [("first", "one")]
+
+    next_output = list(
+        event_filter.on_event(
+            _edge_taken(edge_id="next", source_id="first", answer_id="second")
+        )
+    )
+    next_chunks = [e for e in next_output if isinstance(e, NodeRunStreamChunkEvent)]
+    assert [(e.node_id, e.chunk) for e in next_chunks] == [("second", "two")]
+    assert (
+        list(
+            event_filter.on_event(
+                _edge_taken(edge_id="next", source_id="first", answer_id="second")
+            )
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("initialize_before_load", [False, True])
+def test_response_stream_filter_writes_v2_snapshot_and_round_trips_taken_edges(
+    initialize_before_load: bool,
+) -> None:
+    graph = _TestGraph(
+        nodes={
+            "first": _TestNode("first", execution_type=NodeExecutionType.BRANCH),
+            "second": _TestNode("second", execution_type=NodeExecutionType.BRANCH),
+            "source": _TestNode("source"),
+            "answer": _TestNode(
+                "answer",
+                execution_type=NodeExecutionType.RESPONSE,
+                template=Template(
+                    segments=[
+                        TextSegment(text="prefix:"),
+                        VariableSegment(selector=["source", "text"]),
+                    ]
+                ),
+            ),
+        },
+        edges={
+            "e1": _TestEdge("e1", "first", "second"),
+            "e2": _TestEdge("e2", "second", "answer"),
+        },
+        root_node_id="first",
+    )
+    context = _context(graph)
+    first_filter = ResponseStreamFilter()
+    first_filter.initialize(context)
+    chunk = _stream_chunk("buffered", selector=["source", "text"])
+    assert list(first_filter.on_event(chunk)) == []
+    assert (
+        list(
+            first_filter.on_event(
+                _edge_taken(edge_id="e1", source_id="first", answer_id="second")
+            )
+        )
+        == []
+    )
+    # Unrelated edge IDs not in the graph must not bloat taken_edges.
+    assert (
+        list(
+            first_filter.on_event(
+                _edge_taken(edge_id="unrelated", source_id="first", answer_id="second")
+            )
+        )
+        == []
+    )
+
+    snapshot = first_filter.dumps()
+    payload = json.loads(snapshot)
+    assert payload["version"] == "2.0"
+    assert payload["paths_map"] == {}
+    assert payload["taken_edges"] == ["e1"]
+
+    restored_filter = ResponseStreamFilter()
+    if initialize_before_load:
+        restored_filter.initialize(context)
+    restored_filter.loads(snapshot)
+    if not initialize_before_load:
+        restored_filter.initialize(context)
+
+    assert (
+        list(
+            restored_filter.on_event(
+                _edge_taken(edge_id="e1", source_id="first", answer_id="second")
+            )
+        )
+        == []
+    )
+    output = list(
+        restored_filter.on_event(
+            _edge_taken(edge_id="e2", source_id="second", answer_id="answer")
+        )
+    )
+    chunks = [e for e in output if isinstance(e, NodeRunStreamChunkEvent)]
+    assert [e.chunk for e in chunks] == ["prefix:", "buffered"]
+    assert (
+        list(
+            restored_filter.on_event(
+                _edge_taken(edge_id="e2", source_id="second", answer_id="answer")
+            )
+        )
+        == []
+    )
+
+
+def test_response_stream_filter_restores_v1_legacy_checkpoint_residual_paths() -> None:
+    graph = _TestGraph(
+        nodes={
+            "first": _TestNode("first", execution_type=NodeExecutionType.BRANCH),
+            "second": _TestNode("second", execution_type=NodeExecutionType.BRANCH),
+            "answer": _TestNode(
+                "answer",
+                execution_type=NodeExecutionType.RESPONSE,
+                template=Template(segments=[TextSegment(text="legacy-answer")]),
+            ),
+            "unreachable": _TestNode(
+                "unreachable",
+                execution_type=NodeExecutionType.RESPONSE,
+                template=Template(segments=[TextSegment(text="never")]),
+            ),
+        },
+        edges={
+            "e1": _TestEdge("e1", "first", "second"),
+            "e2": _TestEdge("e2", "second", "answer"),
+        },
+        root_node_id="first",
+    )
+    for edge in graph.edges.values():
+        edge.state = NodeState.TAKEN
+
+    legacy_snapshot = json.dumps({
+        "type": "ResponseStreamFilter",
+        "version": "1.0",
+        "response_nodes": ["answer", "unreachable"],
+        "active_session": None,
+        "waiting_sessions": [],
+        "pending_sessions": [
+            {"node_id": "answer", "index": 0},
+            {"node_id": "unreachable", "index": 0},
+        ],
+        "node_execution_ids": {},
+        "paths_map": {"answer": [["e2"]], "unreachable": []},
+        "stream_buffers": [],
+        "stream_positions": [],
+        "closed_streams": [],
+    })
+    context = _context(graph)
+    first_restored = ResponseStreamFilter()
+    first_restored.loads(legacy_snapshot)
+    first_restored.initialize(context)
+
+    started = GraphRunStartedEvent()
+    assert list(first_restored.on_event(started)) == [started]
+    assert (
+        list(
+            first_restored.on_event(
+                _edge_taken(edge_id="e1", source_id="first", answer_id="second")
+            )
+        )
+        == []
+    )
+
+    # Re-saving a restored v1.0 checkpoint must keep residual paths_map intact.
+    re_dumped = first_restored.dumps()
+    re_dumped_payload = json.loads(re_dumped)
+    assert re_dumped_payload["version"] == "2.0"
+    assert re_dumped_payload["paths_map"] == {"answer": [["e2"]], "unreachable": []}
+    assert re_dumped_payload["taken_edges"] == []
+
+    second_restored = ResponseStreamFilter()
+    second_restored.loads(re_dumped)
+    second_restored.initialize(context)
+
+    output = list(
+        second_restored.on_event(
+            _edge_taken(edge_id="e2", source_id="second", answer_id="answer")
+        )
+    )
+    chunks = [e for e in output if isinstance(e, NodeRunStreamChunkEvent)]
+    assert [e.chunk for e in chunks] == ["legacy-answer"]
+    assert (
+        list(
+            second_restored.on_event(
+                _edge_taken(edge_id="e2", source_id="second", answer_id="answer")
+            )
+        )
+        == []
+    )
+
+
+def test_response_stream_filter_rejects_unsupported_snapshot_version() -> None:
+    event_filter = ResponseStreamFilter()
+    unsupported = json.dumps({
+        "type": "ResponseStreamFilter",
+        "version": "3.0",
+    })
+    with pytest.raises(ValueError, match=r"Unsupported serialized version: 3\.0"):
+        event_filter.loads(unsupported)
 
 
 def test_response_stream_filter_keeps_current_state_when_load_fails() -> None:

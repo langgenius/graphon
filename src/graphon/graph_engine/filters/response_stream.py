@@ -31,7 +31,7 @@ type Selector = tuple[str, ...]
 
 @dataclass
 class Path:
-    """Blocking traversal edges that must be taken before a response can stream."""
+    """Remaining blocking edges loaded from a legacy version 1.0 snapshot."""
 
     edges: list[EdgeID] = field(default_factory=list)
 
@@ -189,16 +189,22 @@ class StreamBuffers:
 
 
 class ResponseStreamFilterState(BaseModel):
-    """Serialized snapshot of ResponseStreamFilter."""
+    """Serialized snapshot of ResponseStreamFilter.
+
+    Version 2.0 stores consumed edge IDs in ``taken_edges``; residual
+    ``paths_map`` entries are retained when restoring legacy version 1.0
+    snapshots.
+    """
 
     type: Literal["ResponseStreamFilter"] = Field(default="ResponseStreamFilter")
-    version: str = Field(default="1.0")
+    version: str = Field(default="2.0")
     response_nodes: Sequence[str] = Field(default_factory=list)
     active_session: ResponseSessionState | None = None
     waiting_sessions: Sequence[ResponseSessionState] = Field(default_factory=list)
     pending_sessions: Sequence[ResponseSessionState] = Field(default_factory=list)
     node_execution_ids: dict[str, str] = Field(default_factory=dict)
     paths_map: dict[str, list[list[str]]] = Field(default_factory=dict)
+    taken_edges: list[str] = Field(default_factory=list)
     stream_buffers: Sequence[StreamBufferState] = Field(default_factory=list)
     stream_positions: Sequence[StreamPositionState] = Field(default_factory=list)
     closed_streams: Sequence[Selector] = Field(default_factory=list)
@@ -221,7 +227,9 @@ class ResponseStreamFilter:
         self._waiting_sessions: deque[ResponseSession] = deque()
         self._stream_buffers = StreamBuffers()
         self._response_nodes: set[str] = set()
+        # Only legacy v1.0 snapshots retain already-enumerated residual paths.
         self._paths_maps: dict[str, list[Path]] = {}
+        self._taken_edges: set[EdgeID] = set()
         self._node_execution_ids: dict[str, str] = {}
         self._response_sessions: dict[str, ResponseSession] = {}
         self._referenced_selectors: set[Selector] = set()
@@ -299,6 +307,7 @@ class ResponseStreamFilter:
                 node_id: [path.edges.copy() for path in paths]
                 for node_id, paths in sorted(self._paths_maps.items())
             },
+            taken_edges=sorted(self._taken_edges),
             stream_buffers=self._stream_buffers.dump_buffers(),
             stream_positions=self._stream_buffers.dump_positions(),
             closed_streams=self._stream_buffers.dump_closed_selectors(),
@@ -321,7 +330,7 @@ class ResponseStreamFilter:
             msg = f"Invalid serialized data type: {state.type}"
             raise ValueError(msg)
 
-        if state.version != "1.0":
+        if state.version not in {"1.0", "2.0"}:
             msg = f"Unsupported serialized version: {state.version}"
             raise ValueError(msg)
 
@@ -333,6 +342,7 @@ class ResponseStreamFilter:
             node_id: [Path(edges=list(path_edges)) for path_edges in paths]
             for node_id, paths in state.paths_map.items()
         }
+        taken_edges = set(state.taken_edges)
         node_execution_ids = dict(state.node_execution_ids)
 
         stream_buffers = StreamBuffers.from_state(
@@ -365,6 +375,7 @@ class ResponseStreamFilter:
         self._stream_buffers = stream_buffers
         self._response_nodes = response_nodes
         self._paths_maps = paths_maps
+        self._taken_edges = taken_edges
         self._node_execution_ids = node_execution_ids
         self._response_sessions = response_sessions
         self._referenced_selectors = referenced_selectors
@@ -397,7 +408,6 @@ class ResponseStreamFilter:
         if response_node_id in self._response_nodes:
             return
         self._response_nodes.add(response_node_id)
-        self._paths_maps[response_node_id] = self._build_paths_map(response_node_id)
 
         response_node = self._bound_graph.nodes[response_node_id]
         self._response_sessions[response_node_id] = ResponseSession.from_node(
@@ -425,101 +435,77 @@ class ResponseStreamFilter:
             if isinstance(segment, VariableSegment)
         }
 
-    def _build_paths_map(self, response_node_id: NodeID) -> list[Path]:
-        root_node_id = self._bound_graph.root_node.id
-        if root_node_id == response_node_id:
-            return [Path()]
+    def _is_response_reachable(self, session: ResponseSession) -> bool:
+        """Check whether a nonblocking/taken route reaches ``session`` in O(V+E).
 
-        variable_selectors = self._get_response_variable_selectors(response_node_id)
-        all_complete_paths = self._find_all_paths(root_node_id, response_node_id)
-        return [
-            Path(edges=self._get_blocking_edges(path, variable_selectors))
-            for path in all_complete_paths
-        ]
+        Nonblocking edges allow early streaming without waiting for their source
+        to finish. Observed edge events are tracked separately from live graph
+        state, which may be ahead of the event stream or restored later.
 
-    def _get_response_variable_selectors(
-        self,
-        response_node_id: NodeID,
-    ) -> set[Selector]:
-        response_node = self._bound_graph.nodes[response_node_id]
-        response_session = ResponseSession.from_node(response_node)
-        return {
+        Returns:
+            True when ``session.node_id`` is reachable from the root node using
+            only nonblocking edges and observed taken edges.
+        """
+        variable_selectors = {
             tuple(segment.selector[:2])
-            for segment in response_session.template.segments
+            for segment in session.template.segments
             if isinstance(segment, VariableSegment)
         }
+        pending = [self._bound_graph.root_node.id]
+        visited = set(pending)
+        while pending:
+            node_id = pending.pop()
+            if node_id == session.node_id:
+                return True
 
-    def _find_all_paths(
-        self,
-        current_node_id: NodeID,
-        target_node_id: NodeID,
-        current_path: list[EdgeID] | None = None,
-        visited: set[NodeID] | None = None,
-    ) -> list[list[EdgeID]]:
-        current_path = current_path or []
-        visited = visited or set()
-        if current_node_id == target_node_id:
-            return [current_path.copy()]
-
-        next_visited = {current_node_id, *visited}
-        paths: list[list[EdgeID]] = []
-        for edge in self._bound_graph.get_outgoing_edges(current_node_id):
-            if edge.head in next_visited:
-                continue
-            paths.extend(
-                self._find_all_paths(
-                    edge.head,
-                    target_node_id,
-                    [*current_path, edge.id],
-                    next_visited,
-                ),
-            )
-        return paths
-
-    def _get_blocking_edges(
-        self,
-        path: list[EdgeID],
-        variable_selectors: set[Selector],
-    ) -> list[EdgeID]:
-        return [
-            edge_id
-            for edge_id in path
-            if self._is_blocking_edge(edge_id, variable_selectors)
-        ]
-
-    def _is_blocking_edge(
-        self,
-        edge_id: EdgeID,
-        variable_selectors: set[Selector],
-    ) -> bool:
-        edge = self._bound_graph.edges[edge_id]
-        source_node = self._bound_graph.nodes[edge.tail]
-        return source_node.execution_type in frozenset((
-            NodeExecutionType.BRANCH,
-            NodeExecutionType.CONTAINER,
-            NodeExecutionType.RESPONSE,
-        )) or source_node.blocks_variable_output(variable_selectors)
+            node = self._bound_graph.nodes[node_id]
+            blocks = node.execution_type in frozenset((
+                NodeExecutionType.BRANCH,
+                NodeExecutionType.CONTAINER,
+                NodeExecutionType.RESPONSE,
+            )) or node.blocks_variable_output(variable_selectors)
+            for edge in self._bound_graph.get_outgoing_edges(node_id):
+                if blocks and edge.id not in self._taken_edges:
+                    continue
+                if edge.head not in visited:
+                    visited.add(edge.head)
+                    pending.append(edge.head)
+        return False
 
     def _activate_initial_sessions(self) -> list[GraphEngineEvent]:
         events: list[GraphEngineEvent] = []
         for response_node_id in sorted(self._response_nodes):
-            paths = self._paths_maps.get(response_node_id, [])
-            if any(path.is_empty() for path in paths):
+            session = self._response_sessions.get(response_node_id)
+            if session is None:
+                continue
+
+            paths = self._paths_maps.get(response_node_id)
+            is_ready = (
+                any(path.is_empty() for path in paths)
+                if paths is not None
+                else self._is_response_reachable(session)
+            )
+            if is_ready:
                 events.extend(self._active_or_queue_session(response_node_id))
         return events
 
     def _handle_edge_taken(self, edge_id: EdgeID) -> list[GraphEngineEvent]:
         events: list[GraphEngineEvent] = []
+        if not self._paths_maps and edge_id in self._bound_graph.edges:
+            self._taken_edges.add(edge_id)
+
         for response_node_id in sorted(self._response_nodes):
-            paths = self._paths_maps.get(response_node_id)
-            if paths is None:
+            session = self._response_sessions.get(response_node_id)
+            if session is None:
                 continue
 
-            has_reachable_path = False
-            for path in paths:
-                path.remove_edge(edge_id)
-                if path.is_empty():
-                    has_reachable_path = True
+            paths = self._paths_maps.get(response_node_id)
+            if paths is not None:
+                for path in paths:
+                    path.remove_edge(edge_id)
+                has_reachable_path = any(path.is_empty() for path in paths)
+            else:
+                has_reachable_path = self._is_response_reachable(session)
 
             if has_reachable_path:
                 events.extend(self._active_or_queue_session(response_node_id))
