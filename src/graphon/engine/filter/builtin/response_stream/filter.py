@@ -258,8 +258,11 @@ class ResponseStreamFilter:
             return output
         if session := self._frame_sessions.get(event.frame_id):
             return session.start(event)
+        # A Workflow Tool can reuse the caller's container IDs in its own graph.
+        parent = self._frame_sessions.get(event.parent_frame_id or ROOT_FRAME_ID)
         if (
-            event.frame_id in self._finished_frame_ids
+            parent is None
+            or event.frame_id in self._finished_frame_ids
             or event.container_id not in self._response_container_ids
             or (
                 self._require_container_start
@@ -275,16 +278,13 @@ class ResponseStreamFilter:
         graph = build_child_graph(self._graph_config, event)
         if graph is None:
             return []
-        parent = self._frame_sessions.get(event.parent_frame_id or ROOT_FRAME_ID)
         session = _FrameSession(
             graph,
             None,
             reply_order=self._reply_order,
             frame_id=event.frame_id,
             container_id=event.container_id,
-            skipped_outer_node_ids=parent.get_skipped_node_ids_for_child()
-            if parent
-            else frozenset(),
+            skipped_outer_node_ids=parent.get_skipped_node_ids_for_child(),
             pass_unmatched_chunks=self._pass_unmatched_chunks,
         )
         session.register_responses()

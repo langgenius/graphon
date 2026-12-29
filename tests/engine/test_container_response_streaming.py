@@ -844,6 +844,40 @@ def test_changed_file_url_keeps_displayed_link_and_committed_suffix(
     assert _join_stream_text(events) == expected + "|nextdone"
 
 
+def test_workflow_tool_can_reuse_the_callers_loop_id() -> None:
+    engine = loads(_make_body_dsl("loop", answer="caller: {{#source.output#}}"))
+    stream_filter, caller_loop_start = _make_filter_and_start(
+        context=EngineEventFilterContext.from_engine(engine)
+    )
+    tool_start = FrameStartedEvent(
+        frame_id="tool-workflow",
+        parent_frame_id=caller_loop_start.frame_id,
+        container_id="workflow-tool",
+    )
+    tool_loop_start = FrameStartedEvent(
+        frame_id="tool-loop",
+        parent_frame_id=tool_start.frame_id,
+        container_id=caller_loop_start.container_id,
+        container_execution_id="tool-loop-run",
+        root_node_id="tool-loop-start",
+        node_execution_ids={"tool-loop-start": "tool-start-run"},
+    )
+
+    output = [
+        *stream_filter.on_event(caller_loop_start),
+        *stream_filter.on_event(tool_start),
+        *stream_filter.on_event(tool_loop_start),
+        *stream_filter.on_event(
+            FrameFinishedEvent(frame_id=tool_loop_start.frame_id, outcome="succeeded")
+        ),
+        *stream_filter.on_event(
+            FrameFinishedEvent(frame_id=tool_start.frame_id, outcome="succeeded")
+        ),
+        *stream_filter.on_event(_make_source_chunk("done", final=True)),
+    ]
+    assert _join_stream_text(output) == "caller: done"
+
+
 def test_each_template_occurrence_and_response_reads_its_own_source() -> None:
     stream_filter, start = _make_filter_and_start(
         answer="{{#source.output#}}/{{#source.output#}}!",
