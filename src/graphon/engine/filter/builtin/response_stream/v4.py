@@ -460,9 +460,6 @@ def _restore_frame_session(
     sources = [_SourceStream(source.events, source.closed) for source in saved.sources]
 
     session.start_event = saved.start
-    session._observed_values = saved.values
-    if saved.values is not None:
-        session.variable_pool = saved.values
     session._response_node_ids = set(saved.response_nodes)
     for node_id in session._response_node_ids:
         if node_id not in session.graph.nodes:
@@ -567,6 +564,9 @@ def _restore_frame_session(
         for segment in response.template.segments
         if isinstance(segment, VariableSegment)
     })
+
+    if saved.values is not None:
+        session._initialize_response_variables(saved.values)
 
 
 def _restore_response(

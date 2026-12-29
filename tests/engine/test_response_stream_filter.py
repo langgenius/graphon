@@ -1,5 +1,6 @@
 import json
 import sys
+from collections import UserList
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +15,7 @@ from graphon.engine.filter import (
     ResponseStreamFilter,
     filter_engine_events,
 )
-from graphon.engine_events.frame import FrameStartedEvent
+from graphon.engine_events.frame import FrameStartedEvent, FrameVariablesUpdatedEvent
 from graphon.engine_events.graph import GraphRunStartedEvent
 from graphon.engine_events.node import (
     NodeRunReasoningChunkEvent,
@@ -41,6 +42,7 @@ from graphon.runtime.runtime_state import (
 )
 from graphon.runtime.variable_pool import VariablePool
 from graphon.variables.segments import StringSegment
+from graphon.variables.variables import ObjectVariable
 
 _V1_FIXTURE_DIR = Path(__file__).with_name("fixtures")
 # These snapshots are the exact output of ResponseStreamFilter.dumps() at c3870df.
@@ -794,6 +796,142 @@ def test_response_stream_filter_assembles_builtin_response_values(
     )
     assert len({event.id for event in chunks}) == 1
     assert [event.is_final for event in chunks] == [False, False, True]
+
+
+class _RowsWithCopyCount(UserList[str]):
+    def __init__(self, marker: str) -> None:
+        super().__init__([marker])
+        self.copies = 0
+
+    def __deepcopy__(self, _memo: dict[int, Any]) -> list[str]:
+        self.copies += 1
+        return list(self)
+
+
+def test_literal_reply_skips_unreferenced_object_aliases() -> None:
+    rows = _RowsWithCopyCount("unused payload")
+    aliases = [
+        ObjectVariable(
+            name="output", selector=[node_id, "output"], value={"rows": rows}
+        )
+        for node_id in ("input", "first", "second", "source")
+    ]
+    graph = _variable_response_graph(segments=[TextSegment(text="OK")])
+    response_filter = ResponseStreamFilter()
+    response_filter.initialize(_context(graph))
+    output = list(
+        response_filter.on_event(
+            FrameStartedEvent(frame_id=ROOT_FRAME_ID, variables=(aliases[0],))
+        )
+    )
+    for alias in aliases[1:]:
+        output.extend(
+            response_filter.on_event(
+                FrameVariablesUpdatedEvent(frame_id=ROOT_FRAME_ID, variables=(alias,))
+            )
+        )
+
+    chunks = [
+        event.chunk for event in output if isinstance(event, NodeRunStreamChunkEvent)
+    ]
+    assert "".join(chunks) == "OK"
+    assert rows.copies == 0
+    assert "unused payload" not in response_filter.dumps()
+
+
+@pytest.mark.parametrize(
+    ("replacement_timing", "expected_title"),
+    [("none", "old"), ("before_resume", "committed"), ("after_resume", "committed")],
+)
+def test_resumed_reply_reads_the_detached_nested_field(
+    replacement_timing: str, expected_title: str
+) -> None:
+    graph = _variable_response_graph(
+        segments=[
+            VariableSegment(selector=["source", "answer"]),
+            VariableSegment(selector=["sys", "record", "details", "title"]),
+        ]
+    )
+    context = _context(graph)
+    record = ObjectVariable(
+        name="record", selector=["sys", "record"], value={"details": {"title": "old"}}
+    )
+    baseline_rows = _RowsWithCopyCount("unused baseline")
+    update_rows = _RowsWithCopyCount("unused update")
+    unused_baseline_variable = ObjectVariable(
+        name="other", selector=["sys", "other"], value={"rows": baseline_rows}
+    )
+    unused_update_variable = ObjectVariable(
+        name="extra", selector=["source", "extra"], value={"rows": update_rows}
+    )
+    response_filter = ResponseStreamFilter()
+    response_filter.initialize(context)
+    list(
+        response_filter.on_event(
+            FrameStartedEvent(
+                frame_id=ROOT_FRAME_ID, variables=(record, unused_baseline_variable)
+            )
+        )
+    )
+    record.value["details"]["title"] = "changed outside the filter"
+    if replacement_timing == "after_resume":
+        saved = response_filter.dumps()
+        response_filter = ResponseStreamFilter()
+        response_filter.loads(saved)
+        response_filter.initialize(context)
+
+    record.value["details"]["title"] = "committed"
+    updates = (
+        (unused_update_variable,)
+        if replacement_timing == "none"
+        else (record, unused_update_variable)
+    )
+    list(
+        response_filter.on_event(
+            FrameVariablesUpdatedEvent(frame_id=ROOT_FRAME_ID, variables=updates)
+        )
+    )
+    record.value["details"]["title"] = "later"
+
+    assert (baseline_rows.copies, update_rows.copies) == (0, 0)
+    saved = response_filter.dumps()
+    assert "unused baseline" not in saved
+    assert "unused update" not in saved
+    restored = ResponseStreamFilter()
+    restored.loads(saved)
+    restored.initialize(context)
+    output = [
+        *restored.on_event(_edge_taken()),
+        *restored.on_event(_stream_chunk("Title: ")),
+    ]
+    chunks = [
+        event.chunk for event in output if isinstance(event, NodeRunStreamChunkEvent)
+    ]
+    assert "".join(chunks) == f"Title: {expected_title}"
+
+
+def test_restoring_an_older_frame_discards_unreferenced_values() -> None:
+    context = _context(_variable_response_graph())
+    response_filter = ResponseStreamFilter()
+    response_filter.initialize(context)
+    list(response_filter.on_event(FrameStartedEvent(frame_id=ROOT_FRAME_ID)))
+
+    # Earlier version 4 writers saved the entire variable pool.
+    state = json.loads(response_filter.dumps())
+    variables = VariablePool()
+    variables.add(["source", "answer"], "saved answer")
+    variables.add(["source", "other"], {"rows": ["unrelated payload"]})
+    state["frames"][ROOT_FRAME_ID]["values"] = variables.model_dump(mode="json")
+
+    restored = ResponseStreamFilter()
+    restored.loads(json.dumps(state))
+    restored.initialize(context)
+    assert "unrelated payload" not in restored.dumps()
+    output = restored.on_event(_edge_taken())
+    chunks = [
+        event.chunk for event in output if isinstance(event, NodeRunStreamChunkEvent)
+    ]
+    assert "".join(chunks) == "saved answer"
 
 
 def test_response_stream_filter_does_not_mix_buffered_chunks_with_final_value() -> None:

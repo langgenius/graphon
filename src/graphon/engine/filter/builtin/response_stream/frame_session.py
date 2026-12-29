@@ -119,6 +119,7 @@ class _FrameSession:
         self._gating_state: _ReachabilityState | _LegacyPathState = _ReachabilityState()
         self._response_sessions: dict[NodeID, _ResponseSession] = {}
         self._referenced_selectors: set[_Selector] = set()
+        self._referenced_variable_keys: set[_Selector] = set()
 
     def register_responses(self) -> None:
         gating_state = self._gating_state
@@ -151,11 +152,10 @@ class _FrameSession:
                 msg = f"Mismatched response progress for frame {event.frame_id}"
                 raise ValueError(msg)
             return []
+        # Older Pydantic releases deep-copy even the fields replaced by update.
         self.start_event = event.model_copy(
-            update={"variables": (), "edge_states": {}}, deep=True
-        )
-        self._observed_values = VariablePool()
-        self.variable_pool = self._observed_values
+            update={"variables": (), "edge_states": {}}
+        ).model_copy(deep=True)
         if self.restore_edge_decisions_on_start:
             self._restore_edge_decisions(event.edge_states)
             self.register_responses()
@@ -163,6 +163,7 @@ class _FrameSession:
             self._skipped_edge_ids = set()
         self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
         self._template_stream.node_execution_ids.update(event.node_execution_ids)
+        self._initialize_response_variables()
         self._replace_values(event.variables)
         return [*self.activate_initial_sessions(), *self._try_flush()]
 
@@ -181,9 +182,28 @@ class _FrameSession:
                 self._skipped_edge_ids.add(EdgeID(edge_id))
         self._gating_state = _ReachabilityState(first_edge_decisions=decisions)
 
+    def _initialize_response_variables(
+        self, saved_pool: VariablePool | None = None
+    ) -> None:
+        # Stream chunks use full selectors. Nested properties read the stored parent.
+        self._referenced_variable_keys = {
+            selector[:2] for selector in self._referenced_selectors
+        }
+        self._observed_values = VariablePool()
+        self.variable_pool = self._observed_values
+        if saved_pool is not None:
+            # Older snapshots include unrelated values. Restored values are already
+            # detached and must not invalidate streams as a new commit would.
+            for variables in saved_pool.variable_dictionary.values():
+                for variable in variables.values():
+                    if tuple(variable.selector) in self._referenced_variable_keys:
+                        self._observed_values.add(variable.selector, variable)
+
     def _replace_values(self, variables: Iterable[Variable]) -> None:
         if self._observed_values is not None:
             for variable in variables:
+                if tuple(variable.selector) not in self._referenced_variable_keys:
+                    continue
                 self._observed_values.add(
                     variable.selector, variable.model_copy(deep=True)
                 )
@@ -377,6 +397,7 @@ class _FrameSession:
         self._waiting_sessions.clear()
         self._response_sessions.clear()
         self._referenced_selectors.clear()
+        self._referenced_variable_keys.clear()
         self.variable_pool = None
         self._observed_values = None
         self._template_stream.clear()

@@ -130,9 +130,14 @@ exporting these raw events.
 Use [filter_engine_events](src/graphon/engine/filter/chain.py) with
 [ResponseStreamFilter](src/graphon/engine/filter/builtin/response_stream/filter.py)
 and [EngineEventFilterContext.from_engine](src/graphon/engine/filter/protocol.py).
-Keep frame events enabled so the filter receives its initial root baseline. The
-filter consumes baselines and committed replacements without forwarding them.
-Its detached view stays usable after the engine removes the frame.
+Keep frame events enabled so the filter receives its initial root baseline.
+The filter consumes baselines and committed updates without forwarding them. Each
+[frame session](src/graphon/engine/filter/builtin/response_stream/frame_session.py)
+keeps detached copies of only the variables its response templates reference,
+so it can render replies after the engine removes the frame. A nested reference
+retains the whole variable. Producer chunks match the full selector.
+[Restoring a filter snapshot](src/graphon/engine/filter/builtin/response_stream/v4.py)
+also drops unreferenced frame variables saved by older writers.
 
 Child response sessions require the graph configuration retained by
 `Graph.init()`, which `graphon.dsl.loads()` also calls. The engine can be ahead
