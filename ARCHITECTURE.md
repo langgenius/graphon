@@ -141,6 +141,12 @@ frame's traversal events. See the
 [child graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
 and [response gating regressions](docs/development.md#response-gating-regressions).
 
+At a parallel join, one path can reach a reply while another can still change
+a variable in its template. In root and child frames, the
+[filter](src/graphon/engine/filter/builtin/response_stream/reachability.py)
+waits for each upstream Variable Assigner that targets a referenced variable.
+A taken or skipped outgoing edge resolves the wait for that assignment.
+
 Root replies can include original producer chunks and chunks the filter emits
 under the response node's execution ID. Forwarded producer chunks retain their
 execution ID, selector, and `is_final` value. See the
@@ -150,10 +156,10 @@ references and template completion.
 Answer renders missing references as empty text and preserves surrounding text.
 See the [skipped branch workflow test](tests/workflows/test_full_engine_events.py).
 
-A child Answer uses an available value first. It can stream past a missing
-outer reference when the filter already knew at frame start that its source was
-skipped. Other missing outer references can defer streaming until the value
-arrives or the Answer completes.
+Once active, a child Answer uses an available outer value first. It can stream
+past a missing outer reference when the filter already knew at frame start that
+its source was skipped. Other missing outer references can defer streaming
+until the value arrives or the Answer completes.
 
 The filter emits child Answer chunks under the node's reserved execution ID
 and the `[answer_node_id, "answer"]` selector, with one final marker even for an
@@ -161,7 +167,7 @@ empty reply. It can use committed Answer output to finish a child reply while
 preserving text and file links already shown.
 See the [container response tests](tests/engine/test_container_response_streaming.py)
 and [child Answer completion tests](tests/engine/test_child_answer_completion.py)
-for missing values, live sources, retries, and file rendering.
+for parallel joins, missing values, live sources, retries, and file rendering.
 
 The filter follows the container hierarchy and presents replies from indexed
 child frames in item order while execution continues. Active replies stay

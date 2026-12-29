@@ -252,9 +252,13 @@ class _FrameSession:
             case NodeRunReasoningChunkEvent():
                 return self._handle_reasoning_chunk(event)
             case GraphEdgeTakenEvent():
-                return self._handle_edge_taken(EdgeID(event.edge_id))
+                return self._handle_edge_decision(
+                    EdgeID(event.edge_id), _EdgeDecision.TAKEN
+                )
             case GraphEdgeSkippedEvent():
-                return self._handle_edge_skipped(event)
+                return self._handle_edge_decision(
+                    EdgeID(event.edge_id), _EdgeDecision.SKIPPED
+                )
             case NodeRunSucceededEvent() | NodeRunExceptionEvent():
                 was_finished = event.node_id in self._template_stream.finished_node_ids
                 self._template_stream.finish_source(
@@ -416,21 +420,6 @@ class _FrameSession:
             )
         return set(self.graph.nodes) - reachable
 
-    def _handle_edge_skipped(self, event: GraphEdgeSkippedEvent) -> list[EngineEvent]:
-        edge_id = EdgeID(event.edge_id)
-        if self._skipped_edge_ids is not None:
-            self._skipped_edge_ids.add(edge_id)
-            self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
-        gating_state = self._gating_state
-        if isinstance(gating_state, _LegacyPathState):
-            for node_id, paths in gating_state.paths_by_response.items():
-                gating_state.paths_by_response[node_id] = [
-                    path for path in paths if edge_id not in path.edge_ids
-                ]
-        elif edge_id in self.graph.edges:
-            gating_state.first_edge_decisions.setdefault(edge_id, _EdgeDecision.SKIPPED)
-        return self._try_flush()
-
     def load_state(self, state: ResponseStreamFilterSnapshot) -> None:
         state = snapshot.for_graph(state, self.graph)
         # Current snapshots must remain usable after retiring legacy codecs.
@@ -556,16 +545,28 @@ class _FrameSession:
         first_edge_decisions: Mapping[EdgeID, _EdgeDecision],
     ) -> _ResponseReachability:
         variable_selectors = self._get_response_variable_selectors(response_node_id)
+        writer_ids = {
+            node.id
+            for node in self.graph.nodes.values()
+            if variable_selectors and node.blocks_variable_output(variable_selectors)
+        }
+        blocking_execution_types = {
+            NodeExecutionType.BRANCH,
+            NodeExecutionType.CONTAINER,
+            NodeExecutionType.RESPONSE,
+        }
         blocking_edge_ids = {
-            edge_id
-            for edge_id in map(EdgeID, self.graph.edges)
-            if self._is_blocking_edge(edge_id, variable_selectors)
+            EdgeID(edge.id)
+            for edge in self.graph.edges.values()
+            if edge.tail in writer_ids
+            or self.graph.nodes[edge.tail].execution_type in blocking_execution_types
         }
         return _ResponseReachability(
             self.graph,
             response_node_id,
             blocking_edge_ids,
             first_edge_decisions,
+            writer_ids,
         )
 
     def _get_response_variable_selectors(
@@ -579,19 +580,6 @@ class _FrameSession:
             for segment in response_session.template.segments
             if isinstance(segment, VariableSegment)
         }
-
-    def _is_blocking_edge(
-        self,
-        edge_id: EdgeID,
-        variable_selectors: set[_Selector],
-    ) -> bool:
-        edge = self.graph.edges[edge_id]
-        source_node = self.graph.nodes[edge.tail]
-        return source_node.execution_type in frozenset((
-            NodeExecutionType.BRANCH,
-            NodeExecutionType.CONTAINER,
-            NodeExecutionType.RESPONSE,
-        )) or source_node.blocks_variable_output(variable_selectors)
 
     def activate_initial_sessions(self) -> list[EngineEvent]:
         events: list[EngineEvent] = []
@@ -628,14 +616,25 @@ class _FrameSession:
             )
         return gating_state.reachability_by_response[response_node_id].is_ready()
 
-    def _handle_edge_taken(self, edge_id: EdgeID) -> list[EngineEvent]:
+    def _handle_edge_decision(
+        self, edge_id: EdgeID, decision: _EdgeDecision
+    ) -> list[EngineEvent]:
+        if decision is _EdgeDecision.SKIPPED and self._skipped_edge_ids is not None:
+            self._skipped_edge_ids.add(edge_id)
+            self._template_stream.skipped_node_ids = self._find_skipped_node_ids()
         events: list[EngineEvent] = []
         gating_state = self._gating_state
         if isinstance(gating_state, _ReachabilityState) and edge_id in self.graph.edges:
-            gating_state.first_edge_decisions.setdefault(edge_id, _EdgeDecision.TAKEN)
+            gating_state.first_edge_decisions.setdefault(edge_id, decision)
         for response_node_id in sorted(self._response_node_ids):
             if isinstance(gating_state, _LegacyPathState):
-                for path in gating_state.paths_by_response.get(response_node_id, []):
+                paths = gating_state.paths_by_response.get(response_node_id, [])
+                if decision is _EdgeDecision.SKIPPED:
+                    gating_state.paths_by_response[response_node_id] = [
+                        path for path in paths if edge_id not in path.edge_ids
+                    ]
+                    continue
+                for path in paths:
                     path.remove_edge(edge_id)
                 ready = self._is_response_ready(response_node_id)
             else:
@@ -644,6 +643,8 @@ class _FrameSession:
                 ].advance_from_edge(edge_id)
             if ready:
                 events.extend(self._activate_or_queue_session(response_node_id))
+        if decision is _EdgeDecision.SKIPPED:
+            events.extend(self._try_flush())
         return events
 
     def _activate_or_queue_session(
