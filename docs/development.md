@@ -69,8 +69,13 @@ public surface.
 - **Files and HTTP:** use the [file binding guidance](../ARCHITECTURE.md#state-and-execution-invariants)
   when wiring engines, filters, or host rendering. Node-specific ports live in
   [nodes/protocols.py](../src/graphon/nodes/protocols.py); generated LLM files use
-  [LLMFileSaver](../src/graphon/nodes/llm/file_saver.py). Client injection behavior
-  is covered by [HTTP client tests](../tests/http/test_client.py). Follow
+  [LLMFileSaver](../src/graphon/nodes/llm/file_saver.py). The
+  [HTTP Request executor](../src/graphon/nodes/http_request/executor.py) passes
+  `timeout=(connect, read, write, pool)` to injected clients. Honor `pool` to
+  bound the wait for a connection. Direct calls to
+  [HttpxHttpClient](../src/graphon/http/client.py) with three timeout values
+  leave that wait unbounded. See the [node timeout tests](../tests/nodes/http_request/test_timeout.py)
+  and [HTTP client tests](../tests/http/test_client.py). Follow
   [state ownership](../CONTRIBUTING.md#explicit-state-ownership) for adapters and caches.
 - **Tools and code:** implement [ToolNodeRuntimeProtocol](../src/graphon/nodes/runtime.py)
   or [CodeExecutorProtocol](../src/graphon/nodes/code/protocols.py). Default DSL

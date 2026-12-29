@@ -466,6 +466,21 @@ class Executor:
 
         return executor_response
 
+    def _build_request_timeout(
+        self,
+    ) -> tuple[int | None, int | None, int | None, int]:
+        pool_timeout = (
+            self.timeout.connect
+            if self.timeout.connect is not None
+            else self._http_request_config.max_connect_timeout
+        )
+        return (
+            self.timeout.connect,
+            self.timeout.read,
+            self.timeout.write,
+            pool_timeout,
+        )
+
     def _do_http_request(self, headers: dict[str, Any]) -> HttpResponse:
         """Do http request depending on api bundle"""
         method_map: dict[str, Callable[..., HttpResponse]] = {
@@ -488,7 +503,7 @@ class Executor:
             "content": self.content,
             "headers": headers,
             "params": self.params,
-            "timeout": (self.timeout.connect, self.timeout.read, self.timeout.write),
+            "timeout": self._build_request_timeout(),
             "ssl_verify": self.ssl_verify,
             "follow_redirects": True,
         }

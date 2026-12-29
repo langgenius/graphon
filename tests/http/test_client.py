@@ -101,8 +101,10 @@ def _build_dependencies(
     )
 
 
+@pytest.mark.parametrize("timeout_sequence", [(1, 2, 3), [1, 2, 3]])
 def test_httpx_http_client_normalizes_request_kwargs(
     mocker: MockerFixture,
+    timeout_sequence: tuple[int, int, int] | list[int],
 ) -> None:
     request = httpx.Request("POST", "https://example.com")
     response = httpx.Response(HTTPStatus.OK, request=request)
@@ -116,7 +118,7 @@ def test_httpx_http_client_normalizes_request_kwargs(
         "https://example.com",
         json={"ok": True},
         ssl_verify=False,
-        timeout=(1, 2, 3),
+        timeout=timeout_sequence,
     )
 
     assert isinstance(returned_response, HttpResponse)
@@ -129,6 +131,49 @@ def test_httpx_http_client_normalizes_request_kwargs(
     assert kwargs["timeout"].connect == 1
     assert kwargs["timeout"].read == 2
     assert kwargs["timeout"].write == 3
+    assert kwargs["timeout"].pool is None
+
+
+@pytest.mark.parametrize("timeout_sequence", [(1, 2, 3, 4), [1, 2, 3, 4]])
+def test_httpx_http_client_normalizes_four_value_timeout_sequence(
+    mocker: MockerFixture,
+    timeout_sequence: tuple[int, int, int, int] | list[int],
+) -> None:
+    request = httpx.Request("GET", "https://example.com")
+    response = httpx.Response(HTTPStatus.OK, request=request)
+    request_mock = mocker.patch(
+        "graphon.http.client.httpx.request",
+        return_value=response,
+    )
+
+    client = HttpxHttpClient()
+    returned_response = client.get(
+        "https://example.com",
+        timeout=timeout_sequence,
+    )
+
+    assert returned_response.status_code == HTTPStatus.OK
+    request_mock.assert_called_once()
+    _, _, kwargs = request_mock.mock_calls[0]
+    assert isinstance(kwargs["timeout"], httpx.Timeout)
+    assert kwargs["timeout"].connect == 1
+    assert kwargs["timeout"].read == 2
+    assert kwargs["timeout"].write == 3
+    assert kwargs["timeout"].pool == 4
+
+
+@pytest.mark.parametrize("invalid_timeout", [(1, 2), (1, 2, 3, 4, 5)])
+def test_httpx_http_client_rejects_invalid_timeout_sequence_length(
+    mocker: MockerFixture,
+    invalid_timeout: tuple[int, ...],
+) -> None:
+    request_mock = mocker.patch("graphon.http.client.httpx.request")
+    client = HttpxHttpClient()
+
+    with pytest.raises(ValueError, match="timeout sequence"):
+        client.get("https://example.com", timeout=invalid_timeout)
+
+    request_mock.assert_not_called()
 
 
 def test_httpx_http_client_retries_until_success(mocker: MockerFixture) -> None:
