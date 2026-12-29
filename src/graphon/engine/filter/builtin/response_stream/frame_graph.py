@@ -95,7 +95,9 @@ def find_response_container_ids(graph_config: Mapping[str, Any] | None) -> set[s
     return container_ids
 
 
-def _build_node_definition(node_id: str, data: Mapping[str, Any]) -> _NodeDefinition:
+def _build_node_definition(
+    node_id: str, data: Mapping[str, Any], *, is_branch: bool
+) -> _NodeDefinition:
     node_type = data["type"]
     node_class = (
         Node
@@ -107,7 +109,8 @@ def _build_node_definition(node_id: str, data: Mapping[str, Any]) -> _NodeDefini
     execution_type = (
         node_class.execution_type if node_class else NodeExecutionType.BRANCH
     )
-    if data.get("error_strategy") == ErrorStrategy.FAIL_BRANCH:
+    # A host can enable routing on an instance whose class is executable.
+    if is_branch or data.get("error_strategy") == ErrorStrategy.FAIL_BRANCH:
         execution_type = NodeExecutionType.BRANCH
     node = _NodeDefinition(node_id, node_type, execution_type)
     if node_type == BuiltinNodeTypes.ANSWER:
@@ -151,7 +154,9 @@ def build_child_graph(
         data = config["data"]
         if isinstance(data, BaseNodeData):
             data = data.model_dump(mode="python")
-        nodes[node_id] = _build_node_definition(node_id, data)
+        nodes[node_id] = _build_node_definition(
+            node_id, data, is_branch=node_id in start.branch_node_ids
+        )
     root_node_id = start.root_node_id
     if root_node_id is None and (container := node_configs.get(start.container_id)):
         data = container["data"]

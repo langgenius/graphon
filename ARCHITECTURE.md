@@ -91,7 +91,7 @@ By default, [Engine](src/graphon/engine/engine.py) emits [frame events](src/grap
 
 | Event | Meaning |
 | --- | --- |
-| `FrameStartedEvent` | A detached, typed variable baseline and reserved node execution IDs, published after setup and before body scheduling. Child frames also identify their parent and owning container invocation. |
+| `FrameStartedEvent` | A detached, typed variable baseline and reserved node execution IDs, published after setup and before body scheduling. `branch_node_ids` identifies the initialized nodes that route execution. Child frames also identify their parent and owning container invocation. |
 | `FrameVariablesUpdatedEvent` | Detached replacements at the written selectors, published after successful commits. Empty and `None` values are retained; partial failures report only writes that succeeded. |
 | `FrameFinishedEvent` | The frame has emitted its last node, traversal, and variable observations, with a succeeded, failed, or aborted outcome. Child completion is published before registry removal. |
 
@@ -135,9 +135,11 @@ filter consumes baselines and committed replacements without forwarding them.
 Its detached view stays usable after the engine removes the frame.
 
 Child response sessions require the graph configuration retained by
-`Graph.init()`, which `graphon.dsl.loads()` also calls. The engine can be ahead
-of the consumer, so the filter updates reply reachability as it consumes each
-frame's traversal events. See the
+`Graph.init()`, which `graphon.dsl.loads()` also calls. The filter reads the
+[frame baseline](#raw-frame-observations) to recognize host nodes that enable
+branching during initialization. The engine can be ahead of the consumer, so
+the filter waits for the frame's traversal event to confirm a branch before
+streaming an Answer that depends on it. See the
 [child graph definitions](src/graphon/engine/filter/builtin/response_stream/frame_graph.py)
 and [response gating regressions](docs/development.md#response-gating-regressions).
 

@@ -130,6 +130,42 @@ def _join_stream_text(events: Iterable[EngineEvent]) -> str:
     return "".join(event.chunk for event in _select_stream_chunks(events))
 
 
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+def test_child_reply_follows_the_branch_selected_by_the_node_instance(
+    container_type: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A host node can enable routing during initialization while its class
+    # remains executable. The normal result selects the default "source" handle.
+    def enable_routing(node: TemplateTransformNode) -> None:
+        node.execution_type = NodeExecutionType.BRANCH
+
+    monkeypatch.setattr(TemplateTransformNode, "post_init", enable_routing)
+    config = json.loads(_make_body_dsl(container_type, answer="approved;"))
+    config["graph"]["nodes"].append(
+        _node("reject", "answer", container_id="container", answer="rejected;")
+    )
+    config["graph"]["edges"].append({
+        "source": "source",
+        "target": "reject",
+        "sourceHandle": "reject",
+    })
+    engine = loads(json.dumps(config), start_inputs={"items": [1, 2]}, workers=1)
+    events = list(
+        filter_engine_events(
+            engine.run(),
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter()],
+        )
+    )
+
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    assert not any(
+        isinstance(event, NodeRunSucceededEvent) and event.node_id == "reject"
+        for event in events
+    )
+    assert _join_stream_text(events) == "approved;approved;done"
+
+
 def _make_outer_branch_config(
     container_type: str, answer: str, *, second_answer: str | None = None
 ) -> dict[str, Any]:
