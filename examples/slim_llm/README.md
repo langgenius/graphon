@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-17T01:17:18Z"
+last_checked: "2026-12-29T08:20:00Z"
 -->
 # Slim LLM Example
 
