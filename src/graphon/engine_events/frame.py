@@ -23,6 +23,7 @@ class FrameStartedEvent(EngineEvent):
     index: int | None = None
     reason: WorkflowStartReason = WorkflowStartReason.INITIAL
     node_execution_ids: Mapping[str, str] = Field(default_factory=dict)
+    branch_node_ids: frozenset[str] = frozenset()
     edge_states: Mapping[str, NodeState] = Field(default_factory=dict)
     variables: tuple[Variable, ...] = ()
 

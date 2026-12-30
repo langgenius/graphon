@@ -13,7 +13,7 @@ from graphon.engine_events.frame import (
     FrameVariablesUpdatedEvent,
 )
 from graphon.entities.workflow_start_reason import WorkflowStartReason
-from graphon.enums import NodeState
+from graphon.enums import NodeExecutionType, NodeState
 from graphon.graph.graph import Graph
 from graphon.runtime.container_state import CustomContainerFrameState, FrameRuntimeData
 from graphon.runtime.execution import ROOT_FRAME_ID
@@ -110,6 +110,11 @@ class FrameRegistry:
                     ).execution_id
                     for node_id in frame.graph.nodes
                 },
+                branch_node_ids=frozenset(
+                    node_id
+                    for node_id, node in frame.graph.nodes.items()
+                    if node.execution_type == NodeExecutionType.BRANCH
+                ),
                 variables=tuple(
                     variable.model_copy(update={"selector": [node_id, name]})
                     for node_id, variables in variables_by_node.items()
