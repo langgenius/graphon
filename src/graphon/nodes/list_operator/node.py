@@ -2,6 +2,8 @@ import operator
 from collections.abc import Callable, Sequence
 from typing import Any, override
 
+from typing_extensions import TypeIs
+
 from graphon.enums import BuiltinNodeTypes, WorkflowNodeExecutionStatus
 from graphon.file.models import File
 from graphon.node_events.base import NodeRunResult
@@ -16,7 +18,7 @@ from graphon.variables.segments import (
 )
 from graphon.variables.template_resolution import convert_template
 
-from .entities import FilterOperator, ListOperatorNodeData, Order
+from .entities import FilterCondition, FilterOperator, ListOperatorNodeData, Order
 from .exc import (
     InvalidConditionError,
     InvalidFilterValueError,
@@ -33,6 +35,22 @@ _SUPPORTED_TYPES_TUPLE = (
 type _SUPPORTED_TYPES_ALIAS = (
     ArrayFileSegment | ArrayNumberSegment | ArrayStringSegment | ArrayBooleanSegment
 )
+
+
+def _is_string_sequence(value: object) -> TypeIs[Sequence[str]]:
+    """Tell a list of string options apart from a single text value.
+
+    `str` is itself a `Sequence[str]`, so it has to be excluded explicitly.
+
+    Returns:
+        Whether `value` is a non-string sequence made only of strings.
+
+    """
+    return (
+        isinstance(value, Sequence)
+        and not isinstance(value, str)
+        and all(isinstance(item, str) for item in value)
+    )
 
 
 def _negation[T](filter_: Callable[[T], bool]) -> Callable[[T], bool]:
@@ -189,22 +207,49 @@ class ListOperatorNode(Node[ListOperatorNodeData]):
             "last_record": variable.value[-1] if variable.value else None,
         }
 
+    def _string_filter_func(
+        self,
+        condition: FilterCondition,
+    ) -> Callable[[str], bool]:
+        """Build the predicate for one string-array filter condition.
+
+        `in` and `not in` are membership tests, so they take a list of options just
+        like the same operators do on `type` / `transfer_method` for file arrays and
+        in `graphon.utils.condition` for If/Else conditions. Every other string
+        operator compares against a single, template-resolved text value.
+
+        Returns:
+            A predicate deciding whether one string element survives the condition.
+
+        Raises:
+            InvalidFilterValueError: If the condition value has no string-array form.
+
+        """
+        if isinstance(condition.value, str):
+            value = convert_template(
+                self.runtime_state.variable_pool,
+                condition.value,
+            ).text
+            return _get_string_filter_func(
+                condition=condition.comparison_operator,
+                value=value,
+            )
+        if condition.comparison_operator in {"in", "not in"} and _is_string_sequence(
+            condition.value
+        ):
+            return _get_sequence_filter_func(
+                condition=condition.comparison_operator,
+                value=list(condition.value),
+            )
+        msg = f"Invalid filter value: {condition.value}"
+        raise InvalidFilterValueError(msg)
+
     def _apply_filter(self, variable: _SUPPORTED_TYPES_ALIAS) -> _SUPPORTED_TYPES_ALIAS:
         filter_func: Callable[[Any], bool]
         result: list[Any] = []
         for condition in self.node_data.filter_by.conditions:
             if isinstance(variable, ArrayStringSegment):
-                if not isinstance(condition.value, str):
-                    msg = f"Invalid filter value: {condition.value}"
-                    raise InvalidFilterValueError(msg)
-                value = convert_template(
-                    self.runtime_state.variable_pool,
-                    condition.value,
-                ).text
-                filter_func = _get_string_filter_func(
-                    condition=condition.comparison_operator,
-                    value=value,
-                )
+                filter_func = self._string_filter_func(condition)
                 result = list(filter(filter_func, variable.value))
                 variable = variable.model_copy(update={"value": result})
             elif isinstance(variable, ArrayNumberSegment):
