@@ -213,9 +213,14 @@ class CodeNode(Node[CodeNodeData]):
             raise OutputValidationError(msg)
 
         if isinstance(value, float):
-            decimal_value = Decimal(str(value)).normalize()
-            exponent = decimal_value.as_tuple().exponent
-            precision = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+            digits_and_exponent = Decimal(str(value)).normalize().as_tuple()
+            exponent = digits_and_exponent.exponent
+            decimal_places = (
+                -exponent if isinstance(exponent, int) and exponent < 0 else 0
+            )
+            # Zeros right after the decimal point carry no precision, so small
+            # values such as 1.2345e-05 count only their significant digits.
+            precision = min(decimal_places, len(digits_and_exponent.digits))
             # raise error if precision is too high
             if precision > self._limits.max_precision:
                 msg = (
