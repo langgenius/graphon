@@ -20,6 +20,7 @@ from graphon.runtime.variable_pool import VariablePool
 from graphon.variables.variables import (
     ArrayFileVariable,
     ArrayStringVariable,
+    FloatVariable,
     IntegerVariable,
     SecretVariable,
     StringVariable,
@@ -285,6 +286,45 @@ def test_numeric_updates_keep_valid_types_and_variable_identity(
 
     assert restored.variable.value == expected_value
     assert restored.variable.value_type == "float"
+    assert restored.variable.id == original.id
+    assert restored.variable.name == original.name
+    assert restored.variable.description == original.description
+    assert restored.variable.selector == original.selector
+
+
+def test_overwrite_fractional_number_with_an_exact_integer() -> None:
+    original = FloatVariable(
+        id="number-id",
+        name="number",
+        description="Mutable number",
+        selector=["conversation", "number"],
+        value=0.5,
+    )
+    # The first positive integer that cannot be represented as a binary64 float.
+    value = 2**53 + 1
+    pool = build_variable_pool(
+        conversation_variables=[original],
+        variables=[(("code", "result"), value)],
+    )
+    node = _build_node(
+        variable_pool=pool,
+        items=[
+            VariableOperationItem(
+                variable_selector=original.selector,
+                input_type=InputType.VARIABLE,
+                operation=Operation.OVER_WRITE,
+                value=["code", "result"],
+            ),
+        ],
+    )
+
+    update = next(
+        event for event in node.run() if isinstance(event, NodeRunVariableUpdatedEvent)
+    )
+    restored = NodeRunVariableUpdatedEvent.model_validate_json(update.model_dump_json())
+
+    assert restored.variable.value == value
+    assert restored.variable.value_type == "integer"
     assert restored.variable.id == original.id
     assert restored.variable.name == original.name
     assert restored.variable.description == original.description

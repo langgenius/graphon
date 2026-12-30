@@ -234,7 +234,9 @@ compatibility details:
 infer raw value types or validate explicit declarations; preserve declared types
 when transferring values, especially empty arrays and secrets. Assignment uses
 [copy_with_value](src/graphon/variables/variables.py) to validate replacements
-while retaining variable identity and metadata. See [factory tests](tests/variables/test_factory.py)
+while retaining variable identity and metadata. A [number](src/graphon/variables/README.md#value-types)
+takes its `integer` or `float` tag from the replacement value, so an integer can
+replace a float without losing precision. See [factory tests](tests/variables/test_factory.py)
 and [assignment tests](tests/nodes/variable_assigner/).
 
 Use complete snapshots to restore `File` objects embedded in `array[any]`

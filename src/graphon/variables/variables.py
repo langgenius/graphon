@@ -45,12 +45,17 @@ class VariableBase(Segment):
     description: str = Field(default="", description="Description of the variable.")
     selector: Sequence[str] = Field(default_factory=list)
 
-    def copy_with_value(self, value: object) -> Self | FloatVariable:
-        variable_class = (
-            FloatVariable
-            if isinstance(self, IntegerVariable) and isinstance(value, float)
-            else type(self)
-        )
+    def copy_with_value(self, value: object) -> Self | FloatVariable | IntegerVariable:
+        variable_class = type(self)
+        if isinstance(self, IntegerVariable) and isinstance(value, float):
+            variable_class = FloatVariable
+        elif (
+            isinstance(self, FloatVariable)
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+        ):
+            # Coercing an integer to the previous float type can round it.
+            variable_class = IntegerVariable
         return variable_class.model_validate(
             {
                 "id": self.id,
