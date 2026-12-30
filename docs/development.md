@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-29T03:15:52Z"
+last_checked: "2026-12-30T04:10:00Z"
 -->
 # Development navigation
 
@@ -72,9 +72,10 @@ public surface.
   [LLMFileSaver](../src/graphon/nodes/llm/file_saver.py). The
   [HTTP Request executor](../src/graphon/nodes/http_request/executor.py) passes
   `timeout=(connect, read, write, pool)` to injected clients. Honor `pool` to
-  bound the wait for a connection. Direct calls to
-  [HttpxHttpClient](../src/graphon/http/client.py) with three timeout values
-  leave that wait unbounded. See the [node timeout tests](../tests/nodes/http_request/test_timeout.py)
+  bound the wait for a connection.
+  [HttpxHttpClient](../src/graphon/http/client.py) forwards `timeout` through
+  `httpx.Timeout`, so tuples with fewer than four values leave `pool`
+  unbounded. See the [node timeout tests](../tests/nodes/http_request/test_timeout.py)
   and [HTTP client tests](../tests/http/test_client.py). Follow
   [state ownership](../CONTRIBUTING.md#explicit-state-ownership) for adapters and caches.
 - **Tools and code:** implement [ToolNodeRuntimeProtocol](../src/graphon/nodes/runtime.py)
