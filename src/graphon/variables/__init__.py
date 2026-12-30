@@ -6,6 +6,7 @@ from .factory import (
     build_segment_with_type,
     segment_to_variable,
 )
+from .file_reference import FileReference
 from .input_entities import VariableEntity, VariableEntityType
 from .segment_group import SegmentGroup
 from .segments import (
@@ -59,6 +60,7 @@ __all__ = [
     "ArrayStringSegment",
     "ArrayStringVariable",
     "ArrayVariable",
+    "FileReference",
     "FileSegment",
     "FileVariable",
     "FloatSegment",

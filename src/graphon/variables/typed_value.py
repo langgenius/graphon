@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from .file_reference import FileReference
 from .value_type import ValueType
 
 _SCALAR_TYPES: Mapping[type, ValueType] = MappingProxyType({
@@ -9,6 +10,7 @@ _SCALAR_TYPES: Mapping[type, ValueType] = MappingProxyType({
     int: ValueType("integer"),
     float: ValueType("float"),
     str: ValueType("string"),
+    FileReference: ValueType("file"),
 })
 
 
