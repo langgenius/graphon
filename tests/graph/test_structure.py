@@ -7,6 +7,7 @@ from graphon import graph
 from graphon.graph import Point
 
 NODE_ID = "4a351eaf-45af-477a-b5f5-13b8fe2dc33e"
+OTHER_NODE_ID = "7fcf80d7-61c1-40d6-89fe-1dcbb6cdaf2c"
 
 
 def test_node_preserves_an_existing_id_and_custom_type() -> None:
@@ -72,7 +73,7 @@ def test_node_id_cannot_be_reassigned() -> None:
     node = graph.structure.Node(id=NODE_ID, type="review")
 
     with pytest.raises((AttributeError, ValueError)):
-        node.id = "7fcf80d7-61c1-40d6-89fe-1dcbb6cdaf2c"  # ty: ignore[invalid-assignment]
+        node.id = OTHER_NODE_ID  # ty: ignore[invalid-assignment]
 
     assert node.id == NODE_ID
 
@@ -118,6 +119,79 @@ def test_node_rejects_invalid_fields_at_creation_and_during_edits(
     node = graph.structure.Node(**fields)
     with pytest.raises(ValueError, match=field):
         setattr(node, field, value)
+
+
+def test_nodes_can_declare_the_same_point_ids_without_edges() -> None:
+    for node_id in (NODE_ID, OTHER_NODE_ID):
+        entry = Point(node_id, "in")
+        approve = Point(node_id, "approve")
+        reject = Point(node_id, "reject")
+        outputs = [approve, reject]
+        node = graph.structure.Node(
+            id=node_id, type="review", input=entry, outputs=outputs
+        )
+
+        outputs.append(entry)
+        assert node.input == entry
+        assert node.outputs == (approve, reject)
+        assert node == graph.structure.Node(id=node_id, type="review")
+
+
+def test_author_can_add_replace_and_clear_points() -> None:
+    node = graph.structure.Node.create("review")
+    assert node.input is None
+    assert not node.outputs
+
+    entry = Point(node.id, "in")
+    approve = Point(node.id, "approve")
+    outputs = [approve]
+    node.input = entry
+    node.outputs = outputs
+    outputs[0] = entry
+    assert node.input == entry
+    assert node.outputs == (approve,)
+
+    node.input = None
+    node.outputs = (entry,)
+    assert node.input is None
+    assert node.outputs == (entry,)
+
+    node.outputs = ()
+    assert not node.outputs
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("input", (Point(NODE_ID, "first"), Point(NODE_ID, "second"))),
+        ("input", Point(OTHER_NODE_ID, "in")),
+        ("outputs", [Point(NODE_ID, "next"), Point(OTHER_NODE_ID, "stop")]),
+        ("outputs", [Point(NODE_ID, "next"), Point(NODE_ID, "next")]),
+        ("input", Point(NODE_ID, "approve")),
+        ("outputs", [Point(NODE_ID, "in")]),
+        ("outputs", ["approve"]),
+    ],
+)
+def test_node_rejects_invalid_points_at_creation_and_during_edits(
+    field: str, value: Any
+) -> None:
+    entry = Point(NODE_ID, "in")
+    approve = Point(NODE_ID, "approve")
+    fields: dict[str, Any] = {
+        "id": NODE_ID,
+        "type": "review",
+        "input": entry,
+        "outputs": (approve,),
+    }
+    node = graph.structure.Node(**fields)
+
+    with pytest.raises(ValueError, match=r"\b(input|outputs)\b"):
+        graph.structure.Node(**{**fields, field: value})
+    with pytest.raises(ValueError, match=field):
+        setattr(node, field, value)
+
+    assert node.input == entry
+    assert node.outputs == (approve,)
 
 
 def test_edge_equality_uses_id_source_and_target() -> None:
