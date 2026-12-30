@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, NamedTuple
 
 from typing_extensions import TypeIs
@@ -371,6 +372,38 @@ def _normalize_numeric_values(
     return normalized_values
 
 
+def _normalize_int_equality_expected(expected: float | str) -> int | float | Decimal:
+    """Convert the expected value of an integer comparison without losing digits.
+
+    `int("3.5")` raises and `int(3.5)` truncates, so an integer variable could not
+    be compared with a decimal at all. A string `int()` rejects is read as a
+    Decimal (exact, so "3.0" equals 3 and "3.5" does not); a float is kept as is.
+
+    Returns:
+        The expected value as an int, float or Decimal.
+
+    Raises:
+        ValueError: If `expected` is text that is not a finite number.
+    """
+    match expected:
+        case str():
+            try:
+                return int(expected)
+            except ValueError:
+                try:
+                    decimal_expected = Decimal(expected)
+                except InvalidOperation:
+                    decimal_expected = None
+                if decimal_expected is None or not decimal_expected.is_finite():
+                    msg = f"invalid literal for int() with base 10: {expected!r}"
+                    raise ValueError(msg) from None
+                return decimal_expected
+        case float():
+            return expected
+        case _:
+            return int(expected)
+
+
 def _normalize_numeric_equality_expected(*, value: Any, expected: Any) -> Any:
     match value:
         case bool():
@@ -383,7 +416,7 @@ def _normalize_numeric_equality_expected(*, value: Any, expected: Any) -> Any:
         case int():
             match expected:
                 case int() | float() | str():
-                    normalized_expected = int(expected)
+                    normalized_expected = _normalize_int_equality_expected(expected)
                 case _:
                     msg = f"Cannot convert {type(expected)} to int"
                     raise ValueError(msg)

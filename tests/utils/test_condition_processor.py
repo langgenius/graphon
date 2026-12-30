@@ -213,3 +213,53 @@ def test_process_conditions_resolves_templates_from_read_only_variable_pool() ->
     )
 
     assert result.final_result is True
+
+
+def _compare_number(value: float, operator: Literal["=", "≠"], expected: str) -> bool:
+    variable_pool = VariablePool()
+    variable_pool.add(["node", "number"], value)
+    return (
+        ConditionProcessor()
+        .process_conditions(
+            variable_pool=variable_pool,
+            conditions=[
+                Condition(
+                    variable_selector=["node", "number"],
+                    comparison_operator=operator,
+                    value=expected,
+                ),
+            ],
+            operator="and",
+        )
+        .final_result
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "operator", "expected", "result"),
+    [
+        (3, "=", "3.5", False),
+        (3, "≠", "3.5", True),
+        (3, "=", "3.0", True),
+        (1000, "=", "1e3", True),
+    ],
+)
+def test_integer_variable_equality_with_decimal_text(
+    value: int,
+    operator: Literal["=", "≠"],
+    expected: str,
+    result: bool,
+) -> None:
+    assert _compare_number(value, operator, expected) is result
+
+
+def test_number_equality_keeps_old_results() -> None:
+    assert _compare_number(3, "=", "3") is True
+    assert _compare_number(3, "≠", " 4 ") is True
+    assert _compare_number(2.5, "=", "2.5") is True
+
+
+@pytest.mark.parametrize("expected", ["abc", "nan", "inf"])
+def test_integer_variable_equality_rejects_non_numeric_text(expected: str) -> None:
+    with pytest.raises(ValueError, match="invalid literal for int"):
+        _compare_number(3, "≠", expected)
