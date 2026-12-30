@@ -129,6 +129,44 @@ def test_httpx_http_client_normalizes_request_kwargs(
     assert kwargs["timeout"].connect == 1
     assert kwargs["timeout"].read == 2
     assert kwargs["timeout"].write == 3
+    assert kwargs["timeout"].pool is None
+
+
+@pytest.mark.parametrize(
+    ("timeout_input", "expected_timeout"),
+    [
+        ((1, 2, 3, 4), httpx.Timeout(connect=1, read=2, write=3, pool=4)),
+        ((1, 2), httpx.Timeout(connect=1, read=2, write=None, pool=None)),
+        (5.0, httpx.Timeout(5.0)),
+        (None, httpx.Timeout(None)),
+        (
+            httpx.Timeout(connect=1, read=2, write=3, pool=4),
+            httpx.Timeout(connect=1, read=2, write=3, pool=4),
+        ),
+    ],
+)
+def test_httpx_http_client_aligns_timeout_with_httpx_contract(
+    mocker: MockerFixture,
+    timeout_input: object,
+    expected_timeout: httpx.Timeout,
+) -> None:
+    request = httpx.Request("GET", "https://example.com")
+    response = httpx.Response(HTTPStatus.OK, request=request)
+    request_mock = mocker.patch(
+        "graphon.http.client.httpx.request",
+        return_value=response,
+    )
+
+    client = HttpxHttpClient()
+    returned_response = client.get(
+        "https://example.com",
+        timeout=timeout_input,
+    )
+
+    assert returned_response.status_code == HTTPStatus.OK
+    request_mock.assert_called_once()
+    _, _, kwargs = request_mock.mock_calls[0]
+    assert kwargs["timeout"] == expected_timeout
 
 
 def test_httpx_http_client_retries_until_success(mocker: MockerFixture) -> None:

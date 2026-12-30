@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any, override
 
 import httpx
 
 from .protocols import HttpClientProtocol
 from .response import HttpResponse
-
-TIMEOUT_COMPONENT_COUNT = 3
 
 
 class HttpClientMaxRetriesExceededError(Exception):
@@ -88,17 +85,7 @@ class HttpxHttpClient(HttpClientProtocol):
         if ssl_verify is not None:
             request_kwargs["verify"] = ssl_verify
 
-        timeout = request_kwargs.get("timeout")
-        if isinstance(timeout, Sequence) and not isinstance(timeout, str):
-            if len(timeout) != TIMEOUT_COMPONENT_COUNT:
-                msg = "timeout sequence must contain connect, read, and write values"
-                raise ValueError(msg)
-            connect, read, write = timeout
-            request_kwargs["timeout"] = httpx.Timeout(
-                timeout=None,
-                connect=connect,
-                read=read,
-                write=write,
-            )
+        if "timeout" in request_kwargs:
+            request_kwargs["timeout"] = httpx.Timeout(request_kwargs["timeout"])
 
         return request_kwargs
