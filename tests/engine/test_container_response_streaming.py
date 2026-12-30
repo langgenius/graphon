@@ -1397,6 +1397,103 @@ def test_failed_frame_settles_partial_reply_before_next_child_and_graph_terminal
     assert list(stream_filter.flush()) == []
 
 
+def _make_status_assigner(container_id: str = "") -> dict[str, Any]:
+    return _node(
+        "assign",
+        "assigner",
+        container_id=container_id,
+        version="2",
+        items=[
+            {
+                "variable_selector": ["conversation", "status"],
+                "input_type": "constant",
+                "operation": "over-write",
+                "value": "confirmed",
+            }
+        ],
+    )
+
+
+@pytest.mark.parametrize("container_type", ["loop", "iteration"])
+@pytest.mark.parametrize(
+    ("skip_write", "expected_status"), [(False, "confirmed"), (True, "pending")]
+)
+def test_child_answer_at_a_parallel_join_waits_for_its_variable_assignment(
+    container_type: str, skip_write: bool, expected_status: str
+) -> None:
+    config = json.loads(
+        _make_body_dsl(container_type, answer="status={{#conversation.status#}}.")
+    )
+    graph = config["graph"]
+    graph["nodes"].append(_make_status_assigner("container"))
+    # The existing body-start -> source -> answer path never writes status.
+    graph["edges"].append({"source": "assign", "target": "answer"})
+    if skip_write:
+        graph["nodes"].append(
+            _node("gate", "if-else", container_id="container", cases=[])
+        )
+        graph["edges"].extend([
+            {"source": "body-start", "target": "gate"},
+            {"source": "gate", "target": "assign", "sourceHandle": "true"},
+        ])
+    else:
+        graph["edges"].append({"source": "body-start", "target": "assign"})
+    engine = loads(json.dumps(config), start_inputs={"items": [1, 2]}, workers=1)
+    engine.runtime_state.variable_pool.add(["conversation", "status"], "pending")
+    events = list(
+        filter_engine_events(
+            engine.run(),
+            context=EngineEventFilterContext.from_engine(engine),
+            filters=[ResponseStreamFilter()],
+        )
+    )
+
+    assert isinstance(events[-1], GraphRunSucceededEvent)
+    replies = [
+        event.node_run_result.outputs["answer"]
+        for event in events
+        if isinstance(event, NodeRunSucceededEvent) and event.node_id == "answer"
+    ]
+    assert replies == [f"status={expected_status}."] * 2
+    assert _join_stream_text(events) == "".join(replies) + "done"
+
+
+def test_only_the_reply_after_a_parallel_assignment_waits_across_restore() -> None:
+    engine = loads(
+        _dsl(
+            [
+                _node("before", "answer", answer="before={{#conversation.status#}}."),
+                _make_status_assigner(),
+                _node("relay", "template-transform", variables=[], template="ok"),
+                _node("after", "answer", answer="after={{#conversation.status#}}."),
+            ],
+            [
+                ("start", "before"),
+                ("before", "assign"),
+                ("assign", "relay"),
+                ("relay", "after"),
+                ("start", "after"),
+            ],
+        ),
+        workers=1,
+    )
+    engine.runtime_state.variable_pool.add(["conversation", "status"], "pending")
+    context = EngineEventFilterContext.from_engine(engine)
+    stream_filter = ResponseStreamFilter()
+    stream_filter.initialize(context)
+    output: list[EngineEvent] = []
+    for event in engine.run():
+        output.extend(stream_filter.on_event(event))
+        if isinstance(event, FrameStartedEvent):
+            assert _join_stream_text(output) == "before=pending."
+            restored = ResponseStreamFilter()
+            restored.loads(stream_filter.dumps())
+            restored.initialize(context)
+            stream_filter = restored
+    assert isinstance(output[-1], GraphRunSucceededEvent)
+    assert _join_stream_text(output) == "before=pending.after=confirmed."
+
+
 def test_root_commits_precede_branch_activation() -> None:
     engine = loads(
         _dsl(
