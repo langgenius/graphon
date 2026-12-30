@@ -20,8 +20,9 @@ class NodeRunStartedEvent(NodeEvent):
     provider_id: str = ""
 
 
-class NodeRunStreamChunkEvent(NodeEvent):
-    # Spec-compliant fields
+class NodeRunStreamChunkEvent(NodeEvent, frozen=True):
+    """A response filter may retain this chunk for checkpointing and replay."""
+
     selector: Sequence[str] = Field(
         ...,
         description=(

@@ -717,6 +717,10 @@ class Node[NodeDataT: BaseNodeData](
         if isinstance(event, NodeEventPayload):
             return self._dispatch(event)
         if not event.container_id:
+            if isinstance(event, NodeRunStreamChunkEvent):
+                if event.id == self.execution_id:
+                    return event
+                return event.model_copy(update={"id": self.execution_id})
             event.id = self.execution_id
         return event
 

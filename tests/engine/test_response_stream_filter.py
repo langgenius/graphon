@@ -2,6 +2,7 @@ import json
 import sys
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from html import escape
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -327,6 +328,30 @@ def test_response_stream_filter_blocks_each_response_for_its_own_selectors() -> 
         event_filter.on_event(_edge_taken(edge_id="second-edge", answer_id=second.id))
     )
     assert output == [blocked_chunk]
+
+
+def test_response_stream_filter_keeps_source_text_in_checkpoint() -> None:
+    selector = ["source", "text"]
+    source_chunk = _stream_chunk("&", selector=selector, is_final=False)
+    with pytest.raises(ValidationError):
+        source_chunk.chunk = escape(source_chunk.chunk)  # ty: ignore[invalid-assignment]
+
+    event_filter = ResponseStreamFilter()
+    events = filter_engine_events(
+        [GraphRunStartedEvent(), source_chunk],
+        context=_context(_variable_response_graph(selector=selector)),
+        filters=[event_filter],
+    )
+    (forwarded_chunk,) = (
+        event for event in events if isinstance(event, NodeRunStreamChunkEvent)
+    )
+    escaped_chunk = forwarded_chunk.model_copy(
+        update={"chunk": escape(forwarded_chunk.chunk)}
+    )
+
+    assert escaped_chunk.chunk == "&amp;"
+    root_frame_state = json.loads(event_filter.dumps())["frames"][ROOT_FRAME_ID]
+    assert root_frame_state["stream_buffers"][0]["events"][0]["chunk"] == "&"
 
 
 def test_response_stream_filter_passes_answer_visible_reasoning_chunk() -> None:

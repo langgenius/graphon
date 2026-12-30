@@ -57,10 +57,15 @@ def _event_processor(
     )
 
 
-def test_event_processor_collects_raw_stream_chunk_without_coordinator() -> None:
+@pytest.mark.parametrize("retry_count", [0, 1])
+def test_event_processor_collects_raw_stream_chunk_without_coordinator(
+    retry_count: int,
+) -> None:
     event_stream = MagicMock()
+    graph_execution = MagicMock()
+    graph_execution.get_or_create_node_execution.return_value.retry_count = retry_count
     handler = _event_processor(
-        graph_execution=cast(Any, MagicMock()),
+        graph_execution=graph_execution,
         event_stream=cast(Any, event_stream),
         frame_registry=_root_frame(
             graph=MagicMock(),
@@ -80,7 +85,15 @@ def test_event_processor_collects_raw_stream_chunk_without_coordinator() -> None
 
     handler.dispatch(NodeEventTask(frame_id="root", event=chunk))
 
-    event_stream.collect.assert_called_once_with(chunk)
+    assert chunk.retry_index == 0
+    event_stream.collect.assert_called_once_with(
+        chunk.model_copy(update={"retry_index": retry_count})
+    )
+    collected_chunk = event_stream.collect.call_args.args[0]
+    payload = collected_chunk.model_dump(mode="json", exclude_unset=True)
+    assert payload["frame_id"] == "root"
+    assert payload["container_id"] == ""
+    assert payload["retry_index"] == retry_count
 
 
 def test_event_processor_collects_reasoning_chunk_without_warning(
