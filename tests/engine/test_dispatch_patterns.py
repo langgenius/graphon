@@ -4,7 +4,7 @@ import threading
 from collections.abc import Generator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from time import time
+from time import monotonic
 from types import SimpleNamespace
 from typing import Any, ClassVar, cast
 from unittest.mock import MagicMock, call
@@ -2615,7 +2615,7 @@ def test_execution_limits_layer_sends_abort_when_limit_is_exceeded(
     layer.command_channel = command_channel
     layer.on_graph_start()
     layer.step_count = step_count
-    layer.start_time = time() - elapsed_time
+    layer.start_time = monotonic() - elapsed_time
 
     layer.on_event(
         NodeRunSucceededEvent(
@@ -2630,6 +2630,53 @@ def test_execution_limits_layer_sends_abort_when_limit_is_exceeded(
     assert isinstance(abort_command, AbortCommand)
     assert abort_command.reason is not None
     assert abort_command.reason.startswith(expected_reason)
+
+
+def test_execution_limits_layer_ignores_a_wall_clock_jump(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A clock correction must not abort a run that still has time budget left.
+
+    The limit is a duration. With ``time.time()`` an NTP correction or a resume from
+    sleep makes a run that has just started look overdue, and the layer aborts it
+    with "Maximum execution time exceeded"; a correction the other way lifts the
+    limit for the rest of the run.
+    """
+    real_time = __import__("time")
+    wall = [1_000.0]
+
+    class JumpedForwardClock:
+        def time(self) -> float:
+            wall[0] += 10_000.0
+            return wall[0]
+
+        def monotonic(self) -> float:
+            return real_time.monotonic()
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(real_time, name)
+
+    monkeypatch.setattr(
+        "graphon.engine.layer.builtin.execution_limits.time",
+        JumpedForwardClock(),
+    )
+
+    layer = ExecutionLimitsLayer(max_steps=100, max_time=100)
+    command_channel = MagicMock()
+    layer.command_channel = command_channel
+    layer.on_graph_start()
+    layer.step_count = 1
+
+    layer.on_event(
+        NodeRunSucceededEvent(
+            id="node-run-1",
+            node_id="node-1",
+            node_type=BuiltinNodeTypes.CODE,
+            start_at=datetime.now(UTC).replace(tzinfo=None),
+        )
+    )
+
+    command_channel.send_command.assert_not_called()
 
 
 def test_execution_limits_layer_matches_subclassed_node_start_event() -> None:
