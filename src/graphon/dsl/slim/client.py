@@ -82,6 +82,8 @@ class SlimClientConfig:
     pip_extra_args: str = ""
     marketplace_url: str = "https://marketplace.dify.ai"
     ignore_uv_lock: bool = False
+    tenant_id: str = ""
+    user_id: str = ""
 
     def __post_init__(self) -> None:
         python_path = self.python_path
@@ -152,7 +154,11 @@ class SlimClient:
                 encoding="utf-8",
                 env=self.config.build_env(),
             )
-            request_payload = {"data": jsonable_encoder(dict(data))}
+            request_payload = {
+                "tenant_id": self.config.tenant_id,
+                "user_id": self.config.user_id,
+                "data": jsonable_encoder(dict(data)),
+            }
             if process.stdin is None:
                 msg = "Slim subprocess did not expose stdin."
                 raise SlimClientError(msg)

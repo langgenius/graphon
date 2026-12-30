@@ -494,6 +494,33 @@ def _parameter_extractor_data() -> dict[str, Any]:
     }
 
 
+def test_slim_dsl_node_factory_takes_run_identity_from_run_context() -> None:
+    factory = node_factory_module.SlimDslNodeFactory(
+        graph_config={"nodes": [], "edges": []},
+        init_params=build_init_params(
+            graph_config={"nodes": [], "edges": []},
+            run_context={"tenant_id": "tenant-1", "user_id": "user-1"},
+        ),
+        runtime_state=RuntimeState(
+            workflow_id="workflow",
+            variable_pool=build_variable_pool(),
+            start_at=0,
+        ),
+        credentials=DslCredentials(),
+        dependencies=[],
+    )
+
+    assert factory.slim_client_config.tenant_id == "tenant-1"
+    assert factory.slim_client_config.user_id == "user-1"
+
+
+def test_slim_dsl_node_factory_defaults_run_identity_to_empty() -> None:
+    factory = _dsl_node_factory()
+
+    assert factory.slim_client_config.tenant_id == ""
+    assert factory.slim_client_config.user_id == ""
+
+
 def test_slim_dsl_node_factory_rebinds_runtime_state() -> None:
     graph_config = {
         "nodes": [{"id": "start", "data": {"type": "start", "variables": []}}],
