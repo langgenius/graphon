@@ -8,9 +8,13 @@ from graphon.model_runtime.entities.message_entities import (
     ImagePromptMessageContent,
     PromptMessageRole,
     TextPromptMessageContent,
+    UserPromptMessage,
 )
 from graphon.nodes.llm import llm_utils
-from graphon.nodes.llm.entities import LLMNodeChatModelMessage
+from graphon.nodes.llm.entities import (
+    LLMNodeChatModelMessage,
+    LLMNodeCompletionModelPromptTemplate,
+)
 from graphon.nodes.llm.exc import NoPromptFoundError
 from graphon.prompt_entities import MemoryConfig
 from graphon.template_rendering import TemplateRenderError
@@ -46,6 +50,78 @@ def test_fetch_prompt_messages_renders_basic_variables_and_context() -> None:
 
     assert prompt_messages[0].content == "Hello Ada from Graphon"
     assert stop == ["done"]
+
+
+@pytest.mark.parametrize(
+    ("template", "has_history", "expected_prompt"),
+    [
+        (
+            "<history>{{#histories#}}</history>\nHuman: {{#sys.query#}}\nAssistant:",
+            True,
+            (
+                "<history>Human: Lyon\nAssistant: Great choice</history>\n"
+                "Human: How many days?\nAssistant:"
+            ),
+        ),
+        (
+            "<history>{{#histories#}}</history>\nHuman: {{#sys.query#}}\nAssistant:",
+            False,
+            "<history></history>\nHuman: How many days?\nAssistant:",
+        ),
+        (
+            "Human: {{#sys.query#}}",
+            True,
+            "Human: Lyon\nAssistant: Great choice\nHuman: How many days?",
+        ),
+        (
+            "<history>{{#histories#}}</history>",
+            True,
+            "How many days?\n<history>Human: Lyon\nAssistant: Great choice</history>",
+        ),
+        (
+            "History: #histories#",
+            True,
+            "How many days?\nHistory: Human: Lyon\nAssistant: Great choice",
+        ),
+        (
+            "Plan a trip.",
+            True,
+            "How many days?\nHuman: Lyon\nAssistant: Great choice\nPlan a trip.",
+        ),
+    ],
+)
+def test_completion_prompt_places_history_and_query_with_or_without_slots(
+    template: str,
+    has_history: bool,
+    expected_prompt: str,
+) -> None:
+    memory = MagicMock()
+    memory.get_history_prompt_messages.return_value = (
+        [
+            UserPromptMessage(content="Lyon"),
+            AssistantPromptMessage(content="Great choice"),
+        ]
+        if has_history
+        else []
+    )
+    model = _model_instance()
+    model.get_model_schema().model_properties = {}
+    query = "How many days?"
+    messages, _ = llm_utils.fetch_prompt_messages(
+        prompt_template=LLMNodeCompletionModelPromptTemplate(text=template),
+        sys_query=query,
+        sys_files=[],
+        memory=memory,
+        memory_config=MemoryConfig(
+            window=MemoryConfig.WindowConfig(enabled=False),
+            role_prefix=MemoryConfig.RolePrefix(user="Human", assistant="Assistant"),
+        ),
+        model_instance=model,
+        vision_detail=ImagePromptMessageContent.DETAIL.HIGH,
+        variable_pool=build_variable_pool(variables=[(("sys", "query"), query)]),
+        jinja2_variables=[],
+    )
+    assert [message.content for message in messages] == [expected_prompt]
 
 
 @pytest.mark.parametrize("text", ["answer", ""])

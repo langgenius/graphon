@@ -66,6 +66,12 @@ public surface.
   For polling, subclass [`graphon.protocols.LLMPollingCapableProtocol`](../src/graphon/nodes/llm/runtime_protocols.py).
   See the [LLM node tests](../tests/nodes/llm/test_node.py) for polling
   completion and reasoning separation.
+- **Completion prompts.** In basic templates, use `{{#histories#}}` to place
+  conversation history and `{{#sys.query#}}` to place the current query.
+  [Prompt assembly](../src/graphon/nodes/llm/llm_utils.py) prepends any
+  supplied history or memory query whose slot is missing. With the query slot
+  present, it prepends a memory query only if it differs from `sys.query`. See the
+  [prompt tests](../tests/nodes/llm/test_llm_utils.py).
 - **Files and HTTP:** use the [file binding guidance](../ARCHITECTURE.md#state-and-execution-invariants)
   when wiring engines, filters, or host rendering. Node-specific ports live in
   [nodes/protocols.py](../src/graphon/nodes/protocols.py); generated LLM files use
