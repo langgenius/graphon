@@ -174,6 +174,7 @@ def _update_completion_prompt_content(
 
 def _prepend_or_replace_histories(text: str, memory_text: str) -> str:
     if "#histories#" in text:
+        text = text.replace("{{#histories#}}", "#histories#")
         return text.replace("#histories#", memory_text)
     return memory_text + "\n" + text
 
@@ -308,6 +309,16 @@ def fetch_prompt_messages(
                 memory_config=memory_config,
                 model_instance=model_instance,
             )
+            # A basic template can already contain the default query. Keep a
+            # separate memory query when the host supplied different text.
+            if (
+                sys_query
+                and prompt_template.edition_type != "jinja2"
+                and "{{#sys.query#}}" in prompt_template.text
+            ):
+                query_variable = variable_pool.get(("sys", "query"))
+                if query_variable is not None and query_variable.text == sys_query:
+                    sys_query = None
             _update_completion_prompt_content(
                 prompt_messages=prompt_messages,
                 memory_text=memory_text,
