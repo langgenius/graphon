@@ -1,5 +1,5 @@
 <!-- knowledge
-last_checked: "2026-12-29T08:20:00Z"
+last_checked: "2026-12-31T01:08:23Z"
 -->
 # Architecture
 
@@ -17,7 +17,7 @@ them from the packages below.
 | Surface | Entry point | Evidence |
 | --- | --- | --- |
 | YAML import and inspection | `graphon.dsl.inspect`, `graphon.dsl.loads` | [Importer](src/graphon/dsl/importer.py), [DSL tests](tests/dsl/) |
-| Graph construction | `graphon.graph.Graph`, `GraphBuilder`, `NodeFactory` | [Graph implementation](src/graphon/graph/graph.py), [graph tests](tests/graph/test_graph.py) |
+| Executable graph construction | `graphon.graph.Graph`, `GraphBuilder`, `NodeFactory` | [Graph implementation](src/graphon/graph/graph.py), [graph tests](tests/graph/test_graph.py) |
 | Execution | `graphon.engine.Engine` | [Engine](src/graphon/engine/engine.py), [workflow tests](tests/workflows/test_full_engine_events.py) |
 | Execution setup and state | `graphon.runtime.RuntimeState`, `VariablePool`, `InitParams` | [Runtime exports](src/graphon/runtime/__init__.py), [runtime tests](tests/runtime/) |
 | Integration contracts | `graphon.protocols` | [Protocol exports](src/graphon/protocols/__init__.py), [export tests](tests/test_protocols_exports.py) |
@@ -27,6 +27,8 @@ directly. The [DSL example](examples/slim_llm/dsl.py) uses `loads()`, which buil
 the variable pool, runtime state, node factory, graph, and engine. Built-in node
 availability and default DSL support are separate concerns: inspect the
 [DSL factory](src/graphon/dsl/node_factory.py) for its supported node types.
+For editable graph definitions and typed declarations, follow the
+[component references](docs/README.md#component-references).
 
 ## Import boundaries
 
@@ -80,8 +82,8 @@ flowchart LR
    and notifies layers. `Engine.run()` emits terminal status and stops execution
    resources. A failed graph emits `GraphRunFailedEvent` and raises its error.
 
-`Engine.run()` delivers raw producer chunks as they arrive, including across
-parallel container items. Hosts apply [response presentation](#response-sessions)
+`Engine.run()` delivers raw producer chunks in dispatch order, including chunks
+from parallel container items. Hosts apply [response presentation](#response-sessions)
 at the event consumer. See the [raw-event tests](tests/engine/test_raw_engine_events.py)
 and [filter-chain tests](tests/engine/test_event_filters.py).
 
@@ -165,9 +167,9 @@ for missing values, live sources, retries, and file rendering.
 
 The filter follows the container hierarchy and presents replies from indexed
 child frames in item order while execution continues. Active replies stay
-contiguous. On success the filter drains eligible replies before forwarding the
-terminal event. On failure or abort it closes displayed child replies and
-discards undisplayed text. See the
+contiguous. On success or partial success, the filter drains eligible replies
+before forwarding the terminal event. On failure or abort, it closes displayed
+child replies and discards undisplayed text. See the
 [reply ordering implementation](src/graphon/engine/filter/builtin/response_stream/reply_order.py)
 and [reply ordering tests](tests/engine/test_response_reply_ordering.py).
 
@@ -229,10 +231,11 @@ compatibility details:
 | Pause, resume, and snapshot quiescence | [Dispatcher](src/graphon/engine/dispatcher.py), [execution guard](src/graphon/runtime/execution.py) | [Serialization](tests/engine/test_runtime_state_serialization.py) |
 | Snapshot versions and migrations | [Snapshot loading](src/graphon/runtime/runtime_state/snapshot.py) | [Runtime snapshots](tests/runtime/test_runtime_state.py), [version isolation](tests/test_snapshot_version_isolation.py) |
 
-[Concrete segment models](src/graphon/variables/segments.py) own fixed
+[Concrete runtime segment models](src/graphon/variables/segments.py) own fixed
 `value_type` tags and value validation. [Factories](src/graphon/variables/factory.py)
-infer raw value types or validate explicit declarations; preserve declared types
-when transferring values, especially empty arrays and secrets. Assignment uses
+infer segment types from raw values or validate against an expected `SegmentType`.
+Transfer segments or variables to preserve type information, especially for
+empty arrays and secrets. Assignment uses
 [copy_with_value](src/graphon/variables/variables.py) to validate replacements
 while retaining variable identity and metadata. See [factory tests](tests/variables/test_factory.py)
 and [assignment tests](tests/nodes/variable_assigner/).
@@ -242,17 +245,15 @@ values. See the [file snapshot implementation](src/graphon/variables/file_snapsh
 and [file snapshot tests](tests/variables/test_file_snapshots.py) for
 supported mapping keys and filtered exports.
 
-Preserve declared segment types when transferring container outputs to the
-parent pool. Binding an existing variable to a different selector gives the
-copy a new identity.
-See the [container value handling](src/graphon/nodes/container_effects.py) and [variable pool tests](tests/runtime/test_variable_pool.py).
+Binding an existing variable to a different selector through the variable pool
+gives the copy a new identity. See the [variable pool tests](tests/runtime/test_variable_pool.py).
 
-When Iteration flattens array outputs, it skips missing outputs and empty
-`array[any]` segments. It preserves the segment type if the remaining arrays
-share it. See the
-[Iteration handler](src/graphon/engine/container_handler/builtin/iteration.py)
-and [workflow tests](tests/workflows/test_full_engine_events.py) for mixed array
-types and downstream List Operator behavior.
+When Iteration flattens arrays, preserve the segment type if the arrays share
+it after omitting missing outputs and empty `array[any]` rounds. See
+[container value handling](src/graphon/nodes/container_effects.py), the
+[Iteration handler](src/graphon/engine/container_handler/builtin/iteration.py),
+and [workflow tests](tests/workflows/test_full_engine_events.py) for downstream
+List Operator behavior.
 
 Node outputs stored in the variable pool retain their segment types.
 Container node-result inputs and Loop/Iteration presentation events expose
