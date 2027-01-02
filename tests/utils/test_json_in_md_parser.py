@@ -63,6 +63,20 @@ def test_parse_and_check_json_markdown_rejects_invalid_return_shapes() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "123",
+        "true",
+        "null",
+        '"apple"',
+    ],
+)
+def test_parse_and_check_json_markdown_rejects_primitive_json(payload: str) -> None:
+    with pytest.raises(OutputParserError, match="got invalid return object"):
+        parse_and_check_json_markdown(f"```json\n{payload}\n```", ["a"])
+
+
 def test_parse_and_check_json_markdown_requires_expected_keys() -> None:
     with pytest.raises(OutputParserError, match="expected key `missing`"):
         parse_and_check_json_markdown(

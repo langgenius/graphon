@@ -56,6 +56,10 @@ def parse_and_check_json_markdown(text: str, expected_keys: list[str]) -> dict:
             msg = f"got invalid return object. obj:{json_obj}"
             raise OutputParserError(msg)
 
+    if not isinstance(json_obj, dict):
+        msg = f"got invalid return object. obj:{json_obj}"
+        raise OutputParserError(msg)
+
     for key in expected_keys:
         if key not in json_obj:
             msg = (
