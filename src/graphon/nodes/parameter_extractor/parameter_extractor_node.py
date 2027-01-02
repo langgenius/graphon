@@ -94,9 +94,21 @@ _ARRAY_ITEM_TRANSFORMER_NAMES: dict[SegmentType, str] = {
 
 def extract_json(text: str) -> str | None:
     """From a given JSON started from '{' or '[' extract the complete JSON object."""
-    stack = []
+    stack: list[str] = []
+    in_string = False
+    escaped = False
     for i, c in enumerate(text):
-        if c in _JSON_OPEN_TOKENS:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_string = False
+            continue
+        if c == '"':
+            in_string = True
+        elif c in _JSON_OPEN_TOKENS:
             stack.append(c)
         elif c in _JSON_CLOSE_TOKENS:
             # check if stack is empty
